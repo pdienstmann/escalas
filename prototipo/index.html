@@ -781,52 +781,18 @@ table.acessos { min-width: 0; } table.acessos td { vertical-align: middle; }
 
 /* ---------- CELULAR (até 700px) ---------- */
 @media (max-width: 700px) {
-  header.app { position: static; padding-block: .4rem; gap: .35rem .6rem; }
-  header.app .cmd, header.app .exemplo .ficticio, .dica.como, .alca { display: none !important; }
-  .marca-txt small { font-size: .6rem; } .marca-txt b { font-size: 1rem; }
-  .ferr { margin-left: auto; } .ferr .btn { padding: .3rem .55rem; font-size: .85rem; }
-  .exemplo { font-size: .75rem; margin-left: 0; }
-  nav.abas { gap: .15rem; margin: 0 -16px; padding: 0 16px; } nav.abas a { padding: .45rem .65rem; font-size: .95rem; }
-  .perfil-selo { flex-basis: 100%; order: 6; white-space: normal; }
-  main { padding-block: .6rem 5rem; gap: .6rem; }
-  .datas input[type=date] { font-size: 1rem; }
-  .datas .ic { min-width: 44px; min-height: 40px; font-size: 1.2rem; }
-  .equipes { display: flex; flex-wrap: wrap; gap: .3rem; } .equipes .eq { font-size: .82rem; }
-  .faixa { gap: .35rem .7rem; font-size: .9rem; padding: .5rem .6rem; } .faixa .btn { padding: .35rem .6rem; }
+  /* modo folha no celular: a folha inteira, com zoom (botões − + ou o gesto de pinça) */
+  body.modo-folha main { overflow-x: auto; } body.modo-folha .folha-zoom { width: auto; }
+  body.modo-folha .papel-ed { width: 1100px; min-width: 1100px; }
+  body.modo-folha .faixa { display: flex !important; flex-wrap: wrap; }
+  body.modo-folha main > .barra:first-child { flex-wrap: wrap; }
+  body.modo-folha .zoom-seg button { width: 2.2rem; height: 2rem; }
+  .status-folha { font-size: 11.5px; gap: .2rem .7rem; padding: .3rem .6rem; } header.app { position: static; padding-block: .4rem; gap: .35rem .6rem; } header.app .cmd, header.app .exemplo .ficticio, .dica.como, .alca { display: none !important; } .marca-txt small { font-size: .6rem; } .marca-txt b { font-size: 1rem; } .ferr { margin-left: auto; } .ferr .btn { padding: .3rem .55rem; font-size: .85rem; } .exemplo { font-size: .75rem; margin-left: 0; } nav.abas { gap: .15rem; margin: 0 -16px; padding: 0 16px; } nav.abas a { padding: .45rem .65rem; font-size: .95rem; } .perfil-selo { flex-basis: 100%; order: 6; white-space: normal; } main { padding-block: .6rem 5rem; gap: .6rem; } .datas input[type=date] { font-size: 1rem; } .datas .ic { min-width: 44px; min-height: 40px; font-size: 1.2rem; } .equipes { display: flex; flex-wrap: wrap; gap: .3rem; } .equipes .eq { font-size: .82rem; } .faixa { gap: .35rem .7rem; font-size: .9rem; padding: .5rem .6rem; } .faixa .btn { padding: .35rem .6rem; }
 
   /* quadro do dia em cartões: um posto por cartão, cada turno numa linha com o horário à esquerda */
-  .tabela-wrap:has(> table.quadro) { overflow: visible; }
-  table.quadro, table.quadro.padrao { min-width: 0 !important; }
-  main > * { min-width: 0; max-width: 100%; }
-  table.quadro, table.quadro tbody, table.quadro tr, table.quadro th, table.quadro td { display: block; width: auto; }
-  table.quadro colgroup, table.quadro thead { display: none; }
-  table.quadro tr.secao { margin-top: .9rem; } table.quadro tr.secao > th { padding: .5rem .6rem; border-radius: 8px 8px 0 0; }
-  table.quadro tbody > tr:not(.secao) { border: 1px solid var(--line-strong); border-radius: 8px; margin: .45rem 0; background: var(--surface); overflow: hidden; }
-  table.quadro th.posto { padding: .45rem .6rem; border-bottom: 1px solid var(--line); background: var(--bg); }
-  table.quadro th.posto .posto-btn { width: 100%; text-align: left; }
-  table.quadro td[data-turno], table.quadro td[data-pper] { display: grid; grid-template-columns: 4.1rem minmax(0, 1fr); column-gap: .5rem; align-items: start; padding: .35rem .5rem; border: 0; border-top: 1px solid var(--line); min-height: 0; }
-  table.quadro td[data-turno] > *, table.quadro td[data-pper] > * { grid-column: 2; }
-  table.quadro td[data-turno]::before, table.quadro td[data-pper]::before { grid-column: 1; grid-row: 1 / span 9; font: 600 .72rem var(--f-num); color: var(--muted); padding-top: .3rem; line-height: 1.25; white-space: pre; }
-  td[data-turno="t2"]::before { content: "2º turno\A 07–13"; } td[data-turno="t3"]::before { content: "3º turno\A 13–19"; }
-  td[data-turno="t4"]::before { content: "4º turno\A 19–01"; } td[data-turno="t1"]::before { content: "1º turno\A 01–07"; }
-  td[data-pper="dia"]::before { content: "DIA"; } td[data-pper="noite"]::before { content: "NOITE"; }
-  table.quadro td.fa-cel { padding: .45rem .6rem; }
+  body:not(.modo-folha) .tabela-wrap:has(> table.quadro) { overflow: visible; } body:not(.modo-folha) table.quadro, body:not(.modo-folha) table.quadro.padrao { min-width: 0 !important; } main > * { min-width: 0; max-width: 100%; } body:not(.modo-folha) table.quadro, body:not(.modo-folha) table.quadro tbody, body:not(.modo-folha) table.quadro tr, body:not(.modo-folha) table.quadro th, body:not(.modo-folha) table.quadro td { display: block; width: auto; } body:not(.modo-folha) table.quadro colgroup, body:not(.modo-folha) table.quadro thead { display: none; } body:not(.modo-folha) table.quadro tr.secao { margin-top: .9rem; } body:not(.modo-folha) table.quadro tr.secao > th { padding: .5rem .6rem; border-radius: 8px 8px 0 0; } body:not(.modo-folha) table.quadro tbody > tr:not(.secao) { border: 1px solid var(--line-strong); border-radius: 8px; margin: .45rem 0; background: var(--surface); overflow: hidden; } body:not(.modo-folha) table.quadro th.posto { padding: .45rem .6rem; border-bottom: 1px solid var(--line); background: var(--bg); } body:not(.modo-folha) table.quadro th.posto .posto-btn { width: 100%; text-align: left; } body:not(.modo-folha) table.quadro td[data-turno], body:not(.modo-folha) table.quadro td[data-pper] { display: grid; grid-template-columns: 4.1rem minmax(0, 1fr); column-gap: .5rem; align-items: start; padding: .35rem .5rem; border: 0; border-top: 1px solid var(--line); min-height: 0; } body:not(.modo-folha) table.quadro td[data-turno] > *, body:not(.modo-folha) table.quadro td[data-pper] > * { grid-column: 2; } body:not(.modo-folha) table.quadro td[data-turno]::before, body:not(.modo-folha) table.quadro td[data-pper]::before { grid-column: 1; grid-row: 1 / span 9; font: 600 .72rem var(--f-num); color: var(--muted); padding-top: .3rem; line-height: 1.25; white-space: pre; } body:not(.modo-folha) td[data-turno="t2"]::before { content: "2º turno\A 07–13"; } body:not(.modo-folha) td[data-turno="t3"]::before { content: "3º turno\A 13–19"; } body:not(.modo-folha) td[data-turno="t4"]::before { content: "4º turno\A 19–01"; } body:not(.modo-folha) td[data-turno="t1"]::before { content: "1º turno\A 01–07"; } body:not(.modo-folha) td[data-pper="dia"]::before { content: "DIA"; } body:not(.modo-folha) td[data-pper="noite"]::before { content: "NOITE"; } body:not(.modo-folha) table.quadro td.fa-cel { padding: .45rem .6rem; }
   /* turno vazio: some (no padrão e para quem só vê); o escalante ainda vê o "+ pôr GM" */
-  body.so-ver table.quadro td[data-turno]:not(:has(.chip, .furo, .rondas, .vazio, .oferta-pend)) { display: none; }
-  .chip { padding: .3rem .35rem; } .chip .nm, .chip .hr { padding: .15rem .2rem; }
-  table.quadro button.add { min-height: 30px; width: auto; justify-self: start; padding: .1rem .55rem; font-size: .8rem; margin-top: .15rem; }
-  .faixa { display: grid !important; grid-template-columns: 1fr 1fr; align-items: center; }
-  .faixa > .btn, .faixa > .link, .faixa > .fin-ok { justify-self: stretch; text-align: center; }
-  body.so-ver .faixa > .btn { grid-column: 1 / -1; }
-  .pop, .menu { max-width: calc(100vw - 16px); }
-  .menu .mn-item { padding-block: .6rem; }
-  .pad-fixo { position: static; }
-  main table.lanc:not(.acessos) { display: block; overflow-x: auto; min-width: 0; max-width: 100%; }
-  .faixa-modelo { flex-direction: column; align-items: flex-start !important; gap: .3rem !important; }
-  .faixa-modelo > span { display: block; }
-  table.acessos { min-width: 0; } table.acessos, table.acessos tbody, table.acessos tr, table.acessos td { display: block; }
-  table.acessos tr { border-bottom: 1px solid var(--line); padding: .4rem 0; } table.acessos td { border: 0; padding: .15rem 0; }
-  table.acessos input { width: 9rem; }
+  body.so-ver table.quadro td[data-turno]:not(:has(.chip, .furo, .rondas, .vazio, .oferta-pend)) { display: none; } .chip { padding: .3rem .35rem; } .chip .nm, .chip .hr { padding: .15rem .2rem; } body:not(.modo-folha) table.quadro button.add { min-height: 30px; width: auto; justify-self: start; padding: .1rem .55rem; font-size: .8rem; margin-top: .15rem; } .faixa { display: grid !important; grid-template-columns: 1fr 1fr; align-items: center; } .faixa > .btn, .faixa > .link, .faixa > .fin-ok { justify-self: stretch; text-align: center; } body.so-ver .faixa > .btn { grid-column: 1 / -1; } .pop, .menu { max-width: calc(100vw - 16px); } .menu .mn-item { padding-block: .6rem; } .pad-fixo { position: static; } main table.lanc:not(.acessos) { display: block; overflow-x: auto; min-width: 0; max-width: 100%; } .faixa-modelo { flex-direction: column; align-items: flex-start !important; gap: .3rem !important; } .faixa-modelo > span { display: block; } table.acessos { min-width: 0; } table.acessos, table.acessos tbody, table.acessos tr, table.acessos td { display: block; } table.acessos tr { border-bottom: 1px solid var(--line); padding: .4rem 0; } table.acessos td { border: 0; padding: .15rem 0; } table.acessos input { width: 9rem; }
 }
 .ed-ordem { display: flex; flex-wrap: wrap; gap: .2rem .8rem; align-items: center; margin: .3rem 0 .1rem; font-size: .76rem; color: var(--muted); }
 .ed-ordem label { display: inline-flex !important; align-items: center; gap: .3rem; } .ed-ordem select { font-size: .76rem; padding: .05rem .2rem; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface); color: var(--ink); }
@@ -866,6 +832,101 @@ body[data-view="quadro"] main > .barra:first-child, body[data-view="folha"] main
 .pend-acoes { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
 .pend-acoes .btn.mini { font-size: .78rem; padding: .2rem .7rem; width: auto; flex: none; display: inline-flex; }
 .pend-acoes .sem-gm { color: var(--muted); }
+
+/* ================= MODO FOLHA (visual da folha impressa, com as funções do sistema) ================= */
+.modo-seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 7px; overflow: hidden; }
+.modo-seg button { border: 0; background: var(--surface); padding: .3rem .75rem; font-weight: 600; font-size: .85rem; color: var(--muted); cursor: pointer; }
+.modo-seg button.on { background: var(--accent); color: var(--accent-ink); }
+.zoom-seg { display: inline-flex; align-items: center; gap: .2rem; border: 1px solid var(--line-strong); border-radius: 7px; padding: 0 .2rem; background: var(--surface); font-size: .8rem; }
+.zoom-seg button { border: 0; background: none; font-size: 1.05rem; width: 1.7rem; cursor: pointer; } .zoom-seg span { min-width: 2.6rem; text-align: center; }
+.formula { flex: 1 1 100%; display: flex; align-items: center; gap: .5rem; border: 1px solid #c8c8c8; background: #fff; color: #111; border-radius: 4px; padding: .2rem .5rem; font: 13px Arial, Helvetica, sans-serif; min-height: 28px; }
+.formula .fx { font: italic 700 13px Georgia, serif; color: #217346; border-right: 1px solid #ddd; padding-right: .5rem; }
+#formula-txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+body.modo-folha main { gap: .5rem; }
+body.modo-folha .dica.como, body.modo-folha .selo-dia { display: none; }
+body.modo-folha .faixa { font-size: .82rem; padding: .3rem .6rem; gap: .3rem .9rem; }
+body.modo-folha .faixa .btn { padding: .2rem .55rem; font-size: .82rem; }
+.folha-zoom { width: 100%; }
+.papel-ed { width: auto; min-width: 1060px; padding: 14px 14px 18px; margin: 0; font: 12px/1.25 Arial, Helvetica, sans-serif; }
+.papel-ed .pcab2 .brasao { height: 64px; }
+.insp-btn { border: 0; background: none; font: inherit; color: inherit; padding: 0 2px; cursor: pointer; text-decoration: underline dotted; }
+.insp-btn:hover { background: #fff3b0; }
+
+/* a tabela do quadro com a cara da folha */
+body.modo-folha .tabela-wrap { overflow: visible; }
+body.modo-folha table.quadro { border-collapse: collapse; font: 700 12px/1.25 Arial, Helvetica, sans-serif; color: #111; background: #fff; min-width: 0; width: 100%; border: 1px solid #8c8c8c; }
+body.modo-folha table.quadro th, body.modo-folha table.quadro td { border: 1px solid #8c8c8c !important; padding: 1px 4px; background: #fff; vertical-align: middle; box-shadow: none; }
+body.modo-folha table.quadro thead th { position: static; background: #bcd6f3 !important; color: #111; text-align: center; font: 700 11px Arial, sans-serif; letter-spacing: 0; padding: 2px 4px; }
+body.modo-folha table.quadro thead th small { display: inline; margin-left: .4em; font-weight: 400; color: #333; }
+body.modo-folha table.quadro tr.secao th { background: #bcd6f3 !important; text-align: center; padding: 2px 4px; border-left: 1px solid #8c8c8c !important; }
+body.modo-folha table.quadro tr.secao.grupo th { background: #1f4e8c !important; } body.modo-folha table.quadro tr.secao.grupo .secao-btn { color: #fff; }
+body.modo-folha table.quadro tr.secao.operacao th { background: #ffd8bf !important; }
+body.modo-folha table.quadro .secao-btn { font: 700 11px Arial, sans-serif; letter-spacing: .02em; color: #111; }
+body.modo-folha table.quadro .selo-grupo, body.modo-folha table.quadro .add-sec { font-size: 10px; }
+body.modo-folha table.quadro th.posto { text-align: center; font-weight: 700; }
+body.modo-folha table.quadro .posto-btn { width: 100%; text-align: center; font: 700 11.5px Arial, sans-serif; color: #111; }
+body.modo-folha table.quadro .posto-btn .pn { justify-content: center; } body.modo-folha table.quadro .posto-btn .pn svg { display: none; }
+body.modo-folha table.quadro .posto-btn .ps, body.modo-folha table.quadro .posto-btn .po { display: block; color: #c00000; font-size: 9.5px; font-weight: 700; }
+body.modo-folha table.quadro tr.ninguem > td, body.modo-folha table.quadro tr.alt > td { background: #fff; }
+body.modo-folha table.quadro td { position: relative; height: 18px; }
+/* nome e horário lado a lado, como nas duas colunas da folha */
+body.modo-folha table.quadro .chip { display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; width: 100%; border: 0; border-radius: 0; padding: 0 2px; margin: 0; background: transparent; font: 700 12px Arial, sans-serif; min-height: 17px; }
+body.modo-folha table.quadro .chip:hover { background: #eef4fb; border: 0; }
+body.modo-folha table.quadro .chip { flex-wrap: wrap; justify-content: center; } body.modo-folha table.quadro .chip .nm { flex: 1 1 auto; min-width: 0; text-align: center; text-transform: uppercase; white-space: nowrap; font-size: 12px; }
+body.modo-folha table.quadro .chip .hr { font: 400 11px Arial, sans-serif; border: 0; color: #111; white-space: nowrap; }
+body.modo-folha table.quadro .chip .hr::before { content: "("; } body.modo-folha table.quadro .chip .hr::after { content: ")"; }
+body.modo-folha table.quadro .chip.he { background: #93c47d; } body.modo-folha table.quadro .chip.bh { background: #f1c232; }
+body.modo-folha table.quadro .chip.troca { background: #d2ecea; } body.modo-folha table.quadro .chip.reserva { background: #9900ff; color: #fff; }
+body.modo-folha table.quadro .chip .tag, body.modo-folha table.quadro .chip .req, body.modo-folha table.quadro .chip .he-num { background: none; border: 0; padding: 0; color: #c00000; font: 700 9.5px Arial, sans-serif; }
+body.modo-folha table.quadro .chip .obs { display: none; }
+body.modo-folha table.quadro .chip .fn-ico { display: none; }
+.chip .fn-letra { display: none; }
+body.modo-folha table.quadro .chip .fn-letra { display: inline-block; order: -1; min-width: 11px; padding: 0 1px; border: 1px solid currentColor; border-radius: 2px; font: 700 8.5px/11px Arial, sans-serif; text-align: center; }
+body.modo-folha table.quadro .rondas { display: block; background: #ffff00; color: #111; text-align: center; font: 700 10px Arial, sans-serif; padding: 1px; border: 0; border-radius: 0; }
+body.modo-folha table.quadro td.fa-cel { text-align: center; font-weight: 400; color: #444; }
+/* vaga sem GM: célula rosada com um "X" vermelho, como na folha */
+body.modo-folha table.quadro td.av-furo { background: #fdecec !important; }
+body.modo-folha table.quadro button.furo { display: block; width: 100%; background: transparent; border: 0; box-shadow: none; color: #c00000; font: 700 10.5px Arial, sans-serif; padding: 1px; text-align: center; }
+body.modo-folha table.quadro button.furo svg, body.modo-folha table.quadro button.furo .ic { display: none; }
+body.modo-folha table.quadro button.furo:hover { background: #f9d4d4; }
+body.modo-folha table.quadro button.furo.oferecida, body.modo-folha table.quadro .oferta-pend { color: #b45309; background: #fff3dc; font: 700 10px Arial, sans-serif; border: 0; width: 100%; }
+body.modo-folha table.quadro button.furo.oferecida small { display: none; }
+/* "+ pôr GM" só aparece ao passar o mouse ou selecionar a célula */
+body.modo-folha table.quadro button.add { opacity: 0; height: 0; min-height: 0; padding: 0; margin: 0; border: 0; overflow: hidden; font-size: 10px; }
+body.modo-folha table.quadro td:hover button.add, body.modo-folha table.quadro td:focus-within button.add { opacity: .8; height: auto; padding: 0 4px; }
+body.modo-folha table.quadro .sem-mot, body.modo-folha table.quadro .tag.vazio { display: none; }
+/* avisos: triângulo no canto, como comentário de planilha; o texto aparece ao passar o mouse */
+body.modo-folha table.quadro td.tem-av::after { content: ""; position: absolute; top: 0; right: 0; border-left: 8px solid transparent; border-top: 8px solid #d00000; pointer-events: none; }
+body.modo-folha table.quadro td.tem-av:hover::before { content: attr(data-av); position: absolute; z-index: 30; top: 2px; left: calc(100% - 6px); width: max-content; max-width: 280px; background: #fffbd1; color: #111; border: 1px solid #b8a400; box-shadow: 2px 2px 6px rgba(0,0,0,.25); padding: 4px 6px; font: 400 11.5px/1.35 Arial, sans-serif; white-space: normal; pointer-events: none; }
+/* seleção da célula como no Excel */
+body.modo-folha table.quadro td:focus, body.modo-folha table.quadro .chip:focus { outline: 2px solid #217346; outline-offset: -2px; }
+body.modo-folha .papel-ed .pt.verso { margin-top: 10px; }
+body.modo-folha .papel-ed .pt.verso td, body.modo-folha .papel-ed .pt.verso th { font-size: 11px; }
+/* barra de status no rodapé, como numa planilha */
+.status-folha { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; display: flex; flex-wrap: wrap; align-items: center; gap: .2rem 1.1rem; padding: .3rem 1rem; background: #217346; color: #fff; font: 12.5px Arial, sans-serif; }
+.status-folha .sf-item { color: #fff; background: none; border: 0; font: inherit; padding: 0; }
+.status-folha button.sf-item { cursor: pointer; text-decoration: underline dotted; }
+.status-folha .sf-item.ruim b { background: #fff; color: #b00000; border-radius: 3px; padding: 0 .3rem; }
+.status-folha .sf-sync { margin-left: auto; opacity: .9; }
+body.modo-folha main { padding-bottom: 3.2rem; }
+
+/* Padrões no formato folha (o aviso roxo do topo continua dizendo que é o modelo) */
+body.modo-folha[data-view="padroes"] table.quadro.padrao { border: 1px solid #8c8c8c; border-top: 3px solid var(--modelo); }
+body.modo-folha[data-view="padroes"] table.quadro.padrao thead th { background: #bcd6f3 !important; color: #111; }
+body.modo-folha[data-view="padroes"] table.quadro.padrao tr.secao th { background: #bcd6f3 !important; }
+body.modo-folha[data-view="padroes"] table.quadro.padrao td.dia, body.modo-folha[data-view="padroes"] table.quadro.padrao td.noite { background: #fff; }
+body.modo-folha table.padrao .pgm { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; border-radius: 0; background: transparent; padding: 0 2px; font: 700 12px Arial, sans-serif; text-transform: uppercase; min-height: 17px; }
+body.modo-folha table.padrao .pgm:hover { background: #eef4fb; }
+body.modo-folha table.padrao .pgm .num { margin-left: auto; font: 400 11px Arial, sans-serif; text-transform: none; color: #111; }
+body.modo-folha table.padrao .pgm .num::before { content: "("; } body.modo-folha table.padrao .pgm .num::after { content: ")"; }
+body.modo-folha table.padrao .pgm.he { background: #93c47d; } body.modo-folha table.padrao .pgm .tag { font-size: 9px; }
+body.modo-folha table.padrao .pgm small svg { width: 11px; height: 11px; }
+body.modo-folha table.padrao .furo-pad { border: 0; background: #fdecec; color: #c00000; font: 700 10.5px Arial, sans-serif; margin: 0; padding: 1px 4px; }
+body.modo-folha table.padrao button.add { opacity: 0; font-size: 10px; padding: 0 4px; }
+body.modo-folha table.padrao td:hover button.add { opacity: .8; }
+body.modo-folha table.padrao .vaga-ref, body.modo-folha table.padrao .rondas { font: 700 10px Arial, sans-serif; }
+body.modo-folha table.padrao .rondas { background: #ffff00; display: block; text-align: center; }
 /* finalizar escala e controle de HE */
 .btn.fin { border-color: var(--accent); color: var(--accent); font-weight: 600; padding: .2rem .6rem; }
 .fin-ok { color: var(--ok, #2e7d32); font-weight: 600; } .fin-ok .link { font-weight: 400; margin-left: .3rem; }

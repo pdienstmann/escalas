@@ -107,6 +107,7 @@ function render() {
     x.before(a);
   });
   document.body.dataset.view = ui.view;
+  document.body.classList.toggle("modo-folha", modoFolha());
   const esc0 = $("#marca-escudo"); if (esc0 && data.config?.brasoes?.esq && !esc0.querySelector("img")) esc0.innerHTML = `<img src="${data.config.brasoes.esq}" alt="">`;
   const hdr = document.querySelector("header.app"); if (hdr) document.documentElement.style.setProperty("--hdr", hdr.offsetHeight + "px");
   if (ui.pop) desenharPop(); else fecharPop();
@@ -163,7 +164,7 @@ function chip(d, t, junto) {
   if (d.req && !d.fixa) extras.push(`<span class="req">REQ ${esc(d.req)}</span>`);
   const reserva = postoPorId(d.posto)?.tipo === "reserva" ? "reserva" : "";
   return `<button class="chip ${cls || ""} ${reserva} ${d.conflito ? "conflito" : ""} ${d.alterado && ultimo ? "alterado" : ""}" data-act="card" data-des="${d.id}" title="Clique para mudar horário, REQ, observação ou trocar o GM">
-    <span class="nm">${esc(g?.nome)}</span>${d.funcao && (emVtr(d.posto) || !ICO_FUNCAO[d.funcao]) ? `<span class="fn${ICO_FUNCAO[d.funcao] ? " fn-ico" : ""}" title="${esc(d.funcao)} · botão direito › Função para mudar">${ICO_FUNCAO[d.funcao] || esc(d.funcao.slice(0, 3).toUpperCase())}</span>` : ""}
+    <span class="nm">${esc(g?.nome)}</span>${d.funcao && (emVtr(d.posto) || !ICO_FUNCAO[d.funcao]) ? `<span class="fn${ICO_FUNCAO[d.funcao] ? " fn-ico" : ""}" title="${esc(d.funcao)} · botão direito › Função para mudar">${ICO_FUNCAO[d.funcao] || esc(d.funcao.slice(0, 3).toUpperCase())}</span>${ICO_FUNCAO[d.funcao] && emVtr(d.posto) ? `<span class="fn-letra" aria-hidden="true">${d.funcao[0]}</span>` : ""}` : ""}
     <span class="hr" ${junto ? `data-junto="${junto.he.id}"` : ""}>${junto ? `${textoCelula(d, t).split("/")[0]}/${fmtHm(junto.he.fim)}` : textoCelula(d, t)}</span>${(() => { const n = d.nat === "he" ? 0 : numeroHeNaColuna(d, t, junto, [...(ui.desMap?.values() || [])]); return n ? `<span class="he-num" title="${fmtHoras(n)} de hora extra fixa">${fmtHE(n)}</span>` : ""; })()}${extras.join("")}${d.obs && ultimo ? `<span class="obs" title="${esc(d.obs)}">${esc(d.obs.length > 34 ? d.obs.slice(0, 33) + "…" : d.obs)}</span>` : ""}</button>`;
 }
 function painelAvisos() {
@@ -253,7 +254,10 @@ function vQuadro() {
           if (!furo) h += `<button class="add" data-act="pop-add" data-posto="${p.id}" data-turno="${t.id}" aria-label="Pôr GM em ${esc(p.nome)}, ${t.nome}">+ pôr GM</button>`;
           if (p.tipo === "vtr" && aqui.some((d) => d.funcao === "Patrulheiro") && !aqui.some((d) => d.funcao === "Motorista")) h += `<span class="sem-mot" title="Ninguém como motorista neste turno · botão direito no GM › Função">sem motorista</span>`;
           const dd = duplaDesigual(cd, p, t); if (dd) h += `<span class="sem-mot dif-h" title="${esc(dd)}">horários diferentes</span>`;
-          return `<td class="${t.id === "t2" || t.id === "t3" ? "dia" : "noite"}" data-posto="${p.id}" data-turno="${t.id}" tabindex="-1">${h}</td>`;
+          // no modo folha, os avisos viram um triângulo no canto da célula (como comentário de planilha)
+          const avs = [furo ? `Vaga sem GM: falta ${furo.faltam} (digite um nome ou clique em Cobrir)` : "", of && aguardando(of).length ? `HE oferecida, aguardando: ${aguardando(of).map((g) => nomeGm(g.gm)).join(", ")}` : "",
+            p.tipo === "vtr" && aqui.some((d) => d.funcao === "Patrulheiro") && !aqui.some((d) => d.funcao === "Motorista") ? "Sem motorista neste turno" : "", dd ? `Horários diferentes: ${dd}` : ""].filter(Boolean);
+          return `<td class="${t.id === "t2" || t.id === "t3" ? "dia" : "noite"}${avs.length ? ` tem-av${furo ? " av-furo" : ""}` : ""}" data-posto="${p.id}" data-turno="${t.id}" tabindex="-1"${avs.length ? ` data-av="${esc(avs.join(" · "))}"` : ""}>${h}</td>`;
         }).join("");
       }
       const aj = cd.ajustesPosto.get(p.id) || {};
@@ -290,9 +294,11 @@ function vQuadro() {
       <button class="ic" data-act="dia" data-n="1" aria-label="Próximo dia">›</button>
       <span class="selo-dia" title="Mudanças aqui valem só para este dia">Escala do dia</span><div class="periodo"><b>${SEMANA[diaSemana(ui.dia)]} ${ddmm(ui.dia)}</b> 07h → ${SEMANA[diaSemana(amanha)].toLowerCase()} ${ddmm(amanha)} 07h</div>
     </div>
+    ${seletorModo()}
     <div class="equipes">
       ${[...eqDia, ...eqNoite].map((e) => `<button class="eq ${equipe(e).periodo}" data-act="pop-insp" data-equipe="${e}" title="Clique para trocar o inspetor"><b>${esc(rotuloEquipe(equipe(e)))}</b> ${cd.inspetores.get(e) === "" ? `<span class="sem-insp">sem inspetor</span>` : esc(cd.inspetores.get(e) || equipe(e).inspetor || "")}</button>`).join("")}
     </div>
+    ${modoFolha() ? `<div class="formula" id="formula" aria-live="polite"><span class="fx">fx</span><span id="formula-txt">Clique numa célula para ver os detalhes · digite um nome para escalar · botão direito para mais opções</span></div>` : ""}
   </div>
   <div class="faixa">
     <span class="${furosTotal ? "ruim" : "bom"}"><b>${furosTotal}</b> ${furosTotal === 1 ? "vaga descoberta" : "vagas descobertas"}</span>
@@ -311,15 +317,21 @@ function vQuadro() {
   ${(() => { const oc = cd.fa.filter((o) => o.oculto && !cd.designacoes.some((d) => d.posto === o.posto)); return oc.length ? `<p class="ocultos">Ocultos hoje (não saem na escala nem na folha): ${oc.map((o) => `<button class="link" data-act="pop-posto" data-posto="${o.posto}" title="Clique para mostrar de novo ou reabrir">${esc(postoPorId(o.posto)?.nome || "")} <span class="meta">(${o.tipo === "FA" ? "FA" : "fechado"})</span></button>`).join(", ")}</p>` : ""; })()}
   ${(() => { const rs = reservadasNoDia(ui.dia); return rs.length || !soVer() ? `<p class="ocultos reservadas">${rs.length ? `Viaturas reservadas hoje: ${rs.map(({ v, r }) => `<b>${esc(v.prefixo)}</b> <span class="meta">(${esc(r.motivo || "sem motivo")})</span>`).join(", ")}` : ""} ${soVer() ? "" : `<button class="link" data-act="rv-abrir">${rs.length ? "+ reservar outra" : "Reservar viatura…"}</button>`}</p>` : ""; })()}
   ${painelAvisos()}
-  ${faixaAtencao(cd, furosTotal)}
+  ${!modoFolha() || ui.verAtencao ? faixaAtencao(cd, furosTotal) : ""}
   ${disp}
+  ${modoFolha() ? `<div class="folha-zoom" style="zoom:${zoomFolha()}"><article class="papel papel-ed">${cabecalhoFolha(cd, true)}
+    ${avisosDoDia(ui.dia).filter((o) => o.folha).map((o) => `<p class="pt-aviso"><b>OBSERVAÇÃO:</b> ${esc(o.texto).replace(/\n/g, "<br>")}</p>`).join("")}` : ""}
   <div class="tabela-wrap"><table class="quadro">
     <colgroup><col class="c-posto"><col><col><col><col></colgroup>
     <thead><tr><th scope="col">POSTO</th>${TURNOS.map((t) => `<th scope="col" class="${t.id === "t2" || t.id === "t3" ? "dia" : "noite"}">${t.nome}<small>${fmtHm(t.ini)}–${fmtHm(t.fim)}</small></th>`).join("")}</tr></thead>
     <tbody>${linhas || `<tr><td colspan="5" class="vazio-geral">Nenhum furo neste dia.</td></tr>`}</tbody>
   </table></div>
-  <h3 class="sub">Fora da escala neste serviço</h3>
-  <div class="fora">${blocosFora || `<p class="dica">Ninguém afastado.</p>`}</div>`;
+  ${modoFolha() ? `<table class="pt verso">${linhasVerso(cd)}</table></article></div>
+  <div class="status-folha" role="status"><button class="sf-item ${furosTotal ? "ruim" : "bom"}" data-act="ver-atencao" title="Mostrar ou esconder a lista de avisos"><b>${furosTotal}</b> ${furosTotal === 1 ? "vaga" : "vagas"}</button>
+    <span class="sf-item"><b>${fmtHoras(heHoje)}</b> de HE</span><span class="sf-item"><b>${new Set(cd.designacoes.filter((d) => d.posto).map((d) => d.gm)).size}</b> escalados</span><span class="sf-item"><b>${cd.afastados.length}</b> fora</span>
+    <button class="sf-item sf-av" data-act="ver-atencao">${ui.verAtencao ? "esconder avisos" : "ver avisos"}</button><span class="sf-sync" id="sf-sync"></span></div>`
+  : `<h3 class="sub">Fora da escala neste serviço</h3>
+  <div class="fora">${blocosFora || `<p class="dica">Ninguém afastado.</p>`}</div>`}`;
 }
 
 // ---------- DRAWER ----------
@@ -1052,6 +1064,39 @@ function vFicha() {
 }
 
 // ---------- FOLHA (impressão) ----------
+function grupoVerso(cd, tipos, titulo, colRet, cor) {
+  const g = cd.afastados.filter((a) => tipos.includes(a.tipo));
+  if (!g.length) return "";
+  const { dia: gd, noite: gn } = separarTurno(g, ui.dia), linhas = Math.max(gd.length, gn.length);
+  const nome = (a) => a ? `${esc(nomeGm(a.gm))}${tipos.length > 1 && POR_PERIODO.has(a.tipo) ? ` <span class="sub">(${esc(TIPOS[a.tipo].toLowerCase())})</span>` : ""}` : "";
+  const ret = (a) => !a ? "" : a.tipo === "TROCA" ? `coberto por ${esc(nomeGm(a.oc.substituto))}` : a.oc.ate && a.oc.ate !== a.oc.de ? `${ddmm(a.oc.de)} a ${ddmm(a.oc.ate)}` : a.oc.req ? `REQ ${esc(a.oc.req)}` : ddmm(a.oc.de);
+  return `<tr class="sec"><th>${titulo} <span class="quad ${cor}"></span></th><th colspan="2">DIURNO</th><th colspan="2">${colRet}</th><th colspan="2">NOTURNO</th><th colspan="2">${colRet}</th></tr>
+    ${Array.from({ length: linhas }, (_, i) => `<tr><th class="p"></th><td colspan="2" class="c">${nome(gd[i])}</td><td colspan="2" class="c r">${ret(gd[i])}</td><td colspan="2" class="c">${nome(gn[i])}</td><td colspan="2" class="c r">${ret(gn[i])}</td></tr>`).join("")}`;
+}
+// Parte de baixo da folha (verso): afastados por diurno/noturno e viaturas reservadas
+function linhasVerso(cd) {
+  return `${grupoVerso(cd, ["BH_COMP"], "BANCO DE HORAS / COMPENSAÇÃO", "REQ.", "q-bh")}
+      ${grupoVerso(cd, ["FOLGA", "FALTA"], "FOLGAS / FALTAS", "DATA", "q-folga")}
+      ${grupoVerso(cd, ["TROCA"], "TROCAS DE SERVIÇO", "SITUAÇÃO")}
+      ${grupoVerso(cd, ["ATESTADO", "LICENCA", "CURSO"], "ATESTADO / LICENÇAS / CURSOS", "PERÍODO", "q-atest")}
+      ${grupoVerso(cd, ["FERIAS"], "FÉRIAS", "PERÍODO", "q-ferias")}
+      ${(() => { const rs = reservadasNoDia(ui.dia); return rs.length ? `<tr class="sec"><th>VIATURAS RESERVADAS</th><th colspan="4">VIATURA</th><th colspan="4">MOTIVO</th></tr>${rs.map(({ v, r }) => `<tr><th class="p"></th><td colspan="4" class="c">${esc(v.prefixo)} ${esc(v.modelo || "")}</td><td colspan="4" class="c">${esc(r.motivo || "")}${r.ate && r.ate !== r.de ? ` (até ${ddmm(r.ate)})` : ""}</td></tr>`).join("")}` : ""; })()}`;
+}
+// Cabeçalho da folha (brasões, título, inspetores e datas). No modo folha do quadro, o inspetor é clicável.
+function cabecalhoFolha(cd, editavel) {
+  const amanha = somaDias(ui.dia, 1), eqs = cd.equipes.map(equipe);
+  const nomeInsp = (e) => (cd.inspetores.has(e.id) ? cd.inspetores.get(e.id) : e.inspetor) || "";
+  const insp = (per) => eqs.filter((e) => e.periodo === per).map((e) => editavel ? `<button class="insp-btn" data-act="pop-insp" data-equipe="${e.id}" title="Clique para trocar o inspetor">${esc(nomeInsp(e)) || "<i>sem inspetor</i>"}</button>` : esc(nomeInsp(e))).filter(Boolean).join(", ");
+  return `<header class="pcab2">
+      <div class="brasao">${data.config.brasoes?.esq ? `<img src="${data.config.brasoes.esq}" alt="">` : ICONES.grupo}</div>
+      <div class="pcab-tit">${linhasCabecalho().map((l, i) => `<div class="${i === 0 ? "l1" : ""}">${esc(l)}</div>`).join("")}</div>
+      <div class="brasao">${data.config.brasoes?.dir ? `<img src="${data.config.brasoes.dir}" alt="">` : ""}</div>
+    </header>
+    <table class="pcab-info"><tr>
+      <td class="chefe" rowspan="2">INSP. CHEFE: ${esc(data.config.inspetorChefe || "")}</td>
+      <td>INSP. OP. DIA: ${insp("dia")}</td><td class="data">DATA: ${ddmmaaaa(ui.dia)}</td><td class="data">2º3º4º TURNOS ${SEMANA[diaSemana(ui.dia)]}</td></tr>
+      <tr><td>INSP. OP. NOITE: ${insp("noite")}</td><td class="data">DATA: ${ddmmaaaa(amanha)}</td><td class="data">1º TURNO ${SEMANA[diaSemana(amanha)]}</td></tr></table>`;
+}
 function vFolha() {
   if (soVer() && !diaFinalizado(data, ui.dia)) { // quem só visualiza não vê escala ainda em montagem
     const fins = (data.controle || []).filter((c) => c.tipo === "FECHADO").map((c) => c.dia).sort(), lim = P().dias == null ? "9999" : somaDias(hojeBase(), P().dias);
@@ -1095,39 +1140,17 @@ function vFolha() {
     html += ps.map((p) => `<tr><th class="p">${esc(nomeNoDia(p, cd))}${subNoDia(p, cd) && p.tipo !== "reserva" ? `<br><span class="sub">${esc(subNoDia(p, cd))}</span>` : ""}${obsNoDia(p) ? `<br><span class="sub">(${esc(obsNoDia(p))})</span>` : ""}</th>${TURNOS.map((t) => cel(p, t)).join("")}</tr>`).join("");
     if (verso) corpoVerso += html; else corpo += html;
   }
-  const grupo = (tipos, titulo, colRet, cor) => {
-    const g = cd.afastados.filter((a) => tipos.includes(a.tipo));
-    if (!g.length) return "";
-    const { dia: gd, noite: gn } = separarTurno(g, ui.dia), linhas = Math.max(gd.length, gn.length);
-    const nome = (a) => a ? `${esc(nomeGm(a.gm))}${tipos.length > 1 && POR_PERIODO.has(a.tipo) ? ` <span class="sub">(${esc(TIPOS[a.tipo].toLowerCase())})</span>` : ""}` : "";
-    const ret = (a) => !a ? "" : a.tipo === "TROCA" ? `coberto por ${esc(nomeGm(a.oc.substituto))}` : a.oc.ate && a.oc.ate !== a.oc.de ? `${ddmm(a.oc.de)} a ${ddmm(a.oc.ate)}` : a.oc.req ? `REQ ${esc(a.oc.req)}` : ddmm(a.oc.de);
-    return `<tr class="sec"><th>${titulo} <span class="quad ${cor}"></span></th><th colspan="2">DIURNO</th><th colspan="2">${colRet}</th><th colspan="2">NOTURNO</th><th colspan="2">${colRet}</th></tr>
-      ${Array.from({ length: linhas }, (_, i) => `<tr><th class="p"></th><td colspan="2" class="c">${nome(gd[i])}</td><td colspan="2" class="c r">${ret(gd[i])}</td><td colspan="2" class="c">${nome(gn[i])}</td><td colspan="2" class="c r">${ret(gn[i])}</td></tr>`).join("")}`;
-  };
   const enquadrado = window.self !== window.top;
   return `<div class="barra nao-imprimir"><div class="datas"><button class="ic" data-act="dia" data-n="-1" aria-label="Dia anterior">‹</button><input type="date" id="q-dia" value="${ui.dia}" aria-label="Data"><button class="ic" data-act="dia" data-n="1" aria-label="Próximo dia">›</button></div>
     ${enquadrado ? `<p class="dica">Folha no formato que vai para os inspetores. Para gerar o PDF, abra <code>prototipo/index.html</code> no Chrome e use Ctrl+P (A4, frente e verso).</p>` : `<button class="btn pri" data-act="imprimir">Imprimir / salvar PDF</button>`}</div>
   <div class="papel-wrap"><article class="papel">
-    <header class="pcab2">
-      <div class="brasao">${data.config.brasoes?.esq ? `<img src="${data.config.brasoes.esq}" alt="">` : ICONES.grupo}</div>
-      <div class="pcab-tit">${linhasCabecalho().map((l, i) => `<div class="${i === 0 ? "l1" : ""}">${esc(l)}</div>`).join("")}</div>
-      <div class="brasao">${data.config.brasoes?.dir ? `<img src="${data.config.brasoes.dir}" alt="">` : ""}</div>
-    </header>
-    <table class="pcab-info"><tr>
-      <td class="chefe" rowspan="2">INSP. CHEFE: ${esc(data.config.inspetorChefe || "")}</td>
-      <td>INSP. OP. DIA: ${esc(insp("dia"))}</td><td class="data">DATA: ${ddmmaaaa(ui.dia)}</td><td class="data">2º3º4º TURNOS ${SEMANA[diaSemana(ui.dia)]}</td></tr>
-      <tr><td>INSP. OP. NOITE: ${esc(insp("noite"))}</td><td class="data">DATA: ${ddmmaaaa(amanha)}</td><td class="data">1º TURNO ${SEMANA[diaSemana(amanha)]}</td></tr></table>
+    ${cabecalhoFolha(cd, false)}
     ${avisosDoDia(ui.dia).filter((o) => o.folha).map((o) => `<p class="pt-aviso"><b>OBSERVAÇÃO:</b> ${esc(o.texto).replace(/\n/g, "<br>")}</p>`).join("")}
     <table class="pt">${corpo}</table>
     <div class="quebra"></div>
     <table class="pt verso">
       ${corpoVerso}
-      ${grupo(["BH_COMP"], "BANCO DE HORAS / COMPENSAÇÃO", "REQ.", "q-bh")}
-      ${grupo(["FOLGA", "FALTA"], "FOLGAS / FALTAS", "DATA", "q-folga")}
-      ${grupo(["TROCA"], "TROCAS DE SERVIÇO", "SITUAÇÃO")}
-      ${grupo(["ATESTADO", "LICENCA", "CURSO"], "ATESTADO / LICENÇAS / CURSOS", "PERÍODO", "q-atest")}
-      ${grupo(["FERIAS"], "FÉRIAS", "PERÍODO", "q-ferias")}
-      ${(() => { const rs = reservadasNoDia(ui.dia); return rs.length ? `<tr class="sec"><th>VIATURAS RESERVADAS</th><th colspan="4">VIATURA</th><th colspan="4">MOTIVO</th></tr>${rs.map(({ v, r }) => `<tr><th class="p"></th><td colspan="4" class="c">${esc(v.prefixo)} ${esc(v.modelo || "")}</td><td colspan="4" class="c">${esc(r.motivo || "")}${r.ate && r.ate !== r.de ? ` (até ${ddmm(r.ate)})` : ""}</td></tr>`).join("")}` : ""; })()}
+      ${linhasVerso(cd)}
     </table>
   </article></div>`;
 }
@@ -1826,6 +1849,13 @@ const PERFIS = {
   logistica: { nome: "Logística", views: ["frota", "folha"], edita: "frota", dias: 10 },
   reserva: { nome: "Reserva de armamento", views: ["folha"], edita: "", dias: 10 },
 };
+// Modo de ver o Quadro do dia e os Padrões: "folha" (visual da folha impressa, padrão) ou "moderno". Cada pessoa escolhe o seu.
+const lerPref = (k, def) => { try { return localStorage.getItem(k) || def; } catch { return def; } };
+const gravarPref = (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignora */ } };
+const modoFolha = () => (ui.modo ||= lerPref("escala-modo", "folha")) === "folha" && ["quadro", "padroes"].includes(ui.view);
+function zoomFolha() { if (ui.zoom == null) { const z = Number(lerPref("escala-zoom", "")); ui.zoom = z || (typeof innerWidth !== "undefined" && innerWidth < 700 ? Math.max(0.35, Math.round(((innerWidth - 16) / 1150) * 20) / 20) : 1); } return ui.zoom; }
+const seletorModo = () => `<div class="modo-seg" role="group" aria-label="Modo de ver"><button class="${modoFolha() ? "on" : ""}" data-act="modo" data-m="folha" title="Visual da folha impressa, como planilha">Folha</button><button class="${modoFolha() ? "" : "on"}" data-act="modo" data-m="moderno" title="Visual moderno, com cartões e botões">Moderno</button></div>
+  ${modoFolha() ? `<div class="zoom-seg" role="group" aria-label="Zoom"><button data-act="zoom" data-d="-1" aria-label="Diminuir">−</button><span>${Math.round(zoomFolha() * 100)}%</span><button data-act="zoom" data-d="1" aria-label="Aumentar">+</button></div>` : ""}`;
 const perfilAtual = () => { const p = SERVIDOR?.perfil; return p && p !== "escalante" ? p : ui.perfilTeste || "escalante"; };
 const P = () => PERFIS[perfilAtual()] || PERFIS.escalante;
 const soVer = () => P().edita !== "tudo";
@@ -1871,6 +1901,7 @@ function mostrarSync(estado) {
   el.hidden = false;
   el.className = "sync " + estado;
   el.textContent = { ok: "✓ Salvo", salvando: "Salvando…", erro: "Sem conexão · tentando de novo" }[estado];
+  const sf = $("#sf-sync"); if (sf) sf.textContent = el.textContent;
 }
 async function api(caminho, opcoes = {}) {
   const r = await fetch(caminho, { ...opcoes, headers: { "content-type": "application/json", ...(opcoes.headers || {}) } });
@@ -2115,6 +2146,23 @@ document.addEventListener("mouseover", (e) => {
   const sub = e.target.closest?.("#menu .mn-sub"); if (!sub) return; const fly = sub.querySelector(":scope > .mn-fly"); if (!fly) return;
   requestAnimationFrame(() => { fly.style.top = "-5px"; const r = fly.getBoundingClientRect(), passa = r.bottom - (innerHeight - 8); if (passa > 0) fly.style.top = `${-5 - Math.min(passa, r.top - 8)}px`; });
 });
+// Barra de fórmulas (modo folha): a célula selecionada por extenso, como numa planilha
+function textoFormula(el) {
+  const chipEl = el.closest?.("button.chip[data-des]"), td = el.closest?.("table.quadro td[data-posto]"), pgm = el.closest?.(".pgm[data-gm]");
+  if (pgm) { const g = gmPorId(pgm.dataset.gm), cel = pgm.closest("td[data-pposto]"), p = cel && postoPorId(cel.dataset.pposto), v = vigente(g, ui.padrao?.desde || ui.dia);
+    return [p?.nome, cel?.dataset.pper === "noite" ? "noite" : "dia", g?.nome, textoHorario(v.lotacao?.segmentos), v.lotacao?.funcao].filter(Boolean).join(" · "); }
+  if (!td) { const pc = el.closest?.("td[data-pposto]"); if (pc) { const p = postoPorId(pc.dataset.pposto); return `${p?.nome} · ${pc.dataset.pper} · vazio — clique em “+ pôr GM” ou digite`; } return ""; }
+  const p = postoPorId(td.dataset.posto), t = TURNOS.find((x) => x.id === td.dataset.turno), cab = `${nomeNoDia(p, calcularDia(data, ui.dia))} · ${t?.nome.toLowerCase()} (${fmtHm(t.ini)}–${fmtHm(t.fim)})`;
+  if (chipEl) { const d = ui.desMap?.get(chipEl.dataset.des); if (!d) return cab;
+    const nat = { he: d.fixa ? "HE fixa" : "hora extra", bh: "banco de horas (BH+)", troca: `troca · titular ${nomeGm(d.titular)}` }[d.nat] || "";
+    return [cab, nomeGm(d.gm), `${fmtHm(d.ini)}–${fmtHm(d.fim)}`, d.funcao, nat, d.remanejado ? "remanejado" : "", d.req ? `REQ ${d.req}` : "", d.obs].filter(Boolean).join(" · "); }
+  return `${cab} · ${td.dataset.av || "vazio"} · digite um nome para escalar`;
+}
+function atualizarFormula(el) { const f = $("#formula-txt"); if (!f || !modoFolha()) return; const t = textoFormula(el); if (t) f.textContent = t; }
+if (typeof document !== "undefined") {
+  document.addEventListener("focusin", (e) => atualizarFormula(e.target));
+  document.addEventListener("click", (e) => { if (e.target.closest?.("table.quadro")) atualizarFormula(e.target); }, true);
+}
 // Toque longo (celular): abre o mesmo menu do botão direito. O Android já manda "contextmenu"; o iPhone não.
 const toque = { t: 0, x: 0, y: 0, alvo: null, veio: false };
 document.addEventListener("pointerdown", (e) => {
@@ -3152,6 +3200,7 @@ function vPadroes() {
   }
   return `<div class="pad-fixo"><div class="faixa-modelo"><b>Modelo da escala</b><span>Aqui você muda o <u>padrão</u>: vale para <b style="all:unset;font-weight:700">todos os dias a partir de ${ddmm(pd.desde)}</b>. Para mexer só num dia, use o Quadro do dia.</span><a class="link" href="#quadro" data-nav="quadro">ir para o Quadro do dia</a></div><div class="barra"><div class="datas"><button class="ic" data-act="pad-mes" data-n="-1" aria-label="Mês anterior">‹</button><h2 class="titulo-mes">${nomeMes(mes)}</h2><button class="ic" data-act="pad-mes" data-n="1" aria-label="Próximo mês">›</button></div>
     <button class="btn" data-act="busca-gm" title="Onde está um GM (Ctrl+F)">🔍 Buscar GM</button>
+    ${seletorModo()}
     ${postosExcluidos().length ? `<button class="link" data-act="ex-abrir">Postos excluídos (${postosExcluidos().length})</button>` : ""}
     <label class="desde">Mudanças valem a partir de <input type="date" id="pad-desde" value="${pd.desde}"></label></div>
   <div class="abas-pad" role="tablist">${abas.map(([k, t]) => `<button role="tab" aria-selected="${pd.aba === k}" data-act="pad-aba" data-aba="${k}">${t}</button>`).join("")}
@@ -3876,6 +3925,9 @@ document.addEventListener("click", (e) => {
       return;
     }
     case "fr-res-del": { const v = (data.frota || []).find((x) => x.id === el.dataset.fr); mudar(`Reserva da ${v.prefixo} cancelada`, () => { v.reservas = (v.reservas || []).filter((r) => r.de !== el.dataset.de); }); return; }
+    case "modo": ui.modo = el.dataset.m; gravarPref("escala-modo", ui.modo); render(); toast(ui.modo === "folha" ? "Modo folha: o quadro com o visual da folha impressa. Clique numa célula, digite o nome ou use o botão direito." : "Modo moderno."); return;
+    case "zoom": { const z = Math.min(1.6, Math.max(0.35, Math.round((zoomFolha() + Number(el.dataset.d) * 0.1) * 10) / 10)); ui.zoom = z; gravarPref("escala-zoom", String(z)); render(); return; }
+    case "ver-atencao": ui.verAtencao = !ui.verAtencao; render(); if (ui.verAtencao) setTimeout(() => $(".atencao, .atencao-ok")?.scrollIntoView({ block: "center" }), 30); return;
     case "mn-nova-aba": fecharMenu(); window.open(location.pathname + location.search + el.dataset.href, "_blank"); return;
     case "mn-ed-escolher": { fecharMenu(); escolherEditor(Number(el.dataset.i)); return; }
     case "mn-proxy": { const b = ui.proxies?.[Number(el.dataset.i)]; fecharMenu(); if (b?.isConnected) b.click(); return; }
