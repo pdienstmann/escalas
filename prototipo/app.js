@@ -1,5 +1,5 @@
 import {
-  TURNOS, TIPOS, AFASTAMENTOS, calcularDia, sugerir, livroMes, resumoMes, saldoBH, somaDias, diaSemana, diasDoMes,
+  TURNOS, TIPOS, limparCache, AFASTAMENTOS, calcularDia, sugerir, livroMes, resumoMes, saldoBH, somaDias, diaSemana, diasDoMes,
   mesDe, mesSeguinte, fmtHm, fmtHoras, intervalo, sobrepoe, trabalhaNoDia, hm, planejarCobertura, vigente, TIPOS_REQ, montarSegmentos, lerFaixas, descreverSegmentos,
   limitarExtensao, cargoProprio, parseData, horasParaSugestao, postoAtivoEm, secaoOperacao, horarioEja, horarioProposto, pendencias, diaFinalizado, afastamentoNoDia, heDoDia, diasEmAberto, controleMes, previstaMes,
 } from "./engine.js";
@@ -1696,27 +1696,62 @@ function nomeNoDia(p, cd) {
   const pre = cd?.ajustesPosto?.get(p.id)?.prefixo;
   return pre ? `${/^NOITE /.test(p.nome) && !/^NOITE /.test(pre.nome) ? "NOITE " : ""}${pre.nome}` : p.nome; // troca de viatura: só o nome novo
 }
+// viaturas da frota para trocar neste dia: livres (QAP), em uso na escala, em FA / reservadas
+function frotaParaTroca(p, cd) {
+  const atual = numeroDe(nomeNoDia(p, cd)), moto = p.tipo === "moto";
+  const emFA = new Set(cd.fa.filter((o) => o.tipo === "FA").map((o) => numeroDe(nomeNoDia(postoPorId(o.posto) || {}, cd))));
+  const livres = viaturasLivres(p, cd), idsLivres = new Set(livres.map((v) => v.id));
+  const outras = (data.frota || []).filter((v) => ehMoto(v.modelo) === moto && String(v.prefixo) !== atual && !idsLivres.has(v.id))
+    .sort((a, b) => String(a.prefixo).localeCompare(String(b.prefixo)));
+  const fora = [], uso = [];
+  for (const v of outras) {
+    const r = reservaDe(v, ui.dia);
+    if (r) fora.push({ v, cls: "res", txt: `reservada${r.motivo ? ": " + r.motivo : ""}` });
+    else if (v.situacao !== "QAP" || emFA.has(String(v.prefixo))) fora.push({ v, cls: "fa", txt: v.situacao === "FAP" ? "FA permanente" : "em manutenção (FA)" });
+    else uso.push({ v, cls: "uso", txt: `na escala: ${guarnicaoNaEscala(v.prefixo, cd) || "em uso"}` });
+  }
+  return { livres, fora, uso };
+}
+// áreas / zonas já usadas nas viaturas (para escolher com um clique)
+function zonasConhecidas(p) {
+  const vtr = ehViatura(p);
+  const subs = [...data.postos.filter((x) => x.ativo !== false && ehViatura(x) === vtr).map((x) => x.sub),
+    ...data.ocorrencias.filter((o) => o.tipo === "AREA").map((o) => o.sub)];
+  return [...new Set(subs.map((x) => String(x || "").trim().toUpperCase()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
 function popPosto(s) {
   const p = postoPorId(s.posto), cd = calcularDia(data, ui.dia);
-  const aj = cd.ajustesPosto.get(p.id) || {}, fa = cd.fa.find((o) => o.posto === p.id);
-  const abas = `<div class="abas-pop" role="tablist"><button role="tab" aria-selected="${s.aba === "dia"}" data-act="pop-aba" data-aba="dia">Só em ${ddmm(ui.dia)}</button><button role="tab" aria-selected="${s.aba === "sempre"}" data-act="pop-aba" data-aba="sempre">Sempre (cadastro)</button></div>`;
+  const aj = cd.ajustesPosto.get(p.id) || {}, fa = cd.fa.find((o) => o.posto === p.id), vtr = ehViatura(p);
+  // o cadastro (o que vale para todos os dias) só se mexe na tela Padrões
+  const cadastro = ui.view === "padroes" || s.aba === "sempre";
   let corpo;
-  if (s.aba === "dia") {
+  if (!cadastro) {
+    const fv = vtr && viaturaNaFrota(numeroDe(nomeNoDia(p, cd)));
+    const chipV = (v, cls, txt, act) => `<${act ? "button" : "span"} class="chip-vtr ${cls}" ${act ? `data-act="pp-usar" data-pref="${esc(v.prefixo)}"` : ""} title="${esc(txt)}"><b>${esc(v.prefixo)}</b> <span>${esc(v.modelo || "")}</span>${act ? "" : `<i>${esc(txt)}</i>`}</${act ? "button" : "span"}>`;
     corpo = `${fa ? `<p class="estado">${fa.tipo === "FA" ? "Viatura em manutenção (FA)" : "Posto fechado"} ${fa.ate && fa.ate !== fa.de ? `de ${ddmm(fa.de)} até ${ddmm(fa.ate)}` : "neste dia"}</p>
-        <button class="btn pri grande" data-act="posto-reabrir" data-oc="${fa.id}">Voltar a funcionar a partir de ${ddmm(ui.dia)}</button>
-        <button class="btn" data-act="posto-ocultar" data-oc="${fa.id}">${fa.oculto ? "Mostrar de novo na escala e na folha" : "Ocultar da escala e da folha"}</button>`
-      : `<div class="bloco"><b>${ehViatura(p) ? "Viatura parada?" : "Posto não vai funcionar?"}</b>
+        <div class="linha"><button class="btn pri" data-act="posto-reabrir" data-oc="${fa.id}">Voltar a funcionar a partir de ${ddmm(ui.dia)}</button>
+        <button class="btn" data-act="posto-ocultar" data-oc="${fa.id}">${fa.oculto ? "Mostrar de novo na escala e na folha" : "Ocultar da escala e da folha"}</button></div>`
+      : !vtr ? `<div class="bloco"><b>Posto não vai funcionar?</b>
         <div class="linha"><label>Até <input type="date" id="pp-ate" value="${ui.dia}" min="${ui.dia}"></label>
-        <button class="btn grande perigo-leve" data-act="posto-fechar" data-tipo="${ehViatura(p) ? "FA" : "FECHADO"}">${ehViatura(p) ? "Pôr em manutenção (FA)" : "Fechar o posto"}</button></div>
-        <label class="toggle"><input type="checkbox" id="pp-ocultar"> Ocultar da escala e da folha enquanto estiver ${ehViatura(p) ? "em FA" : "fechado"}</label>
-        <p class="dica">Quem estiver escalado aqui vai para <b>À disposição</b>, para ser remanejado.</p></div>`}
-      ${ehViatura(p) && !fa ? `<div class="bloco"><b>Usar outra viatura neste dia</b>${(() => { const lv = viaturasLivres(p, cd);
-        return (data.frota || []).length ? `<p class="dica">Disponíveis (QAP na aba Viaturas e sem guarnição hoje):</p><div class="vtr-livres">${lv.length ? lv.slice(0, 16).map((v) => `<button class="chip-vtr" data-act="pp-usar" data-pref="${esc(v.prefixo)}" title="${esc(v.modelo)}${v.finalidade ? " · " + esc(v.finalidade) : ""}"><b>${esc(v.prefixo)}</b> <span>${esc(v.modelo || "")}</span></button>`).join("") : `<span class="meta">Nenhuma viatura livre na frota hoje.</span>`}</div>` : `<p class="dica">Cadastre a frota na aba Viaturas para ver aqui as disponíveis.</p>`; })()}<div class="linha"><label>Número <input id="pp-prefixo" inputmode="numeric" placeholder="ex.: 1290" value="${esc(aj.prefixo ? aj.prefixo.nome.replace(/^\D+/, "") : "")}" size="8"></label>
-        <button class="btn" data-act="posto-prefixo">Salvar</button>${aj.prefixo ? `<button class="link" data-act="posto-prefixo-reset" data-oc="${aj.prefixo.id}">Voltar à ${esc(p.nome)}</button>` : ""}</div></div>` : ""}
-      ${!fa ? `<div class="bloco"><b>${ehViatura(p) ? "Área / finalidade" : "Complemento"} neste dia</b><div class="linha"><label class="cresce"><input id="pp-area" value="${esc(subNoDia(p, cd))}" placeholder="ex.: CANUDOS 2 · OPERAÇÃO VERÃO"></label>
-        <button class="btn" data-act="posto-area">Salvar só para ${ddmm(ui.dia)}</button>${aj.area ? `<button class="link" data-act="posto-prefixo-reset" data-oc="${aj.area.id}">Voltar ao normal (${esc(p.sub || "vazio")})</button>` : ""}</div></div>` : ""}
-      ${!fa ? `<div class="bloco"><b>Quantos GMs neste dia</b>${stepper("pd", aj.vagas?.vagas || p.vagas)}
-        <div class="linha"><button class="btn" data-act="posto-vagas-dia">Salvar só para ${ddmm(ui.dia)}</button>${aj.vagas ? `<button class="link" data-act="posto-vagas-reset" data-oc="${aj.vagas.id}">Voltar ao normal</button>` : ""}</div></div>` : ""}`;
+        <button class="btn perigo-leve" data-act="posto-fechar" data-tipo="FECHADO">Fechar o posto</button></div>
+        <label class="toggle"><input type="checkbox" id="pp-ocultar"> Ocultar da escala e da folha enquanto estiver fechado</label>
+        <p class="dica">Quem estiver escalado aqui vai para <b>À disposição</b>, para ser remanejado.</p></div>` : ""}
+      ${vtr && !fa ? `<div class="bloco"><b>Trocar a viatura neste dia</b>
+        ${fv && fv.situacao !== "QAP" ? `<p class="estado fa-aviso">A logística marcou a ${esc(fv.prefixo)} como <b>${fv.situacao === "FAP" ? "FA permanente" : "FA"}</b>. Escolha outra abaixo.</p>` : ""}
+        ${(() => { if (!(data.frota || []).length) return `<p class="dica">Cadastre a frota na aba Viaturas para ver aqui as disponíveis.</p>`;
+          const { livres, fora, uso } = frotaParaTroca(p, cd);
+          return `<p class="vtr-cat qap">Disponíveis (QAP) <small>${livres.length}</small></p>
+          <div class="vtr-livres">${livres.length ? livres.map((v) => chipV(v, "", `${v.modelo || ""}${v.finalidade ? " · " + v.finalidade : ""}`, true)).join("") : `<span class="meta">Nenhuma viatura livre hoje.</span>`}</div>
+          ${fora.length ? `<p class="vtr-cat fa">Em manutenção / reservadas <small>${fora.length}</small></p><div class="vtr-livres">${fora.map((x) => chipV(x.v, x.cls, x.txt)).join("")}</div>` : ""}
+          ${uso.length ? `<details class="vtr-uso"><summary>Já em uso na escala hoje <small>${uso.length}</small></summary><div class="vtr-livres">${uso.map((x) => chipV(x.v, x.cls, x.txt)).join("")}</div></details>` : ""}`; })()}
+        <div class="linha"><input id="pp-prefixo" inputmode="numeric" aria-label="Outro número de viatura" placeholder="outro nº, ex.: 1290" value="${esc(aj.prefixo ? aj.prefixo.nome.replace(/^\D+/, "") : "")}" size="14">
+        <button class="btn" data-act="posto-prefixo">Usar</button>${aj.prefixo ? `<button class="link" data-act="posto-prefixo-reset" data-oc="${aj.prefixo.id}">Voltar à ${esc(p.nome)}</button>` : ""}</div></div>` : ""}
+      ${!fa ? `<div class="bloco"><b>${vtr ? "Área / zona" : "Complemento"} neste dia</b>
+        ${(() => { const zs = zonasConhecidas(p), cur = subNoDia(p, cd).toUpperCase(); return zs.length ? `<div class="zonas">${zs.slice(0, 30).map((z) => `<button class="zona ${z === cur ? "on" : ""}" data-act="pp-zona" data-z="${esc(z)}" aria-pressed="${z === cur}">${esc(z)}</button>`).join("")}</div>` : ""; })()}
+        <div class="linha"><label class="cresce"><input id="pp-area" value="${esc(subNoDia(p, cd))}" placeholder="ou escreva: CANUDOS 2 · OPERAÇÃO VERÃO"></label>
+        <button class="btn" data-act="posto-area">Usar</button>${aj.area ? `<button class="link" data-act="posto-prefixo-reset" data-oc="${aj.area.id}">Voltar ao normal (${esc(p.sub || "vazio")})</button>` : ""}</div>
+        <p class="dica">Vale só para ${ddmm(ui.dia)}. Para pôr mais um GM, use o <b>+</b> na célula; para dispensar uma vaga, botão direito nela › <b>Deixar sem GM</b>.</p></div>` : ""}
+      ${aj.vagas ? `<p class="dica">Vagas mudadas neste dia (${aj.vagas.obs === "vaga dispensada" ? "vaga dispensada" : "outra quantidade"}). <button class="link" data-act="posto-vagas-reset" data-oc="${aj.vagas.id}">Voltar ao normal</button></p>` : ""}`;
   } else {
     const idxs = data.postos.map((x, i) => [x, i]).filter(([x]) => x.secao === p.secao);
     const pos = idxs.findIndex(([x]) => x === p);
@@ -1732,11 +1767,11 @@ function popPosto(s) {
       <label class="toggle"><input type="checkbox" id="ps-cargo" ${cargoProprio(p) ? "checked" : ""}> Outro cargo (ex.: operadores do videomonitoramento): quem é lotado aqui só faz HE aqui</label>
       <div class="pop-acoes"><button class="btn pri grande" data-act="posto-salvar">Salvar</button>
         <button class="btn" data-act="posto-mover" data-d="-1" ${pos <= 0 ? "disabled" : ""}>↑ Subir</button><button class="btn" data-act="posto-mover" data-d="1" ${pos >= idxs.length - 1 ? "disabled" : ""}>↓ Descer</button></div>
-      <p class="dica">Vale para todos os dias. Para mudar só um dia, use a aba "Só em ${ddmm(ui.dia)}".</p>
+      <p class="dica">Vale para todos os dias (padrões).</p>
       ${s.confirmarDesativar ? `<button class="btn perigo" data-act="posto-desativar-ok">Confirmar: desativar ${esc(p.nome)}</button><p class="dica">Quem for lotado aqui aparece em À disposição até ser remanejado. Dá para reativar na seção.</p>`
         : `<button class="link perigo-txt" data-act="posto-desativar">Desativar este ${ehViatura(p) ? "viatura" : "posto"}</button>`}</div>`;
   }
-  return `${cabPop(esc(nomeNoDia(p, cd)), esc(p.sub || ""))}<div class="pop-corpo">${abas}${corpo}</div>`;
+  return `${cabPop(esc(nomeNoDia(p, cd)), esc(cadastro ? p.sub || "" : subNoDia(p, cd)))}<div class="pop-corpo">${corpo}</div>`;
 }
 function popSecao(s) {
   const sec = data.secoes.find((x) => x.id === s.secao);
@@ -1823,7 +1858,8 @@ function popTirar(s) {
   const op = (m, t) => `<button class="pessoa motivo" data-act="tirar-motivo" data-m="${m}"><b>${t}</b></button>`;
   return `${cabPop(`Tirar ${T} deste dia`, "O que aconteceu?")}<div class="pop-corpo"><div class="motivos">
     ${op("FOLGA", "Folga")}${op("FALTA", "Faltou")}${op("ATESTADO", "Atestado")}${op("BH_COMP", "Compensação de banco de horas")}</div>
-    <p class="dica">A vaga fica aberta como furo, para cobrir em seguida.</p><button class="link" data-act="card-voltar">← voltar</button></div>`;
+    <label class="toggle"><input type="checkbox" id="tr-dispensa"> Não precisa cobrir: diminuir a vaga só em ${ddmm(ui.dia)}</label>
+    <p class="dica">Sem marcar, a vaga fica aberta como furo, para cobrir em seguida.</p><button class="link" data-act="card-voltar">← voltar</button></div>`;
 }
 function popInsp(s) {
   const eq = equipe(s.equipe), cd = calcularDia(data, ui.dia), atual = cd.inspetores.get(eq.id) || eq.inspetor || "";
@@ -2077,23 +2113,21 @@ function itensPosto(p) {
   const cd = calcularDia(data, ui.dia), fa = cd.fa.find((o) => o.posto === p.id), irmaos = data.postos.filter((x) => x.secao === p.secao), i = irmaos.indexOf(p);
   return [
     { t: `Editar ${ehViatura(p) ? "viatura" : "posto"} neste dia…`, act: "mn-posto", d: { aba: "dia" }, padrao: true },
-    fa ? { t: "Voltar a funcionar a partir de hoje", act: "mn-reabrir", d: { oc: fa.id } }
-      : { t: ehViatura(p) ? "Pôr em manutenção (FA) hoje" : "Fechar o posto hoje", sub: [
-        { t: ehViatura(p) ? "Mostrar como FA no quadro" : "Mostrar como FECHADO na escala", act: "mn-fechar", d: { tipo: ehViatura(p) ? "FA" : "FECHADO" }, padrao: true },
-        { t: "Ocultar da escala e da folha", act: "mn-fechar", d: { tipo: ehViatura(p) ? "FA" : "FECHADO", oculto: "1" } }] },
+    // FA de viatura é com a logística (aba Viaturas); aqui só fecha posto
+    ...(fa ? [{ t: "Voltar a funcionar a partir de hoje", act: "mn-reabrir", d: { oc: fa.id } }]
+      : ehViatura(p) ? [] : [{ t: "Fechar o posto hoje", sub: [
+        { t: "Mostrar como FECHADO na escala", act: "mn-fechar", d: { tipo: "FECHADO" }, padrao: true },
+        { t: "Ocultar da escala e da folha", act: "mn-fechar", d: { tipo: "FECHADO", oculto: "1" } }] }]),
     ...(fa ? [{ t: fa.oculto ? "Mostrar de novo na escala e na folha" : "Ocultar da escala e da folha", act: "mn-ocultar", d: { oc: fa.id } }] : []),
     ...(ehViatura(p) && !fa ? [(() => { const lv = viaturasLivres(p, cd).slice(0, 12);
       return { t: "Usar outra viatura hoje", sub: [...lv.map((v) => ({ t: `${v.prefixo} · ${v.modelo || ""}`, act: "mn-usar-vtr", d: { posto: p.id, pref: String(v.prefixo) } })), ...(lv.length ? [{ sep: true }] : [{ t: (data.frota || []).length ? "Nenhuma livre na frota hoje" : "Frota não cadastrada (aba Viaturas)", act: "ed-nada", desab: true }]), { t: "Digitar o número…", act: "mn-posto", d: { aba: "dia" } }] }; })()] : []),
     { sep: true },
-    { t: "Cadastro (nome, zona, vagas)…", act: "mn-posto", d: { aba: "sempre" } },
     { t: "Subir", act: "mn-mover", d: { d: "-1" }, desab: i <= 0 },
     { t: "Descer", act: "mn-mover", d: { d: "1" }, desab: i >= irmaos.length - 1 },
     ...itensMoverPosto(p),
-    { t: "Copiar como modelo (para colar em outra seção)", act: "copiar-modelo", d: { id: p.id } },
     { sep: true },
-    { t: `Excluir ${ehViatura(p) ? "viatura" : "posto"}`, sub: [
-      { t: `Só em ${ddmm(ui.dia)} (some da escala e da folha neste dia)`, act: "mn-fechar", d: { tipo: "FECHADO", oculto: "1" }, padrao: true },
-      { t: "Em todos os dias (excluir do cadastro e dos padrões)…", act: "mn-excluir-posto" }] },
+    // o cadastro (nome, vagas, excluir de vez) só se mexe na tela Padrões
+    { t: `Tirar da escala só em ${ddmm(ui.dia)} (some da escala e da folha)`, act: "mn-fechar", d: { tipo: "FECHADO", oculto: "1" } },
     ...itensGerais(),
   ];
 }
@@ -2990,16 +3024,20 @@ function menuOferta(o, el) {
 }
 // Dispensa a vaga descoberta só neste dia (reduz as vagas do turno), e ela sai dos avisos
 function deixarSemGm(postoId, turnos, dia) {
+  const p = postoPorId(postoId), furos = calcularDia(data, dia).furos.filter((f) => f.posto === postoId && turnos.includes(f.turno));
+  if (!furos.length) return;
+  const nomes = furos.map((f) => TURNOS.find((t) => t.id === f.turno).nome.split(" ")[0]).join(" e ");
+  mudar(`${p.nome}: ${nomes} turno sem GM em ${ddmm(dia)} (vaga dispensada)`, () => aplicarSemGm(postoId, turnos, dia));
+}
+// diminui as vagas do posto só neste dia, na medida do que falta (sem abrir furo)
+function aplicarSemGm(postoId, turnos, dia) {
   const p = postoPorId(postoId), cd = calcularDia(data, dia), aj = cd.ajustesPosto.get(postoId)?.vagas;
   const furos = cd.furos.filter((f) => f.posto === postoId && turnos.includes(f.turno));
   if (!furos.length) return;
   const base = { ...(aj?.vagas || p.vagas) };
   for (const f of furos) base[f.turno] = Math.max(0, (base[f.turno] || 0) - f.faltam);
-  const nomes = furos.map((f) => TURNOS.find((t) => t.id === f.turno).nome.split(" ")[0]).join(" e ");
-  mudar(`${p.nome}: ${nomes} turno sem GM em ${ddmm(dia)} (vaga dispensada)`, () => {
-    if (aj && aj.de === dia && (aj.ate || aj.de) === dia) aj.vagas = base;
-    else data.ocorrencias.push({ id: novoId(), tipo: "VAGAS", posto: postoId, de: dia, ate: dia, vagas: base, obs: "vaga dispensada" });
-  });
+  if (aj && aj.de === dia && (aj.ate || aj.de) === dia) aj.vagas = base;
+  else data.ocorrencias.push({ id: novoId(), tipo: "VAGAS", posto: postoId, de: dia, ate: dia, vagas: base, obs: "vaga dispensada" });
 }
 // Lança HE numa vaga. Quem já trabalha hoje colado à vaga só estende 6h; o resto continua vaga a cobrir.
 function lancarHE(X, ini, fim, posto, nat = "he", req = "") {
@@ -3516,11 +3554,13 @@ document.addEventListener("click", (e) => {
     case "card-voltar": ui.pop.modo = "card"; desenharPop(); return;
     case "card-mais": { const d = ui.pop.des; fecharPop(); ui.drawer = { tipo: "gm", gm: d.gm }; render(); return; }
     case "tirar-motivo": {
-      const d = ui.pop.des, m = el.dataset.m, quem = d.nat === "troca" ? d.titular : d.gm;
+      const d = ui.pop.des, m = el.dataset.m, quem = d.nat === "troca" ? d.titular : d.gm, dispensa = !!$("#tr-dispensa")?.checked;
+      const antes = new Set(calcularDia(data, ui.dia).furos.filter((f) => f.posto === d.posto).map((f) => f.turno));
       fecharPop();
-      mudar(`${TIPOS[m]} para ${nomeGm(d.gm)}. A vaga ficou aberta: clique em "Cobrir".`, () => {
+      mudar(`${TIPOS[m]} para ${nomeGm(d.gm)}. ${dispensa ? "Vaga dispensada neste dia." : `A vaga ficou aberta: clique em "Cobrir".`}`, () => {
         if (d.nat === "troca") data.ocorrencias = data.ocorrencias.filter((o) => o.id !== d.origem);
         data.ocorrencias.push({ id: novoId(), tipo: m, gm: quem, de: ui.dia });
+        if (dispensa && d.posto) { limparCache(); aplicarSemGm(d.posto, calcularDia(data, ui.dia).furos.filter((f) => f.posto === d.posto && !antes.has(f.turno)).map((f) => f.turno), ui.dia); }
       });
       return;
     }
@@ -3871,6 +3911,8 @@ document.addEventListener("click", (e) => {
       mudar(`${nome} no lugar da ${p.nome} em ${ddmm(ui.dia)}`, () => { if (atual) atual.nome = nome; else data.ocorrencias.push({ id: novoId(), tipo: "PREFIXO", posto: p.id, de: ui.dia, ate: ui.dia, nome }); });
       return;
     }
+    case "pp-zona": $("#pp-area").value = el.dataset.z; // segue para salvar
+    // falls through
     case "posto-area": {
       const p = postoPorId(ui.pop.posto), v = $("#pp-area").value.trim().toUpperCase(), at = data.ocorrencias.find((o) => o.tipo === "AREA" && o.posto === p.id && o.de === ui.dia);
       fecharPop();
