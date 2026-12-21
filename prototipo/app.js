@@ -1977,6 +1977,7 @@ function telaServidor() {
 }
 async function iniciarServidor() {
   $("#restaurar").outerHTML = `<span>${esc(SERVIDOR.nome)}</span> · <a class="link" href="/sair">Sair</a>`;
+  document.querySelector(".exemplo .ficticio")?.remove(); // "dados fictícios" é só da demonstração
   try { await carregarDoServidor(); }
   catch { $("#main").innerHTML = `<div class="tela-centro"><p class="dica">Não consegui falar com o servidor. Verifique a internet e recarregue a página.</p></div>`; }
 }
