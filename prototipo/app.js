@@ -110,8 +110,16 @@ function render() {
   document.body.classList.toggle("modo-folha", modoFolha());
   const esc0 = $("#marca-escudo"); if (esc0 && data.config?.brasoes?.esq && !esc0.querySelector("img")) esc0.innerHTML = `<img src="${data.config.brasoes.esq}" alt="">`;
   const hdr = document.querySelector("header.app"); if (hdr) document.documentElement.style.setProperty("--hdr", hdr.offsetHeight + "px");
+  if (modoFolha()) ajustarCongelar();
   if (ui.pop) desenharPop(); else fecharPop();
 }
+// modo folha: a linha dos turnos fica parada logo abaixo da barra de cima (como "congelar painéis")
+function ajustarCongelar() {
+  const b = document.querySelector("main > .barra:first-child, .pad-fixo"); if (!b) return;
+  const top = (parseFloat(getComputedStyle(b).top) || 0) + b.offsetHeight;
+  document.documentElement.style.setProperty("--cong-top", top + "px");
+}
+if (typeof window !== "undefined") window.addEventListener("resize", () => { if (modoFolha()) ajustarCongelar(); });
 
 let toastTimer;
 function toast(msg, comDesfazer) {
@@ -163,7 +171,8 @@ function chip(d, t, junto) {
   if (d.bhDebito && ultimo) extras.push(`<span class="tag bhc">BH−${fmtHoras(d.bhDebito)}</span>`);
   if (d.req && !d.fixa) extras.push(`<span class="req">REQ ${esc(d.req)}</span>`);
   const reserva = postoPorId(d.posto)?.tipo === "reserva" ? "reserva" : "";
-  return `<button class="chip ${cls || ""} ${reserva} ${d.conflito ? "conflito" : ""} ${d.alterado && ultimo ? "alterado" : ""}" data-act="card" data-des="${d.id}" title="Clique para mudar horário, REQ, observação ou trocar o GM">
+  const remj = d.remanejado || data.secoes.find((x) => x.id === postoPorId(d.posto)?.secao)?.operacao ? "remj" : "";
+  return `<button class="chip ${cls || ""} ${reserva} ${remj} ${d.conflito ? "conflito" : ""} ${d.alterado && ultimo ? "alterado" : ""}" data-act="card" data-des="${d.id}" title="Clique para mudar horário, REQ, observação ou trocar o GM">
     <span class="nm">${esc(g?.nome)}</span>${d.funcao && (emVtr(d.posto) || !ICO_FUNCAO[d.funcao]) ? `<span class="fn${ICO_FUNCAO[d.funcao] ? " fn-ico" : ""}" title="${esc(d.funcao)} · botão direito › Função para mudar">${ICO_FUNCAO[d.funcao] || esc(d.funcao.slice(0, 3).toUpperCase())}</span>${ICO_FUNCAO[d.funcao] && emVtr(d.posto) ? `<span class="fn-letra" aria-hidden="true">${d.funcao[0]}</span>` : ""}` : ""}
     <span class="hr" ${junto ? `data-junto="${junto.he.id}"` : ""}>${junto ? `${textoCelula(d, t).split("/")[0]}/${fmtHm(junto.he.fim)}` : textoCelula(d, t)}</span>${(() => { const n = d.nat === "he" ? 0 : numeroHeNaColuna(d, t, junto, [...(ui.desMap?.values() || [])]); return n ? `<span class="he-num" title="${fmtHoras(n)} de hora extra fixa">${fmtHE(n)}</span>` : ""; })()}${extras.join("")}${d.obs && ultimo ? `<span class="obs" title="${esc(d.obs)}">${esc(d.obs.length > 34 ? d.obs.slice(0, 33) + "…" : d.obs)}</span>` : ""}</button>`;
 }
@@ -257,18 +266,24 @@ function vQuadro() {
           // no modo folha, os avisos viram um triângulo no canto da célula (como comentário de planilha)
           const avs = [furo ? `Vaga sem GM: falta ${furo.faltam} (digite um nome ou clique em Cobrir)` : "", of && aguardando(of).length ? `HE oferecida, aguardando: ${aguardando(of).map((g) => nomeGm(g.gm)).join(", ")}` : "",
             p.tipo === "vtr" && aqui.some((d) => d.funcao === "Patrulheiro") && !aqui.some((d) => d.funcao === "Motorista") ? "Sem motorista neste turno" : "", dd ? `Horários diferentes: ${dd}` : ""].filter(Boolean);
-          return `<td class="${t.id === "t2" || t.id === "t3" ? "dia" : "noite"}${avs.length ? ` tem-av${furo ? " av-furo" : ""}` : ""}" data-posto="${p.id}" data-turno="${t.id}" tabindex="-1"${avs.length ? ` data-av="${esc(avs.join(" · "))}"` : ""}>${h}</td>`;
+          const ajV = cd.ajustesPosto.get(p.id)?.vagas, disp = !aqui.length && !furo && ajV?.obs === "vaga dispensada" && (ajV.vagas?.[t.id] || 0) < (p.vagas?.[t.id] || 0);
+          const alt = celulaAlterada(cd, p.id, t);
+          if (alt) avs.push("Mudou depois que a escala foi finalizada");
+          const cls = [t.id === "t2" || t.id === "t3" ? "dia" : "noite", t.id === "t4" ? "div-noite" : "", avs.length ? "tem-av" : "", furo ? "av-furo" : "", of && aguardando(of).length ? "av-of" : "", disp ? "dispensada" : "", alt ? "alterada" : ""].filter(Boolean).join(" ");
+          return `<td class="${cls}" data-posto="${p.id}" data-turno="${t.id}" tabindex="-1"${avs.length ? ` data-av="${esc(avs.join(" · "))}"` : ""}${disp ? ` title="Vaga dispensada neste dia"` : ""}>${h}</td>`;
         }).join("");
       }
       const aj = cd.ajustesPosto.get(p.id) || {};
       const ninguem = !p.rondas && !faPostos.has(p.id) && !cd.designacoes.some((d) => d.posto === p.id);
-      corpo += `<tr class="${s.grupamento ? "em-grupo" : ""} ${ninguem ? "ninguem" : ""} ${nLinha++ % 2 ? "alt" : ""} tipo-${p.tipo || "posto"}"><th scope="row" class="posto"><button class="posto-btn" data-act="pop-posto" data-posto="${p.id}" title="Clique para mudar este ${ehViatura(p) ? "viatura" : "posto"}">
+      corpo += `<tr class="${s.grupamento ? "em-grupo" : ""} ${ninguem ? "ninguem" : ""} ${nLinha++ % 2 ? "alt" : ""} tipo-${p.tipo || "posto"}"><th scope="row" class="posto${(() => { const fv = viaturaNaFrota(numeroDe(nomeNoDia(p, cd))); return fv && fv.situacao !== "QAP" && !faPostos.has(p.id) ? " fa-log" : ""; })()}"><button class="posto-btn" data-act="pop-posto" data-posto="${p.id}" title="Clique para mudar este ${ehViatura(p) ? "viatura" : "posto"}">
         <span class="pn">${iconePosto(p)}${esc(nomeNoDia(p, cd))}</span>${subNoDia(p, cd) ? `<span class="ps ${aj.area ? "dia" : ""}">${esc(subNoDia(p, cd))}</span>` : ""}${p.so ? `<span class="tag rem">só neste dia</span>` : ""}${obsNoDia(p) ? `<span class="po">(${esc(obsNoDia(p))})</span>` : ""}
         ${aj.vagas ? `<span class="tag rem" title="Clique no nome para voltar ao normal">${aj.vagas.obs === "vaga dispensada" ? "vaga dispensada hoje" : "vagas do dia alteradas"}</span>` : ""}${(() => { const fv = viaturaNaFrota(numeroDe(nomeNoDia(p, cd))); if (!fv || fv.situacao === "QAP" || faPostos.has(p.id)) return ""; const alt = (data.frota || []).filter((x) => x.situacao === "QAP" && x.modelo === fv.modelo && !guarnicaoNaEscala(x.prefixo, cd)).map((x) => x.prefixo); return `<span class="tag fa-log" title="A logística marcou a ${esc(fv.prefixo)} como ${SIT[fv.situacao][0]}.${alt.length ? ` Livres do mesmo modelo: ${alt.join(", ")}.` : ""} Botão direito › Usar outra viatura hoje.">logística: ${fv.situacao === "FAP" ? "FA perm." : "FA"}</span>`; })()}${ninguem ? `<span class="tag vazio" title="Ninguém escalado neste dia. Botão direito: excluir ou mudar as vagas.">ninguém escalado</span>` : ""}<span class="lapis" aria-hidden="true">✎</span></button></th>${cels}</tr>`;
     }
     const vazioGrupo = s.grupamento && !cd.designacoes.some((d) => postos.some((p) => p.id === d.posto));
     if (vazioGrupo) continue; // grupamento sem ninguém escalado no dia não aparece
     if (s.operacao && (corpo || !ui.soFuros)) { linhas += `<tr class="secao operacao"><th colspan="5" scope="rowgroup"><button class="secao-btn" data-act="op-editar" data-secao="${s.id}" title="Editar a operação · botão direito: mais opções"><span class="op-selo">OPERAÇÃO</span> ${esc(s.nome)} <span class="lapis" aria-hidden="true">✎</span></button><span class="op-info">${esc(textoOp(s.operacao))}${s.operacao.obs ? ` · ${esc(s.operacao.obs)}` : ""}</span><button class="link add-sec" data-act="op-editar" data-secao="${s.id}">+ equipe / viatura</button></th></tr>${corpo}`; continue; }
+    if ((corpo || !ui.soFuros) && modoFolha()) { const ct = contagemSecao(cd, postos.filter((p) => !faPostos.get(p.id)?.oculto));
+      linhas += `<tr class="secao ${s.grupamento ? "grupo" : ""}"><th scope="rowgroup" class="sec-nome"><button class="secao-btn" data-act="secao-nome" data-secao="${s.id}" title="Clique para renomear · botão direito: mais opções">${esc(s.nome)}</button></th>${TURNOS.map((t) => { const c = ct[t.id]; return `<td class="sec-cont ${t.id === "t4" ? "div-noite" : ""} ${c.f ? "falta" : ""}" title="${c.n} escalado(s)${c.f ? `, falta ${c.f}` : ""} em ${t.nome.toLowerCase()}">${c.n + c.f ? `${c.n}/${c.n + c.f}` : "—"}</td>`; }).join("")}</tr>${corpo}`; continue; }
     if (corpo || !ui.soFuros) linhas += `<tr class="secao ${s.grupamento ? "grupo" : ""}"><th colspan="5" scope="rowgroup"><button class="secao-btn" data-act="secao-nome" data-secao="${s.id}" title="Clique para renomear · botão direito: mais opções">${s.grupamento ? ICONES.grupo : ""}${esc(s.nome)} <span class="lapis" aria-hidden="true">✎</span></button>${s.grupamento ? `<span class="selo-grupo">GRUPAMENTO</span>` : ""}<button class="link add-sec" data-act="pad-novo" data-secao="${s.id}">+ posto/viatura</button></th></tr>${corpo}`;
   }
 
@@ -319,17 +334,18 @@ function vQuadro() {
   ${painelAvisos()}
   ${!modoFolha() || ui.verAtencao ? faixaAtencao(cd, furosTotal) : ""}
   ${disp}
-  ${modoFolha() ? `<div class="folha-zoom" style="zoom:${zoomFolha()}"><article class="papel papel-ed">${cabecalhoFolha(cd, true)}
+  ${modoFolha() ? `<div class="folha-zoom" style="zoom:${zoomFolha()};--z:${zoomFolha()};--letra:${letraFolha()}"><article class="papel papel-ed">${cabecalhoFolha(cd, true)}
     ${avisosDoDia(ui.dia).filter((o) => o.folha).map((o) => `<p class="pt-aviso"><b>OBSERVAÇÃO:</b> ${esc(o.texto).replace(/\n/g, "<br>")}</p>`).join("")}` : ""}
   <div class="tabela-wrap"><table class="quadro">
     <colgroup><col class="c-posto"><col><col><col><col></colgroup>
-    <thead><tr><th scope="col">POSTO</th>${TURNOS.map((t) => `<th scope="col" class="${t.id === "t2" || t.id === "t3" ? "dia" : "noite"}">${t.nome}<small>${fmtHm(t.ini)}–${fmtHm(t.fim)}</small></th>`).join("")}</tr></thead>
+    <thead><tr><th scope="col">POSTO</th>${TURNOS.map((t) => `<th scope="col" data-turno="${t.id}" class="${t.id === "t2" || t.id === "t3" ? "dia" : "noite"} ${t.id === "t4" ? "div-noite" : ""}">${t.nome}<small>${fmtHm(t.ini)}–${fmtHm(t.fim)}</small></th>`).join("")}</tr></thead>
     <tbody>${linhas || `<tr><td colspan="5" class="vazio-geral">Nenhum furo neste dia.</td></tr>`}</tbody>
+    ${modoFolha() ? rodapeTotais(cd) : ""}
   </table></div>
   ${modoFolha() ? `<table class="pt verso">${linhasVerso(cd)}</table></article></div>
   <div class="status-folha" role="status"><button class="sf-item ${furosTotal ? "ruim" : "bom"}" data-act="ver-atencao" title="Mostrar ou esconder a lista de avisos"><b>${furosTotal}</b> ${furosTotal === 1 ? "vaga" : "vagas"}</button>
     <span class="sf-item"><b>${fmtHoras(heHoje)}</b> de HE</span><span class="sf-item"><b>${new Set(cd.designacoes.filter((d) => d.posto).map((d) => d.gm)).size}</b> escalados</span><span class="sf-item"><b>${cd.afastados.length}</b> fora</span>
-    <button class="sf-item sf-av" data-act="ver-atencao">${ui.verAtencao ? "esconder avisos" : "ver avisos"}</button><span class="sf-sync" id="sf-sync"></span></div>`
+    <button class="sf-item sf-av" data-act="ver-atencao">${ui.verAtencao ? "esconder avisos" : "ver avisos"}</button>${legendaFolha()}<span class="sf-sync" id="sf-sync"></span>${abasPlanilha()}</div>`
   : `<h3 class="sub">Fora da escala neste serviço</h3>
   <div class="fora">${blocosFora || `<p class="dica">Ninguém afastado.</p>`}</div>`}`;
 }
@@ -468,7 +484,8 @@ function finalizar(dias, fora) {
   const quando = new Date().toISOString(), lista = data.controle ||= [];
   for (const dia of dias) {
     data.controle = data.controle.filter((c) => c.dia !== dia || c.manual);
-    data.controle.push({ id: `f${dia.replaceAll("-", "")}`, tipo: "FECHADO", dia, quando });
+    limparCache();
+    data.controle.push({ id: `f${dia.replaceAll("-", "")}`, tipo: "FECHADO", dia, quando, cel: assinaturaDia(calcularDia(data, dia)) });
     for (const h of heDoDia(data, dia)) if (!fora.has(h.id)) data.controle.push(h);
   }
   void lista;
@@ -1111,7 +1128,9 @@ function vFolha() {
   const eqs = cd.equipes.map(equipe);
   const insp = (per) => eqs.filter((e) => e.periodo === per).map((e) => (cd.inspetores.has(e.id) ? cd.inspetores.get(e.id) : e.inspetor)).filter(Boolean).join(", ");
   const faPostos = new Map(cd.fa.map((o) => [o.posto, o]));
-  const cel = (p, t) => {
+  // o que mudou depois de finalizar ganha uma marca azul (só na tela, não sai na impressão)
+  const cel = (p, t) => { const h = cel0(p, t); return celulaAlterada(cd, p.id, t) ? h.replace(/^<td(?: class="([^"]*)")?/, (m, c) => `<td class="${c || ""} alt-fin" title="Mudou depois que a escala foi finalizada"`) : h; };
+  const cel0 = (p, t) => {
     if (faPostos.has(p.id) && !cd.designacoes.some((d) => d.posto === p.id && naColuna(d, t))) return `<td colspan="2" class="c">${faPostos.get(p.id).tipo === "FA" ? "FA" : "FECHADO"}</td>`;
     const todos = cd.designacoes.filter((d) => d.posto === p.id && naColuna(d, t)).sort((a, b) => a.ini - b.ini);
     const { mostrar: aqui, junto } = juntarHeFixa(todos, t, cd.designacoes);
@@ -1891,7 +1910,41 @@ const gravarPref = (k, v) => { try { localStorage.setItem(k, v); } catch { /* ig
 const modoFolha = () => (ui.modo ||= lerPref("escala-modo", "folha")) === "folha" && ["quadro", "padroes"].includes(ui.view);
 function zoomFolha() { if (ui.zoom == null) { const z = Number(lerPref("escala-zoom", "")); ui.zoom = z || (typeof innerWidth !== "undefined" && innerWidth < 700 ? Math.max(0.35, Math.round(((innerWidth - 16) / 1150) * 20) / 20) : 1); } return ui.zoom; }
 const seletorModo = () => `<div class="modo-seg" role="group" aria-label="Modo de ver"><button class="${modoFolha() ? "on" : ""}" data-act="modo" data-m="folha" title="Visual da folha impressa, como planilha">Folha</button><button class="${modoFolha() ? "" : "on"}" data-act="modo" data-m="moderno" title="Visual moderno, com cartões e botões">Moderno</button></div>
-  ${modoFolha() ? `<div class="zoom-seg" role="group" aria-label="Zoom"><button data-act="zoom" data-d="-1" aria-label="Diminuir">−</button><span>${Math.round(zoomFolha() * 100)}%</span><button data-act="zoom" data-d="1" aria-label="Aumentar">+</button></div>` : ""}`;
+  ${modoFolha() ? `<div class="zoom-seg" role="group" aria-label="Zoom"><button data-act="zoom" data-d="-1" aria-label="Diminuir">−</button><span>${Math.round(zoomFolha() * 100)}%</span><button data-act="zoom" data-d="1" aria-label="Aumentar">+</button><button class="letra-btn ${letraFolha() > 1 ? "on" : ""}" data-act="letra" title="Letra maior só nos nomes (clique de novo para aumentar mais ou voltar)" aria-label="Letra maior">A+</button></div>` : ""}`;
+function letraFolha() { if (ui.letra == null) ui.letra = Number(lerPref("escala-letra", "1")) || 1; return ui.letra; }
+// abas no rodapé, como as abas de baixo de uma planilha
+const abasPlanilha = () => `<nav class="sf-abas" aria-label="Telas">${[["quadro", "Quadro"], ["padroes", "Padrões"], ["folha", "Folha"], ["mes", "Mês"]].filter(([v]) => !P().views || P().views.includes(v))
+  .map(([v, t]) => `<a href="#${v}" data-nav="${v}" class="${ui.view === v ? "on" : ""}" ${ui.view === v ? `aria-current="page"` : ""}>${t}</a>`).join("")}</nav>`;
+const legendaFolha = () => `<span class="sf-leg" aria-label="Legenda das cores">${[["he", "HE"], ["bh", "BH+"], ["res", "reserva"], ["rem", "remanejado/operação"], ["vaga", "vaga a cobrir"], ["of", "HE oferecida"], ["disp", "vaga dispensada"], ["alt", "mudou após finalizar"]].map(([k, t]) => `<span><i class="lg ${k}"></i>${t}</span>`).join("")}</span>`;
+// contagem da seção por turno: escalados / necessários
+function contagemSecao(cd, postos) {
+  const r = {};
+  for (const t of TURNOS) {
+    let n = 0, f = 0;
+    for (const p of postos) { n += new Set(cd.designacoes.filter((d) => d.posto === p.id && naColuna(d, t)).map((d) => d.gm)).size; f += cd.furos.find((x) => x.posto === p.id && x.turno === t.id)?.faltam || 0; }
+    r[t.id] = { n, f };
+  }
+  return r;
+}
+function rodapeTotais(cd) {
+  const tot = TURNOS.map((t) => { const ds = cd.designacoes.filter((d) => d.posto && naColuna(d, t));
+    return { n: new Set(ds.map((d) => d.gm)).size, he: ds.filter((d) => d.nat === "he").reduce((a, d) => a + sobrepoe(d.ini, d.fim, t.ini, t.fim), 0), f: cd.furos.filter((x) => x.turno === t.id).reduce((a, x) => a + x.faltam, 0) }; });
+  const heDia = cd.designacoes.filter((d) => d.nat === "he" && d.posto).reduce((a, d) => a + d.fim - d.ini, 0);
+  return `<tfoot><tr class="total"><th scope="row">TOTAL<small>${new Set(cd.designacoes.filter((d) => d.posto).map((d) => d.gm)).size} GMs · ${fmtHoras(heDia)} de HE</small></th>${TURNOS.map((t, i) => `<td class="${t.id === "t4" ? "div-noite" : ""}"><b>${tot[i].n}</b> GMs${tot[i].he ? ` · ${fmtHoras(tot[i].he)} HE` : ""}${tot[i].f ? ` · <span class="falta">faltam ${tot[i].f}</span>` : ""}</td>`).join("")}</tr></tfoot>`;
+}
+// "foto" da escala na hora de finalizar: o que mudou depois ganha um triângulo azul (só na tela)
+function assinaturaDia(cd) {
+  const r = {};
+  for (const d of cd.designacoes) { if (!d.posto) continue; for (const t of TURNOS) if (naColuna(d, t)) (r[`${d.posto}|${t.id}`] ||= []).push(`${d.gm}@${d.ini}-${d.fim}`); }
+  for (const k in r) r[k] = r[k].sort().join(",");
+  return r;
+}
+const assinaturas = new WeakMap();
+function celulaAlterada(cd, posto, t) {
+  const f = (data.controle || []).find((c) => c.tipo === "FECHADO" && c.dia === cd.dia && c.cel); if (!f) return false;
+  if (!assinaturas.has(cd)) assinaturas.set(cd, assinaturaDia(cd));
+  return (assinaturas.get(cd)[`${posto}|${t.id}`] || "") !== (f.cel[`${posto}|${t.id}`] || "");
+}
 const perfilAtual = () => { const p = SERVIDOR?.perfil; return p && p !== "escalante" ? p : ui.perfilTeste || "escalante"; };
 const P = () => PERFIS[perfilAtual()] || PERFIS.escalante;
 const soVer = () => P().edita !== "tudo";
@@ -2193,11 +2246,24 @@ function textoFormula(el) {
     return [cab, nomeGm(d.gm), `${fmtHm(d.ini)}–${fmtHm(d.fim)}`, d.funcao, nat, d.remanejado ? "remanejado" : "", d.req ? `REQ ${d.req}` : "", d.obs].filter(Boolean).join(" · "); }
   return `${cab} · ${td.dataset.av || "vazio"} · digite um nome para escalar`;
 }
-function atualizarFormula(el) { const f = $("#formula-txt"); if (!f || !modoFolha()) return; const t = textoFormula(el); if (t) f.textContent = t; }
+function atualizarFormula(el) { const f = $("#formula-txt"); if (!modoFolha()) return; realcarCelula(el); if (!f) return; const t = textoFormula(el); if (t) f.textContent = t; }
+// linha e coluna da célula selecionada ficam realçadas, como no Excel
+function realcarCelula(el) {
+  const td = el.closest?.("table.quadro td[data-turno], table.quadro td[data-pposto]"); if (!td) return;
+  document.querySelectorAll("table.quadro .sel-lin, table.quadro .sel-col").forEach((x) => x.classList.remove("sel-lin", "sel-col"));
+  td.parentElement.querySelector("th")?.classList.add("sel-lin");
+  const tab = td.closest("table"), i = [...td.parentElement.children].indexOf(td);
+  tab.querySelector("thead tr")?.children[i]?.classList.add("sel-col");
+}
 if (typeof document !== "undefined") {
   document.addEventListener("focusin", (e) => atualizarFormula(e.target));
   document.addEventListener("click", (e) => { if (e.target.closest?.("table.quadro")) atualizarFormula(e.target); }, true);
 }
+// Ctrl+P no quadro do dia: vai para a Folha e abre a impressão (sem precisar trocar de aba)
+if (typeof document !== "undefined") document.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "p" || ui.view !== "quadro") return;
+  e.preventDefault(); location.hash = "folha"; setTimeout(() => window.print(), 350);
+});
 // Toque longo (celular): abre o mesmo menu do botão direito. O Android já manda "contextmenu"; o iPhone não.
 const toque = { t: 0, x: 0, y: 0, alvo: null, veio: false };
 document.addEventListener("pointerdown", (e) => {
@@ -3246,7 +3312,8 @@ function vPadroes() {
     ${pd.aba === "inspetores" ? "" : `<span class="add-gm"><button class="btn" data-act="pad-novo">+ Posto / viatura / seção</button><button class="btn pri" data-act="pad-novo-gm">+ Adicionar GM${pd.aba === "semanal" ? " na semanal" : ""}</button></span>`}</div></div>
   ${["impar", "par", "semanal"].includes(pd.aba) && semPadrao(ref).length ? `<p class="aviso-falta">${semPadrao(ref).length} GM${semPadrao(ref).length === 1 ? "" : "s"} sem posto no padrão (fora da escala): ${semPadrao(ref).slice(0, 8).map((g) => `<b>${esc(g.nome)}</b>`).join(", ")}${semPadrao(ref).length > 8 ? "…" : ""} <button class="link" data-act="pad-aba" data-aba="efetivo">ver no Efetivo</button></p>` : ""}
   <p class="dica">${pd.aba === "efetivo" ? "Cadastro de todos os GMs. Mude direto na linha: escala, posto, função, grupamentos e habilitações (ex.: GESCOM, SALA) e CNH. Quem tem a tag aparece primeiro nas sugestões das vagas daquele grupamento, ou do posto que pede essa habilitação (no cadastro do posto: “Preferência nas sugestões”)." : pd.aba === "inspetores" ? "Escala mensal dos inspetores de serviço. Clique no nome para trocar (vale só para aquele dia e período). Para férias ou curso, use “Substituir no período”." : pd.aba === "semanal" ? "Quem trabalha de segunda a sexta, com o horário fixo e a HE fixa de cada um. Clique no nome para editar." : `Composição do padrão ${pd.aba === "impar" ? "ímpar" : "par"} em ${nomeMes(mes).toLowerCase()} (quem trabalha nos dias ${pd.aba === "impar" ? "ímpares" : "pares"}), sem folgas e afastamentos. Clique no GM, no posto ou na seção para editar; o botão direito mostra mais opções (novo posto, subir/descer, desativar). Em vermelho: vaga sem GM ou quantidade diferente do outro padrão.`}</p>
-  ${corpo}`;
+  ${corpo}
+  ${modoFolha() ? `<div class="status-folha" role="status"><span class="sf-item">Padrões · modelo da escala</span>${legendaFolha()}${abasPlanilha()}</div>` : ""}`;
 }
 // ---------- EFETIVO (cadastro de todos os GMs) ----------
 // "Sem posto no padrão": ativo, mas sem lotação, com posto excluído ou sem escala — ficaria fora da escala sem ninguém perceber
@@ -3969,6 +4036,7 @@ document.addEventListener("click", (e) => {
     }
     case "fr-res-del": { const v = (data.frota || []).find((x) => x.id === el.dataset.fr); mudar(`Reserva da ${v.prefixo} cancelada`, () => { v.reservas = (v.reservas || []).filter((r) => r.de !== el.dataset.de); }); return; }
     case "modo": ui.modo = el.dataset.m; gravarPref("escala-modo", ui.modo); render(); toast(ui.modo === "folha" ? "Modo folha: o quadro com o visual da folha impressa. Clique numa célula, digite o nome ou use o botão direito." : "Modo moderno."); return;
+    case "letra": { const l = letraFolha() >= 1.3 ? 1 : Math.round((letraFolha() + 0.15) * 100) / 100; ui.letra = l; gravarPref("escala-letra", String(l)); render(); toast(l > 1 ? `Letra dos nomes em ${Math.round(l * 100)}%` : "Letra normal"); return; }
     case "zoom": { const z = Math.min(1.6, Math.max(0.35, Math.round((zoomFolha() + Number(el.dataset.d) * 0.1) * 10) / 10)); ui.zoom = z; gravarPref("escala-zoom", String(z)); render(); return; }
     case "ver-atencao": ui.verAtencao = !ui.verAtencao; render(); if (ui.verAtencao) setTimeout(() => $(".atencao, .atencao-ok")?.scrollIntoView({ block: "center" }), 30); return;
     case "mn-nova-aba": fecharMenu(); window.open(location.pathname + location.search + el.dataset.href, "_blank"); return;

@@ -925,6 +925,53 @@ body.modo-folha .papel-ed .pt.verso td, body.modo-folha .papel-ed .pt.verso th {
 .status-folha .sf-sync { margin-left: auto; opacity: .9; }
 body.modo-folha main { padding-bottom: 3.2rem; }
 
+/* ---- congelar painéis: turnos no alto e coluna dos postos à esquerda ---- */
+body.modo-folha table.quadro thead th { position: sticky; top: calc(var(--cong-top, 0px) / var(--z, 1)); z-index: 6; box-shadow: 0 1px 0 #8c8c8c; }
+body.modo-folha table.quadro th.posto, body.modo-folha table.quadro thead th:first-child, body.modo-folha table.quadro tr.secao th.sec-nome, body.modo-folha table.quadro tfoot th { position: sticky; left: 0; z-index: 4; }
+body.modo-folha table.quadro thead th:first-child { z-index: 7; }
+body.modo-folha table.quadro th.posto { box-shadow: 1px 0 0 #8c8c8c; }
+/* linha e coluna da célula selecionada */
+body.modo-folha table.quadro th.sel-lin { background: #d6e6fa !important; }
+body.modo-folha table.quadro thead th.sel-col { background: #8fb6e6 !important; }
+/* dia x noite */
+body.modo-folha table.quadro td.noite { background: #f2f3f5; }
+body.modo-folha table.quadro .div-noite { border-left: 2.5px solid #333 !important; }
+/* cores por situação */
+body.modo-folha table.quadro td.av-of { background: #fff6cc !important; }
+body.modo-folha table.quadro td.dispensada { background: repeating-linear-gradient(135deg, #f3f3f3 0 5px, #dcdcdc 5px 7px) !important; }
+body.modo-folha table.quadro .chip.remj { background: #cfe2f7; }
+body.modo-folha table.quadro th.posto.fa-log { box-shadow: inset 4px 0 0 #d00000, 1px 0 0 #8c8c8c; }
+body.modo-folha table.quadro th.posto.fa-log .tag.fa-log { color: #d00000; font: 700 9px Arial, sans-serif; background: none; border: 0; padding: 0; display: block; }
+/* mudou depois de finalizar: triângulo azul no canto de cima, à esquerda */
+body.modo-folha table.quadro td.alterada, .papel td.alt-fin { background-image: linear-gradient(135deg, #1a6fd6 0 6px, transparent 6px) !important; }
+.papel td.alt-fin { background-color: #eef5ff; }
+@media print { .papel td.alt-fin { background: none !important; } .status-folha { display: none !important; } }
+/* contagem da seção e totais */
+body.modo-folha table.quadro tr.secao th.sec-nome { text-align: center; }
+body.modo-folha table.quadro tr.secao td.sec-cont { background: #bcd6f3 !important; text-align: center; font: 700 11px Arial, sans-serif; color: #1f4e8c; }
+body.modo-folha table.quadro tr.secao td.sec-cont.falta { color: #b00000; background: #f6d4d4 !important; }
+body.modo-folha table.quadro tr.secao.grupo td.sec-cont { background: #1f4e8c !important; color: #fff; } body.modo-folha table.quadro tr.secao.grupo td.sec-cont.falta { background: #a33 !important; }
+body.modo-folha table.quadro tfoot tr.total th, body.modo-folha table.quadro tfoot tr.total td { background: #e8eef7 !important; font: 400 11px Arial, sans-serif; text-align: center; border-top: 2px solid #333 !important; padding: 3px 4px; }
+body.modo-folha table.quadro tfoot tr.total th { font-weight: 700; } body.modo-folha table.quadro tfoot small { display: block; font-weight: 400; }
+body.modo-folha table.quadro tfoot .falta { color: #b00000; font-weight: 700; }
+/* letra maior só nos nomes */
+body.modo-folha .folha-zoom table.quadro .chip .nm { font-size: calc(12px * var(--letra, 1)); }
+body.modo-folha .folha-zoom table.quadro .posto-btn { font-size: calc(11.5px * var(--letra, 1)); }
+.zoom-seg .letra-btn { font: 700 .8rem Arial, sans-serif; width: auto; padding: 0 .35rem; border-left: 1px solid var(--line) !important; border-radius: 0; }
+.zoom-seg .letra-btn.on { color: #217346; }
+/* abas de planilha e legenda no rodapé */
+.status-folha .sf-abas { order: -1; display: flex; gap: 2px; margin: -.3rem .4rem -.3rem -1rem; align-self: stretch; }
+.status-folha .sf-abas a { display: flex; align-items: center; padding: 0 .9rem; color: #e6f2ea; text-decoration: none; border-right: 1px solid rgba(255,255,255,.25); font-weight: 600; }
+.status-folha .sf-abas a:hover { background: rgba(255,255,255,.12); }
+.status-folha .sf-abas a.on { background: #fff; color: #217346; border-bottom: 3px solid #217346; }
+.status-folha .sf-leg { display: inline-flex; flex-wrap: wrap; gap: .1rem .7rem; font-size: 11px; opacity: .95; }
+.status-folha .sf-leg span { display: inline-flex; align-items: center; gap: .25rem; }
+.lg { display: inline-block; width: 11px; height: 11px; border: 1px solid rgba(0,0,0,.35); border-radius: 2px; }
+.lg.he { background: #93c47d; } .lg.bh { background: #f1c232; } .lg.res { background: #9900ff; } .lg.rem { background: #cfe2f7; } .lg.vaga { background: #fdecec; border-color: #d00000; }
+.lg.of { background: #fff6cc; } .lg.disp { background: repeating-linear-gradient(135deg, #f3f3f3 0 3px, #bdbdbd 3px 4px); } .lg.alt { background: linear-gradient(135deg, #1a6fd6 50%, #fff 50%); }
+@media (max-width: 900px) { .status-folha .sf-leg { display: none; } }
+@media (max-width: 700px) { .status-folha .sf-abas { flex-basis: 100%; margin: 0 -.6rem .2rem; order: 9; } .status-folha .sf-abas a { padding: .3rem .7rem; } }
+
 /* Padrões no formato folha (o aviso roxo do topo continua dizendo que é o modelo) */
 body.modo-folha[data-view="padroes"] table.quadro.padrao { border: 1px solid #8c8c8c; border-top: 3px solid var(--modelo); }
 body.modo-folha[data-view="padroes"] table.quadro.padrao thead th { background: #bcd6f3 !important; color: #111; }
