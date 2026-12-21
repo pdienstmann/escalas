@@ -100,7 +100,7 @@
 <section class="capitulo">
   <h2>1A. Modo folha (o jeito padrão de ver)</h2>
   <p>O Quadro do dia e os Padrões abrem no <b>modo folha</b>: a tela é a própria folha impressa, com brasões, inspetores, faixas azuis das seções e os quatro turnos com nome e horário. Só que cada célula funciona como numa planilha. Tudo o que o sistema faz continua igual: sugestões, ofertas de HE, controle de horas, botão direito.</p>
-  <figure><img src="img/24-modo-folha.jpg" alt=""><figcaption>Quadro do dia no modo folha.</figcaption></figure>
+  <figure><img src="img/24-modo-folha.jpg" alt=""><figcaption>Quadro do dia no modo folha, rolado: a linha dos turnos fica parada no alto, a célula escolhida tem borda verde e o posto e o turno dela ficam azuis.</figcaption></figure>
   <h3>Trabalhando como numa planilha</h3>
   <ul>
     <li><b>Clique numa célula</b> para selecioná-la (borda verde). A <b>barra de fórmulas</b> (fx), no alto, mostra a célula por extenso: posto, turno, GM, horário, função, HE, REQ.</li>
@@ -109,13 +109,40 @@
     <li>O <b>“+ pôr GM”</b> aparece ao passar o mouse sobre a célula. Clique no nome do inspetor no cabeçalho para trocá-lo.</li>
     <li>Motorista e patrulheiro aparecem como <b>M</b> e <b>P</b>; hora extra em verde, BH+ em amarelo, reserva técnica em roxo, como na folha.</li>
   </ul>
+  <h3>Como numa planilha: congelar, realce e abas</h3>
+  <ul>
+    <li><b>Painéis congelados:</b> ao rolar, a linha dos turnos (2º, 3º, 4º e 1º, com horários) fica parada no alto e a coluna dos postos fica parada à esquerda.</li>
+    <li><b>Realce:</b> ao clicar numa célula, o nome do posto e o cabeçalho do turno dela ficam azuis.</li>
+    <li><b>Abas no rodapé:</b> Quadro | Padrões | Folha | Mês, na barra verde, como as abas de baixo do Excel.</li>
+  </ul>
+  <h3>Cores</h3>
+  <table>
+    <tr><th style="width:32%">Cor</th><th>Quer dizer</th></tr>
+    <tr><td>Verde</td><td>Hora extra</td></tr>
+    <tr><td>Amarelo-ouro</td><td>Banco de horas (BH+)</td></tr>
+    <tr><td>Roxo</td><td>Reserva técnica</td></tr>
+    <tr><td>Azul-claro</td><td>GM remanejado ou em operação</td></tr>
+    <tr><td>Rosa</td><td>Vaga a cobrir</td></tr>
+    <tr><td>Amarelo-claro</td><td>HE oferecida, aguardando resposta</td></tr>
+    <tr><td>Cinza listrado</td><td>Vaga dispensada neste dia</td></tr>
+    <tr><td>Faixa vermelha à esquerda do posto</td><td>A logística marcou a viatura em FA</td></tr>
+    <tr><td>Colunas acinzentadas</td><td>Turnos da noite (4º e 1º); uma linha grossa separa do dia</td></tr>
+  </table>
+  <p>A legenda fica na barra verde do rodapé (no computador).</p>
+  <h3>Contagens e totais</h3>
+  <p>Na faixa azul de cada seção aparece, em cada turno, <b>escalados / necessários</b> (ex.: 4/5). Quando falta gente, a faixa fica vermelha. No fim da tabela, a linha <b>TOTAL</b> mostra GMs e horas de HE por turno, quantas vagas faltam e o total do dia.</p>
   <h3>Avisos no canto da célula</h3>
   <p>Vaga sem GM, viatura sem motorista, dupla com horários diferentes e HE aguardando resposta aparecem como um <b>triângulo vermelho no canto da célula</b>, como o comentário do Excel. Passe o mouse para ler. Vaga sem GM também fica com o fundo rosado. Nada disso sai na impressão.</p>
   <figure class="meia"><img src="img/25-folha-aviso.jpg" alt=""><figcaption>Aviso aberto ao passar o mouse.</figcaption></figure>
   <h3>Barra de status</h3>
   <p>A faixa verde no rodapé mostra vagas, horas de HE, escalados, fora da escala e se está salvo. <b>“ver avisos”</b> abre a lista completa de avisos do dia.</p>
-  <h3>Zoom e celular</h3>
-  <p>Os botões <b>−</b> e <b>+</b> ao lado de “Folha | Moderno” mudam o tamanho da folha. No celular, a folha abre reduzida para caber na largura; use os botões ou o gesto de pinça para aproximar, e arraste para os lados.</p>
+  <h3>O que mudou depois de finalizar</h3>
+  <p>Depois que a escala do dia é finalizada, toda célula alterada ganha um <b>triângulo azul no canto de cima, à esquerda</b>. Aparece também na aba Folha, para o inspetor ver o que mudou sem comparar papéis. Não sai na impressão.</p>
+  <figure><img src="img/29-folha-alterada.jpg" alt=""><figcaption>Sala de Operações mudou depois da finalização (triângulos azuis); a seção mostra 4/5 em vermelho.</figcaption></figure>
+  <h3>Imprimir direto</h3>
+  <p><kbd>Ctrl</kbd>+<kbd>P</kbd> no Quadro do dia vai para a Folha e já abre a impressão.</p>
+  <h3>Zoom, letra maior e celular</h3>
+  <p>Os botões <b>−</b> e <b>+</b> ao lado de “Folha | Moderno” mudam o tamanho da folha. O botão <b>A+</b> logo ao lado aumenta só os nomes (115%, 130% e volta ao normal). No celular, a folha abre reduzida para caber na largura; use os botões ou o gesto de pinça para aproximar, e arraste para os lados.</p>
   <h3>Padrões no modo folha</h3>
   <figure><img src="img/26-padroes-folha.jpg" alt=""><figcaption>Padrões no formato folha; a faixa roxa no alto lembra que é o modelo.</figcaption></figure>
   <h3>Preferir o modo moderno</h3>
@@ -253,15 +280,18 @@
 
 <section class="capitulo">
   <h2>6. Postos, viaturas e imprevistos do dia</h2>
-  <p>Clique com o botão direito no nome do posto ou da viatura (ou clique nele para abrir o cartão do dia).</p>
+  <p>Clique no nome do posto ou da viatura para abrir o <b>cartão do dia</b>, ou use o botão direito. Tudo aqui vale <b>só para o dia</b>: o cadastro (nome, vagas, excluir de vez) só muda na tela <b>Padrões</b>.</p>
+  <figure class="meia"><img src="img/28-painel-vtr.jpg" alt=""><figcaption>Cartão da viatura: disponíveis em verde (um clique troca), em manutenção e reservadas em vermelho, com o motivo, e as zonas em botões.</figcaption></figure>
   <table>
     <tr><th style="width:32%">Situação</th><th>O que fazer</th></tr>
-    <tr><td>Viatura quebrou</td><td><b>Pôr em manutenção (FA) hoje</b>. A guarnição vai para À disposição. Escolha mostrar como FA ou ocultar da escala e da folha.</td></tr>
+    <tr><td>Viatura quebrou</td><td>A <b>logística</b> marca a viatura como FA na aba Viaturas. No quadro, o posto ganha uma faixa vermelha e o aviso “logística: FA”; troque por outra no cartão da viatura.</td></tr>
     <tr><td>Posto não vai funcionar</td><td><b>Fechar o posto hoje</b>, mostrando como FECHADO ou ocultando. Os ocultos ficam na linha “Ocultos hoje”, de onde dá para mostrar de novo.</td></tr>
-    <tr><td>Trocar a viatura do dia</td><td><b>Usar outra viatura hoje</b>: a lista mostra as livres da frota (QAP, sem guarnição, sem FA e sem reserva). A escala passa a mostrar só o número novo.</td></tr>
-    <tr><td>Tirar uma viatura só hoje</td><td><b>Excluir viatura › Só neste dia</b>. “Em todos os dias” exclui do cadastro e dos padrões.</td></tr>
+    <tr><td>Trocar a viatura do dia</td><td>No cartão da viatura, em <b>Trocar a viatura neste dia</b>: um clique numa das <b>disponíveis (QAP)</b>. As em manutenção, reservadas e já em uso aparecem separadas. Também pelo botão direito › <b>Usar outra viatura hoje</b>. A escala passa a mostrar só o número novo.</td></tr>
+    <tr><td>Tirar uma viatura ou posto só hoje</td><td>Botão direito › <b>Tirar da escala só em dd/mm</b>. Excluir de vez é na tela Padrões.</td></tr>
     <tr><td>Reservar uma viatura</td><td><b>Reservar viatura…</b> (acima do quadro ou na aba Viaturas), com motivo e período. Aparece no quadro e no verso da folha.</td></tr>
-    <tr><td>Área ou vagas diferentes hoje</td><td>No cartão do posto, aba “Só neste dia”.</td></tr>
+    <tr><td>Outra área / zona hoje</td><td>No cartão, clique numa das zonas (ou escreva outra e clique em Usar).</td></tr>
+    <tr><td>Mais um GM hoje</td><td>Use o <b>+</b> na célula: entra além das vagas normais.</td></tr>
+    <tr><td>Uma vaga a menos hoje</td><td>Botão direito na vaga › <b>Deixar sem GM</b>. Ou, ao tirar alguém do dia, marque <b>“Não precisa cobrir”</b>.</td></tr>
     <tr><td>Posto extra só hoje</td><td><b>+ Posto / viatura</b> e marque “Só em dd/mm”.</td></tr>
     <tr><td>Avisos do dia</td><td>Em Lançamentos › Avisos: aparecem no quadro e, se marcado, na folha. Clique em “lido” para esconder.</td></tr>
   </table>
@@ -443,6 +473,7 @@
   <table>
     <tr><th style="width:30%">Tecla</th><th>Faz</th></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Desfaz a última alteração</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>P</kbd></td><td>No Quadro do dia: vai para a Folha e abre a impressão</td></tr>
     <tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>Busca um GM (de novo: busca do navegador)</td></tr>
     <tr><td><kbd>/</kbd></td><td>Vai para a barra “Lançar”</td></tr>
     <tr><td>Setas</td><td>Andam pelas células do quadro</td></tr>
