@@ -2424,7 +2424,7 @@ function numerosRodape() {
   if (ui.view === "padroes") return `<span class="sf-item">Padrões · modelo da escala</span>`;
   if (ui.view !== "quadro") return "";
   const cd = calcularDia(data, ui.dia), he = cd.designacoes.filter((d) => d.nat === "he").reduce((t, d) => t + d.fim - d.ini, 0);
-  return `    <span class="sf-item"><b>${fmtHoras(he)}</b> de HE</span><span class="sf-item"><b>${new Set(cd.designacoes.filter((d) => d.posto).map((d) => d.gm)).size}</b> escalados</span><span class="sf-item"><b>${cd.afastados.length}</b> fora</span>
+  return `    <span class="sf-item sf-num"><b>${fmtHoras(he)}</b> de HE</span><span class="sf-item sf-num"><b>${new Set(cd.designacoes.filter((d) => d.posto).map((d) => d.gm)).size}</b> escalados</span><span class="sf-item sf-num"><b>${cd.afastados.length}</b> fora</span>
     ${diaFinalizado(data, ui.dia) ? `<span class="sf-item sf-fin">✓ finalizada</span>` : ""}`;
 }
 const MENUS = [["escala", "Escala"], ["inserir", "Inserir"], ["exibir", "Exibir"], ["ferramentas", "Ferramentas"], ["ajuda", "Ajuda"]];
@@ -3951,6 +3951,12 @@ function equipesDoPadrao(qual, mes) {
   const imp = calcularDia(data, `${mes}-01`).equipes;
   return data.equipes.filter((e) => e.tipo === "alternado" && (qual === "impar") === imp.includes(e.id)).map((e) => e.id);
 }
+// Mês a que "ímpares/pares" se refere: depois de um mês de 31 dias as equipes invertem
+function mesesDoPadrao(qual, mes) {
+  const prox = (m) => mesDe(somaDias(`${m}-28`, 4)), curto = (m) => MESES[Number(m.slice(5)) - 1].slice(0, 3), eq = equipesDoPadrao(qual, mes).join(), vale = [mes];
+  let m = prox(mes); while (vale.length < 3 && equipesDoPadrao(qual, m).join() === eq) { vale.push(m); m = prox(m); }
+  return vale.length > 2 ? curto(mes) : `${vale.map(curto).join(" e ")} · em ${curto(m)} vira ${qual === "impar" ? "par" : "ímpar"}`;
+}
 function vPadroes() {
   const pd = (ui.padrao ||= { aba: "impar", mes: mesDe(ui.dia), desde: ui.dia });
   if (pd.aba !== "inspetores") pd.mes = mesDe(pd.desde); // o mês acompanha a data; só a escala de inspetores navega por mês
@@ -4012,9 +4018,9 @@ function vPadroes() {
       <thead><tr><th>POSTO</th><th class="dia">DIA (2º e 3º turno)</th><th class="noite">NOITE (4º e 1º turno)</th></tr></thead><tbody>${corpo}</tbody></table></div>`;
   }
   return `<div class="pad-fixo"><div class="faixa-modelo"><b title="O que você mudar aqui vale para todos os dias. Para mudar um dia só, use o Quadro.">Modelo</b>
-    <div class="abas-pad" role="tablist">${abas.map(([k, t, n]) => `<button role="tab" aria-selected="${pd.aba === k}" data-act="pad-aba" data-aba="${k}" title="${n}">${t}</button>`).join("")}<button role="tab" aria-selected="${!!outra}" aria-haspopup="menu" data-act="pad-mais">${outra || "Mais"} ▾</button></div>
+    <div class="abas-pad" role="tablist">${abas.map(([k, t, n]) => `<button role="tab" aria-selected="${pd.aba === k}" data-act="pad-aba" data-aba="${k}" title="${n}${k === "semanal" ? "" : `. Depois de um mês de 31 dias, quem era dos ímpares passa para os pares, e vice-versa.`}">${t}${k === "semanal" ? "" : `<small>${mesesDoPadrao(k, mesDe(ref))}</small>`}</button>`).join("")}<button role="tab" aria-selected="${!!outra}" aria-haspopup="menu" data-act="pad-mais">${outra || "Mais"} ▾</button></div>
     ${pd.aba === "inspetores" ? `<div class="datas"><button class="ic" data-act="pad-mes" data-n="-1" aria-label="Mês anterior">‹</button><h2 class="titulo-mes">${nomeMes(mes)}</h2><button class="ic" data-act="pad-mes" data-n="1" aria-label="Próximo mês">›</button></div>`
-      : `<label class="desde"><span>Vale para todos os dias a partir de</span> <input type="date" id="pad-desde" value="${pd.desde}"></label><button class="btn" aria-haspopup="menu" data-act="pad-mais-novo">+ Adicionar ▾</button>`}</div></div>
+      : `<label class="desde"><span class="so-largo">Vale para todos os dias a partir de</span><span class="so-cel">A partir de</span> <input type="date" id="pad-desde" value="${pd.desde}"></label><button class="btn" aria-haspopup="menu" data-act="pad-mais-novo">+ Adicionar ▾</button>`}</div></div>
   ${["impar", "par", "semanal"].includes(pd.aba) && semPadrao(ref).length ? `<p class="aviso-falta">${semPadrao(ref).length} GM${semPadrao(ref).length === 1 ? "" : "s"} sem posto no padrão (fora da escala): ${semPadrao(ref).slice(0, 8).map((g) => `<b>${esc(g.nome)}</b>`).join(", ")}${semPadrao(ref).length > 8 ? "…" : ""} <button class="link" data-act="pad-aba" data-aba="efetivo">ver no Efetivo</button></p>` : ""}
   <p class="dica pad-dica">${pd.aba === "efetivo" ? "Cadastro de todos os GMs. Mude direto na linha: escala, posto, função, grupamentos e habilitações (ex.: GESCOM, SALA) e CNH. Quem tem a tag aparece primeiro nas sugestões das vagas daquele grupamento, ou do posto que pede essa habilitação (no cadastro do posto: “Preferência nas sugestões”)." : pd.aba === "inspetores" ? "Escala mensal dos inspetores de serviço. Clique no nome para trocar (vale só para aquele dia e período). Para férias ou curso, use “Substituir no período”." : pd.aba === "semanal" ? "Quem trabalha de segunda a sexta, com o horário fixo e a HE fixa de cada um. Clique no nome para editar." : ""}</p>
   ${corpo}

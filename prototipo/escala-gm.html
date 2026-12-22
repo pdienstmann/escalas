@@ -1321,6 +1321,28 @@ body.trancada table.quadro .chip, body.trancada table.quadro .posto-btn { cursor
 .cal-c { display: none; } @media (max-width: 600px) { .cal-d.m-falta small:not(.cal-c):has(+ .cal-c) { display: none; } .cal-d .cal-c { display: block; } }
 @media (min-width: 761px) { .pts { flex: 1 1 100%; width: 100%; min-width: 0; max-width: 100%; } .pts-l { flex: 1 1 0; min-width: 0; flex-wrap: wrap; } .pts-r { flex: none; } }
 @media (max-width: 760px) { .bt-imp { display: none; } }
+/* Celular: nada passa da largura da tela; abas de baixo sempre inteiras */
+body { margin: 0; }
+@media (max-width: 760px) {
+  body.planilha header.app { flex-wrap: wrap; padding-inline: 12px; } body.planilha header.app .exemplo:has(.selo-folgas:not([hidden])) { order: 9; flex: 1 1 100%; margin: 0; } body.planilha header.app .exemplo:not(:has(.selo-folgas:not([hidden]))) { display: none; }
+  body.planilha header.app .selo-folgas { width: 100%; margin: 0 0 .2rem; border-radius: 6px; min-height: 34px; font-size: .88rem; }
+  main { padding-left: 10px; padding-right: 10px; } body.planilha main { padding-bottom: 6rem; }
+  body.planilha #rodape:not([hidden]) { flex-wrap: wrap; overflow: visible; padding: 0; gap: 0 .8rem; } #rodape .sf-abas { order: 9; flex: 1 1 100%; margin: 0; gap: 0; } #rodape .sf-abas a { flex: 1 1 auto; justify-content: center; text-align: center; white-space: normal; line-height: 1.15; padding: 0 .2rem; min-height: 46px; font-size: 11.5px; min-width: 0; }
+  #rodape .sf-num, body[data-view="padroes"] #rodape > .sf-item { display: none; } #rodape .sf-int, #rodape .sf-fin { margin-left: .7rem; } #rodape .sf-int, #rodape .sf-zoom { margin-block: .25rem; } #rodape .sf-zoom { margin-left: auto; margin-right: .6rem; } #rodape .sf-zoom button { width: 36px; height: 30px; }
+  .pn-dia .of-gm { display: grid; grid-template-columns: 1fr 1fr; width: 100%; gap: .4rem; } .pn-dia .of-gm b { grid-column: 1 / 3; } .pn-dia .of-gm .btn { min-height: 42px; white-space: nowrap; font-size: .95rem; } .pn-dia .of-gm .link { justify-self: start; min-height: 32px; } .pn-dia .pinfo .meta { display: block; margin-top: .15rem; }
+}
+@media (max-width: 760px) {
+  body.planilha #toast { bottom: 54px; } body[data-view="quadro"].planilha #toast, body[data-view="padroes"].planilha #toast { bottom: 92px; }
+  body[data-view="folha"] main > .barra { flex-wrap: wrap; } table.padrao thead th { position: static !important; } .pad-fixo { position: static; }
+  .pn-dia .of-gm .btn { justify-content: center; text-align: center; } .pn-dia .pn-bts .btn { white-space: nowrap; }
+  .faixa-modelo > b { display: none; } .faixa-modelo .abas-pad { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } .faixa-modelo .desde { flex: 1 1 0; min-width: 0; } .faixa-modelo .desde span { font-size: .8rem; line-height: 1.2; } .faixa-modelo > .btn { white-space: nowrap; }
+}
+@media (max-width: 760px) {
+  body[data-view="quadro"] main > .barra:first-child, body[data-view="folha"] main > .barra:first-child { margin-left: -10px !important; margin-right: -10px !important; padding-left: 10px !important; padding-right: 10px !important; }
+  .faixa-modelo:has(.desde) { display: grid; grid-template-columns: minmax(0, 1fr) auto; } .faixa-modelo .abas-pad { grid-column: 1 / -1; } .faixa-modelo .desde span { white-space: normal; min-width: 0; } .faixa-modelo .desde input { min-width: 0; }
+}
+.faixa-modelo .abas-pad button { padding-block: .2rem; line-height: 1.2; } .faixa-modelo .abas-pad button small { display: block; margin: 0; font-size: .7rem; font-weight: 400; opacity: .8; } .faixa-modelo .ic { color: var(--modelo-forte); background: #fff; }
+.so-cel { display: none; } @media (max-width: 760px) { .so-largo { display: none; } .so-cel { display: inline; } .faixa-modelo .desde input { flex: none; width: 9rem; } }
 </style>
 
 <header class="app">
@@ -4868,7 +4890,7 @@ function numerosRodape() {
   if (ui.view === "padroes") return `<span class="sf-item">Padrões · modelo da escala</span>`;
   if (ui.view !== "quadro") return "";
   const cd = calcularDia(data, ui.dia), he = cd.designacoes.filter((d) => d.nat === "he").reduce((t, d) => t + d.fim - d.ini, 0);
-  return `    <span class="sf-item"><b>${fmtHoras(he)}</b> de HE</span><span class="sf-item"><b>${new Set(cd.designacoes.filter((d) => d.posto).map((d) => d.gm)).size}</b> escalados</span><span class="sf-item"><b>${cd.afastados.length}</b> fora</span>
+  return `    <span class="sf-item sf-num"><b>${fmtHoras(he)}</b> de HE</span><span class="sf-item sf-num"><b>${new Set(cd.designacoes.filter((d) => d.posto).map((d) => d.gm)).size}</b> escalados</span><span class="sf-item sf-num"><b>${cd.afastados.length}</b> fora</span>
     ${diaFinalizado(data, ui.dia) ? `<span class="sf-item sf-fin">✓ finalizada</span>` : ""}`;
 }
 const MENUS = [["escala", "Escala"], ["inserir", "Inserir"], ["exibir", "Exibir"], ["ferramentas", "Ferramentas"], ["ajuda", "Ajuda"]];
@@ -6395,6 +6417,12 @@ function equipesDoPadrao(qual, mes) {
   const imp = calcularDia(data, `${mes}-01`).equipes;
   return data.equipes.filter((e) => e.tipo === "alternado" && (qual === "impar") === imp.includes(e.id)).map((e) => e.id);
 }
+// Mês a que "ímpares/pares" se refere: depois de um mês de 31 dias as equipes invertem
+function mesesDoPadrao(qual, mes) {
+  const prox = (m) => mesDe(somaDias(`${m}-28`, 4)), curto = (m) => MESES[Number(m.slice(5)) - 1].slice(0, 3), eq = equipesDoPadrao(qual, mes).join(), vale = [mes];
+  let m = prox(mes); while (vale.length < 3 && equipesDoPadrao(qual, m).join() === eq) { vale.push(m); m = prox(m); }
+  return vale.length > 2 ? curto(mes) : `${vale.map(curto).join(" e ")} · em ${curto(m)} vira ${qual === "impar" ? "par" : "ímpar"}`;
+}
 function vPadroes() {
   const pd = (ui.padrao ||= { aba: "impar", mes: mesDe(ui.dia), desde: ui.dia });
   if (pd.aba !== "inspetores") pd.mes = mesDe(pd.desde); // o mês acompanha a data; só a escala de inspetores navega por mês
@@ -6456,9 +6484,9 @@ function vPadroes() {
       <thead><tr><th>POSTO</th><th class="dia">DIA (2º e 3º turno)</th><th class="noite">NOITE (4º e 1º turno)</th></tr></thead><tbody>${corpo}</tbody></table></div>`;
   }
   return `<div class="pad-fixo"><div class="faixa-modelo"><b title="O que você mudar aqui vale para todos os dias. Para mudar um dia só, use o Quadro.">Modelo</b>
-    <div class="abas-pad" role="tablist">${abas.map(([k, t, n]) => `<button role="tab" aria-selected="${pd.aba === k}" data-act="pad-aba" data-aba="${k}" title="${n}">${t}</button>`).join("")}<button role="tab" aria-selected="${!!outra}" aria-haspopup="menu" data-act="pad-mais">${outra || "Mais"} ▾</button></div>
+    <div class="abas-pad" role="tablist">${abas.map(([k, t, n]) => `<button role="tab" aria-selected="${pd.aba === k}" data-act="pad-aba" data-aba="${k}" title="${n}${k === "semanal" ? "" : `. Depois de um mês de 31 dias, quem era dos ímpares passa para os pares, e vice-versa.`}">${t}${k === "semanal" ? "" : `<small>${mesesDoPadrao(k, mesDe(ref))}</small>`}</button>`).join("")}<button role="tab" aria-selected="${!!outra}" aria-haspopup="menu" data-act="pad-mais">${outra || "Mais"} ▾</button></div>
     ${pd.aba === "inspetores" ? `<div class="datas"><button class="ic" data-act="pad-mes" data-n="-1" aria-label="Mês anterior">‹</button><h2 class="titulo-mes">${nomeMes(mes)}</h2><button class="ic" data-act="pad-mes" data-n="1" aria-label="Próximo mês">›</button></div>`
-      : `<label class="desde"><span>Vale para todos os dias a partir de</span> <input type="date" id="pad-desde" value="${pd.desde}"></label><button class="btn" aria-haspopup="menu" data-act="pad-mais-novo">+ Adicionar ▾</button>`}</div></div>
+      : `<label class="desde"><span class="so-largo">Vale para todos os dias a partir de</span><span class="so-cel">A partir de</span> <input type="date" id="pad-desde" value="${pd.desde}"></label><button class="btn" aria-haspopup="menu" data-act="pad-mais-novo">+ Adicionar ▾</button>`}</div></div>
   ${["impar", "par", "semanal"].includes(pd.aba) && semPadrao(ref).length ? `<p class="aviso-falta">${semPadrao(ref).length} GM${semPadrao(ref).length === 1 ? "" : "s"} sem posto no padrão (fora da escala): ${semPadrao(ref).slice(0, 8).map((g) => `<b>${esc(g.nome)}</b>`).join(", ")}${semPadrao(ref).length > 8 ? "…" : ""} <button class="link" data-act="pad-aba" data-aba="efetivo">ver no Efetivo</button></p>` : ""}
   <p class="dica pad-dica">${pd.aba === "efetivo" ? "Cadastro de todos os GMs. Mude direto na linha: escala, posto, função, grupamentos e habilitações (ex.: GESCOM, SALA) e CNH. Quem tem a tag aparece primeiro nas sugestões das vagas daquele grupamento, ou do posto que pede essa habilitação (no cadastro do posto: “Preferência nas sugestões”)." : pd.aba === "inspetores" ? "Escala mensal dos inspetores de serviço. Clique no nome para trocar (vale só para aquele dia e período). Para férias ou curso, use “Substituir no período”." : pd.aba === "semanal" ? "Quem trabalha de segunda a sexta, com o horário fixo e a HE fixa de cada um. Clique no nome para editar." : ""}</p>
   ${corpo}
