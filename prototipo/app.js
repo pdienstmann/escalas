@@ -216,6 +216,8 @@ function alinharFolha() {
     a.forEach((x, i) => { const y = b[i]; if (!y) return; x.style.minHeight = y.style.minHeight = ""; const h = Math.max(x.offsetHeight, y.offsetHeight); x.style.minHeight = y.style.minHeight = h + "px"; });
   });
 }
+// impressa a folha, volta ao quadro (no celular a impressão ainda usa a tela, então fica o botão Voltar)
+if (typeof window !== "undefined") window.addEventListener("afterprint", () => { if (ui.imprimindo && ui.view === "folha" && matchMedia("(pointer: fine)").matches) location.hash = "quadro"; ui.imprimindo = false; });
 if (typeof window !== "undefined") { window.addEventListener("beforeprint", () => ui.view === "folha" && alinharFolha()); window.addEventListener("resize", () => ui.view === "folha" && alinharFolha()); }
 // No Quadro (modo folha) o campo "Lançar" fica na barra da data; nas outras telas ele mora no topo e abre com "/"
 function moverLancar(paraBarra) {
@@ -229,7 +231,7 @@ function render() {
   if (SERVIDOR && (!ui.pronto || ui.vazio)) { $("#main").innerHTML = telaServidor(); $("#drawer").hidden = true; $("#veu").hidden = true; return; }
   if (!podeView(ui.view)) { ui.view = P().views[0]; ui.drawer = null; history.replaceState(null, "", "#" + ui.view); }
   limitarDia();
-  document.querySelectorAll("header.app [data-nav]").forEach((a) => { a.hidden = !podeView(a.dataset.nav); });
+  document.querySelectorAll("header.app [data-nav]").forEach((a) => { a.hidden = !podeView(a.dataset.nav) || (a.dataset.nav === "folha" && !somenteLeitura()); });
   document.body.dataset.perfil = perfilAtual(); document.body.classList.toggle("so-ver", somenteLeitura()); document.body.classList.toggle("trancada", !somenteLeitura() && trancado()); document.body.classList.toggle("edita-frota", P().edita === "frota");
   const selo = $("#perfil-selo");
   if (selo) { selo.hidden = !somenteLeitura(); selo.innerHTML = somenteLeitura()
@@ -437,11 +439,12 @@ function vQuadro() {
   <div class="barra">
     <div class="datas">
       <button class="ic" data-act="dia" data-n="-1" aria-label="Dia anterior">‹</button>
-      <input type="date" id="q-dia" value="${ui.dia}" min="2026-10-01" max="2026-12-31" aria-label="Data do serviço">
+      <input type="date" id="q-dia" value="${ui.dia}" aria-label="Data do serviço">
       <button class="ic" data-act="dia" data-n="1" aria-label="Próximo dia">›</button>
       <span class="selo-dia" title="Mudanças aqui valem só para este dia">Escala do dia</span><div class="periodo"><b>${SEMANA[diaSemana(ui.dia)]} ${ddmm(ui.dia)}</b> 07h → ${SEMANA[diaSemana(amanha)].toLowerCase()} ${ddmm(amanha)} 07h</div>
     </div>
     ${`<div class="formula ${soVer() ? "" : "com-cmd"}" id="formula"><span id="formula-txt" aria-live="polite">${soVer() ? "Clique numa célula para ver os detalhes" : ""}</span></div>`}
+    <button class="btn bt-imp" data-act="imprimir-folha" title="Imprimir ou salvar em PDF a folha deste dia (Ctrl+P)">🖨 Imprimir</button>
     ${faixaPontos()}
   </div>
   ${painelPlano()}
@@ -1241,7 +1244,7 @@ function vFolha() {
     if (verso) corpoVerso += html; else corpo += html;
   }
   const enquadrado = window.self !== window.top;
-  return `<div class="barra nao-imprimir"><div class="datas"><button class="ic" data-act="dia" data-n="-1" aria-label="Dia anterior">‹</button><input type="date" id="q-dia" value="${ui.dia}" aria-label="Data"><button class="ic" data-act="dia" data-n="1" aria-label="Próximo dia">›</button></div>
+  return `<div class="barra nao-imprimir">${somenteLeitura() ? "" : `<button class="btn" data-act="ir-dia" data-dia="${ui.dia}">‹ Voltar ao quadro</button>`}<div class="datas"><button class="ic" data-act="dia" data-n="-1" aria-label="Dia anterior">‹</button><input type="date" id="q-dia" value="${ui.dia}" aria-label="Data"><button class="ic" data-act="dia" data-n="1" aria-label="Próximo dia">›</button></div>
     ${enquadrado ? `<p class="dica">Folha no formato que vai para os inspetores. Para gerar o PDF, abra <code>prototipo/index.html</code> no Chrome e use Ctrl+P (A4, frente e verso).</p>` : `<button class="btn pri" data-act="imprimir">Imprimir / salvar PDF</button>`}</div>
   <div class="papel-wrap"><article class="papel">
     ${cabecalhoFolha(cd, false)}
@@ -1320,7 +1323,7 @@ function vagasDoDia(d, pend) {
       return btn(y.gm, y.ini, y.fim, y.tipo === "REMANEJ" ? "rem" : "he", y.tipo === "REMANEJ" ? `Está sobrando em ${y.de} · sem hora extra` : motivoSug(s) || "Tem poucas horas extras no mês", true);
     }).join("");
     const of = ofertasAbertas(d).find((o) => o.posto === x.posto.id && sobrepoe(...intervalo(o.ini, o.fim), x.ini, x.fim) > 0);
-    const stOf = of ? `<div class="oferta-st"><span class="of-tit">⏳ HE oferecida. O que ele respondeu?</span>${aguardando(of).map((g) => `<span class="of-gm"><b>${esc(nomeGm(g.gm))}</b><button class="btn mini of-sim" data-act="of-resp" data-id="${of.id}" data-gm="${g.gm}" data-e="confirmou">✓ Aceitou</button><button class="btn mini" data-act="of-resp" data-id="${of.id}" data-gm="${g.gm}" data-e="recusou">Recusou</button><button class="link" data-act="of-resp" data-id="${of.id}" data-gm="${g.gm}" data-e="cancelada">cancelar envio</button></span>`).join("")}<button class="link" data-act="of-copiar" data-id="${of.id}">copiar mensagem de novo</button></div>` : "";
+    const stOf = of ? `<div class="oferta-st"><span class="of-tit">⏳ HE oferecida. O que respondeu?</span>${aguardando(of).map((g) => `<span class="of-gm"><b>${esc(nomeGm(g.gm))}</b><button class="btn mini of-sim" data-act="of-resp" data-id="${of.id}" data-gm="${g.gm}" data-e="confirmou">✓ Aceitou</button><button class="btn mini" data-act="of-resp" data-id="${of.id}" data-gm="${g.gm}" data-e="recusou">Recusou</button><button class="link" data-act="of-resp" data-id="${of.id}" data-gm="${g.gm}" data-e="cancelada">cancelar envio</button></span>`).join("")}<button class="link" data-act="of-copiar" data-id="${of.id}">copiar mensagem de novo</button></div>` : "";
     return `<li class="${of ? "com-oferta" : ""} g${x.grav}"><div class="pinfo"><span class="ps-grav">${GRAV_TXT[x.grav]}</span> <b>${esc(x.posto.nome)}</b> <span class="meta">${x.per === "dia" ? "de dia" : "à noite"}, ${fmtHm(x.ini)} às ${fmtHm(x.fim)}${x.posto.reforco ? " · reforço" : ""}${x.faltam > 1 ? ` · <b>faltam ${x.faltam}</b>` : ""}</span></div>
       ${stOf}${of ? "" : `<div class="pacoes">${principais || `<span class="meta">Ninguém livre nesse horário.</span>`}</div>`}
       ${aberto ? `<div class="pacoes pend-extras">${extras.map((s2) => { const [a, b] = horarioProposto(data, d, s2.gm.id, x.posto.id, x.ini, x.fim); return btn(s2.gm.id, a, b, "he", motivoSug(s2) || "Livre nesse horário", false); }).join("")}</div>` : ""}
@@ -1382,17 +1385,21 @@ function nivelDia(x) {
   return x.falta >= 3 && x.falta >= media * 1.2 ? 2 : 1;
 }
 const faltamTxt = (n) => (n ? `${n === 1 ? "Falta" : "Faltam"} ${n}` : "Completo");
+// Vagas do dia: as que ainda falta chamar alguém e as que já foram oferecidas e esperam resposta
+function situacaoDia(x) { const chamar = x.pend.reduce((t, y) => t + Math.max(0, y.faltam - oferecidas(y)), 0); return { chamar, espera: x.falta - chamar }; }
+const situacaoTxt = ({ chamar, espera }) => [chamar && `${chamar} para chamar`, espera && `${espera} aguardando resposta`].filter(Boolean).join(" · ") || "Escala completa";
 const PN_MODOS = [["falta", "Falta gente?"], ["fora", "Quem está fora"], ["he", "Horas extras"]];
 function calendarioMes(m, modo) {
   const dias = diasDoMes(m), hj = hojeBase(), pan = dias.map(panoramaDia);
   const maxF = Math.max(1, ...pan.map((x) => x.fora.length)), maxH = Math.max(1, ...pan.map((x) => x.heMin));
   const cel = (x) => {
-    const passou = x.d < hj, nota = modo === "falta" ? nivelDia(x) : modo === "fora" ? Math.ceil((x.fora.length / maxF) * 3) : Math.ceil((x.heMin / maxH) * 3);
-    const val = modo === "falta" ? x.falta : modo === "fora" ? x.fora.length : fmtHoras(x.heMin), rot = modo === "falta" ? (x.falta ? plural(x.falta, "falta", "faltam") : "completo") : modo === "fora" ? "fora" : "extras";
-    const fala = `${SEMANA[diaSemana(x.d)].toLowerCase()} ${ddmm(x.d)}: ${modo === "falta" ? faltamTxt(x.falta) : modo === "fora" ? `${x.fora.length} fora da escala` : `${fmtHoras(x.heMin)} de hora extra`}`;
-    return `<button class="cal-d m-${modo} n${nota} ${passou ? "passou" : ""} ${x.d === hj ? "hoje" : ""} ${x.d === ui.dia ? "sel" : ""}" data-act="mini-abrir" data-dia="${x.d}" aria-pressed="${x.d === ui.dia}" aria-label="${esc(fala)}"><span class="cal-n">${Number(x.d.slice(8))}${x.d === hj ? `<em>hoje</em>` : ""}</span>${modo === "falta" && !x.falta ? `<b class="cal-ok">✓</b>` : `<b>${val}</b>`}<small>${rot}</small></button>`;
+    const passou = x.d < hj, varios = ui.pnVarios, st = modo === "falta" ? situacaoDia(x) : null, esp = st && !st.chamar && st.espera;
+    const nota = modo === "falta" ? (esp ? 9 : nivelDia(x)) : modo === "fora" ? Math.ceil((x.fora.length / maxF) * 3) : Math.ceil((x.heMin / maxH) * 3), mudo = passou && modo === "falta";
+    const val = modo === "falta" ? (esp ? st.espera : st.chamar) : modo === "fora" ? x.fora.length : fmtHoras(x.heMin), rot = modo === "falta" ? (esp ? "aguardando" : st.chamar ? "a chamar" : "completo") : modo === "fora" ? "fora" : "extras";
+    const fala = `${SEMANA[diaSemana(x.d)].toLowerCase()} ${ddmm(x.d)}: ${mudo ? "já passou" : modo === "falta" ? situacaoTxt(st) : modo === "fora" ? `${x.fora.length} fora da escala` : `${fmtHoras(x.heMin)} de hora extra`}`, marcado = varios ? varios.has(x.d) : x.d === ui.dia;
+    return `<button class="cal-d m-${modo} n${mudo ? "x" : nota} ${passou ? "passou" : ""} ${x.d === hj ? "hoje" : ""} ${marcado ? "sel" : ""}" data-act="${varios ? "pn-marca" : "mini-abrir"}" data-dia="${x.d}" aria-pressed="${marcado}" aria-label="${esc(fala)}" ${varios && passou ? "disabled" : ""}><span class="cal-n">${Number(x.d.slice(8))}${x.d === hj ? `<em>hoje</em>` : ""}</span>${mudo ? "" : `${modo === "falta" && !x.falta ? `<b class="cal-ok">✓</b>` : `<b>${val}</b>`}<small>${rot}</small>${modo === "falta" && x.falta ? `<small class="cal-c" aria-hidden="true">${esp ? "⏳" : "chamar"}</small>` : ""}`}</button>`;
   };
-  const leg = { falta: [["n0", "completo"], ["n1", "falta gente"], ["n2", reguaDias().corte ? `dia crítico: ${reguaDias().corte} vagas ou mais` : "dia crítico: falta bem mais que o normal"]], fora: [["n1", "pouca gente fora"], ["n3", "muita gente fora"]], he: [["n1", "poucas horas"], ["n3", "muitas horas"]] }[modo];
+  const leg = { falta: [["n0", "completo"], ["n1", "falta chamar"], ["n9", "só aguardando resposta"], ["n2", reguaDias().corte ? `<span title="O sistema soma as vagas abertas e as cobertas com hora extra de cada dia e compara ${reguaDias().n} dias. Os 20% mais difíceis são críticos.">dia crítico: ${reguaDias().corte} vagas ou mais</span>` : "dia crítico: falta bem mais que o normal"]], fora: [["n1", "pouca gente fora"], ["n3", "muita gente fora"]], he: [["n1", "poucas horas"], ["n3", "muitas horas"]] }[modo];
   return `<div class="cal-mes" role="group" aria-label="Calendário de ${nomeMes(m)}">${["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((d) => `<span class="cal-s">${d}</span>`).join("")}${"<span></span>".repeat(diaSemana(dias[0]))}${pan.map(cel).join("")}</div>
     <p class="cal-leg">${leg.map(([c, t]) => `<span><i class="cal-d m-${modo} ${c}"></i>${t}</span>`).join("")}</p>`;
 }
@@ -1407,11 +1414,18 @@ function painelDoDia(x, modo) {
     frase = x.heMin ? `${fmtHoras(x.heMin)} de hora extra` : "Sem hora extra";
     corpo = x.he.size ? `<div class="pn-he">${[...x.he].sort((a, b) => b[1] - a[1]).map(([g, h]) => `<button class="pn-hl" data-act="abrir-ficha" data-gm="${g}"><b>${esc(nomeGm(g))}</b><span>${fmtHoras(h)} neste dia</span>${medidorHE(minHE(g, x.d))}</button>`).join("")}</div>` : "";
   } else {
-    frase = x.falta ? `${faltamTxt(x.falta)} ${plural(x.falta, "GM", "GMs")}${acimaDe(x) >= 50 ? ` · mais difícil que ${acimaDe(x)}% dos dias` : ""}` : "Escala completa";
-    bt = x.falta && !ui.plano ? `<button class="btn" data-act="auto" data-dias="1">Sugerir tudo de uma vez</button>` : "";
-    corpo = ui.plano ? painelPlano() : x.pend.length ? `<p class="dica">Para cada vaga, a pessoa mais indicada. Toque nela para chamar pelo WhatsApp.</p>${vagasDoDia(x.d, x.pend)}` : `<p class="tudo-ok">✓ Todos os postos têm gente neste dia.</p>`;
+    const passou = x.d < hojeBase();
+    frase = passou ? "Este dia já passou" : situacaoTxt(situacaoDia(x));
+    bt = !passou && situacaoDia(x).chamar && !ui.plano ? `<button class="btn pri grande" data-act="ps-abrir" data-dia="${x.d}">▶ Montar</button>` : "";
+    corpo = passou ? `<p class="dica">Para consultar ou corrigir, abra o quadro deste dia.</p>` : ui.plano ? painelPlano() : x.pend.length ? `${nivelDia(x) === 2 && acimaDe(x) ? `<p class="pn-dif">Dia crítico: mais difícil que ${acimaDe(x)}% dos dias.</p>` : ""}${vagasDoDia(x.d, x.pend)}` : `<p class="tudo-ok">✓ Todos os postos têm gente neste dia.</p>`;
   }
-  return `<section class="painel fila pn-dia" aria-live="polite"><header class="pn-cab"><div><h2>${quando}</h2><p class="pn-frase m-${modo} n${modo === "falta" ? nivelDia(x) : 1}">${frase}</p></div><div class="pn-bts">${modo === "falta" && semOferta(x.d).length ? `<button class="btn pri" data-act="ps-abrir" data-dia="${x.d}">▶ Montar o dia</button>` : ""}${bt}<button class="btn" data-act="ir-dia" data-dia="${x.d}">Abrir o quadro</button></div></header>${corpo}</section>`;
+  return `<section class="painel fila pn-dia" aria-live="polite"><header class="pn-cab"><div><h2>${quando}</h2><p class="pn-frase m-${modo} n${modo !== "falta" ? 1 : x.d < hojeBase() ? "x" : x.falta && !situacaoDia(x).chamar ? 9 : nivelDia(x)}">${frase}</p><button class="link" data-act="ir-dia" data-dia="${x.d}">Abrir o quadro</button></div>${bt ? `<div class="pn-bts">${bt}</div>` : ""}</header>${corpo}</section>`;
+}
+// Vários dias escolhidos no calendário: um botão só monta todos
+function painelVarios() {
+  const ds = [...ui.pnVarios].sort(), sit = ds.map((d) => [d, situacaoDia(panoramaDia(d))]), n = sit.reduce((t, [, s]) => t + s.chamar, 0);
+  return `<section class="painel fila pn-dia" aria-live="polite"><header class="pn-cab"><div><h2>${ds.length ? `${ds.length} ${plural(ds.length, "dia escolhido", "dias escolhidos")}` : "Escolha os dias no calendário"}</h2>${ds.length ? `<p class="pn-frase m-falta n${n ? 1 : 0}">${n ? `${n} para chamar` : "Ninguém para chamar"}</p>` : ""}</div>${n ? `<div class="pn-bts"><button class="btn pri grande" data-act="pn-montar">▶ Montar${ds.length > 1 ? ` os ${ds.length} dias` : ""}</button></div>` : ""}</header>
+    ${ds.length ? `<ul class="pn-vd">${sit.map(([d, s]) => `<li><b>${SEMANA[diaSemana(d)].toLowerCase()} ${ddmm(d)}</b><span>${situacaoTxt(s)}</span><button class="link" data-act="pn-marca" data-dia="${d}" aria-label="Tirar ${ddmm(d)}">tirar</button></li>`).join("")}</ul>` : `<p class="dica">Clique em cada dia que quer montar. O sistema sugere uma pessoa para cada vaga e você confirma.</p>`}</section>`;
 }
 function painelHE(m) {
   const ctl = controleMes(data, m), prev = previstaMes(data, m), teto = data.config.tetoHE * 60, tot = (g) => (ctl.get(g.id)?.total || 0) + (prev.get(g.id) || 0);
@@ -1420,18 +1434,15 @@ function painelHE(m) {
     ${gs.length ? `<div class="pn-he">${gs.slice(0, aberto ? 60 : 5).map((g) => `<button class="pn-hl" data-act="abrir-ficha" data-gm="${g.id}"><b>${esc(g.nome)}</b>${medidorHE(tot(g))}</button>`).join("")}</div>${gs.length > 5 ? `<button class="link" data-act="lemb-todos" data-k="he">${aberto ? "Mostrar menos" : `Ver todos (${gs.length})`}</button>` : ""}<p class="dica">O que passa de ${data.config.tetoHE}h vai para o mês seguinte.</p>` : `<p class="dica">Nenhuma hora extra no mês.</p>`}</section>`;
 }
 function vPendencias() {
-  const m = mesDe(ui.dia), hj = hojeBase(), modo = (ui.pnModo ||= "falta"), hoje = panoramaDia(hj), sel = panoramaDia(ui.dia);
-  const fut = diasDoMes(m).filter((d) => d >= hj).map(panoramaDia);
-  const crit = fut.filter((x) => nivelDia(x) === 2), piores = [...crit].sort((a, b) => b.falta - a.falta || a.d.localeCompare(b.d)).slice(0, 4).sort((a, b) => a.d.localeCompare(b.d));
-  return `<section class="pn-topo n${nivelDia(hoje)}"><div><p class="pn-hj">Hoje, ${SEMANA[diaSemana(hj)].toLowerCase()} ${ddmm(hj)}</p><h2>${hoje.falta ? `${faltamTxt(hoje.falta)} ${plural(hoje.falta, "GM", "GMs")} na escala` : "A escala de hoje está completa"}</h2></div>
-    ${hoje.falta ? `<button class="btn pri grande" data-act="pn-dia" data-dia="${hj}" data-modo="falta">Resolver hoje</button>` : ""}</section>
-  <div class="pn-lote"><b>Resolver de uma vez:</b> <button class="btn" data-act="lt-abrir" data-q="semana">Próximos 7 dias</button>${crit.length ? `<button class="btn" data-act="lt-abrir" data-q="criticos">${crit.length === 1 ? `Só o dia crítico (${ddmm(crit[0].d)})` : `Só os ${crit.length} dias críticos`}</button>` : ""}<span>O sistema monta a proposta e você só confirma ou troca os nomes.</span></div>
-  ${piores.length ? `<div class="pn-crit"><b>${crit.length} ${plural(crit.length, "dia crítico", "dias críticos")} até o fim do mês.</b> ${reguaDias().corte ? `<span title="O sistema soma as vagas abertas e as cobertas com hora extra de cada dia e compara todos os dias. Os 20% mais difíceis são críticos.">Comparando ${reguaDias().n} dias, só 1 em cada 5 teve ${reguaDias().corte} vagas ou mais.</span>` : ""} ${crit.length > piores.length ? "<span>Os piores:</span>" : ""} ${piores.map((x) => `<button class="btn" data-act="pn-dia" data-dia="${x.d}" data-modo="falta">${SEMANA[diaSemana(x.d)].slice(0, 3).toLowerCase()} ${ddmm(x.d)} · ${faltamTxt(x.falta).toLowerCase()}</button>`).join("")}</div>` : ""}
+  const m = mesDe(ui.dia), hj = hojeBase(), varios = ui.pnVarios; if (varios) ui.pnModo = "falta";
+  const modo = (ui.pnModo ||= "falta"), crit = varios ? diasDoLote("criticos").length : 0;
+  const escolher = modo !== "falta" || somenteLeitura() ? "" : varios ? `<div class="pn-esc on"><button class="btn mini" data-act="pn-pega" data-q="semana">Próximos 7 dias</button>${crit ? `<button class="btn mini" data-act="pn-pega" data-q="criticos">${plural(crit, "O dia crítico", `Os ${crit} dias críticos`)}</button>` : ""}<button class="link" data-act="pn-varios">Voltar a um dia só</button></div>` : `<div class="pn-esc"><button class="link" data-act="pn-varios">Escolher vários dias</button></div>`;
+  return `
   <div class="pn-grade">
     <section class="painel pn-cal"><header class="pn-cab"><div class="datas"><button class="ic" data-act="pn-mes" data-n="-1" aria-label="Mês anterior">‹</button><h2 class="titulo-mes">${nomeMes(m)}</h2><button class="ic" data-act="pn-mes" data-n="1" aria-label="Próximo mês">›</button></div>
-      <div class="pn-modos" role="group" aria-label="O que mostrar no calendário">${PN_MODOS.map(([k, t]) => `<button data-act="pn-modo" data-m="${k}" class="${k === modo ? "on" : ""}" aria-pressed="${k === modo}">${t}</button>`).join("")}</div></header>${calendarioMes(m, modo)}</section>
+      <div class="pn-modos" role="group" aria-label="O que mostrar no calendário">${PN_MODOS.map(([k, t]) => `<button data-act="pn-modo" data-m="${k}" class="${k === modo ? "on" : ""}" aria-pressed="${k === modo}">${t}</button>`).join("")}</div></header>${calendarioMes(m, modo)}${escolher}</section>
     <div class="pn-lemb">${lembretesMes()}</div>
-    ${painelDoDia(sel, modo)}
+    ${varios ? painelVarios() : painelDoDia(panoramaDia(ui.dia), modo)}
   </div>
   <div class="pn-baixo">${painelHE(m)}</div>
   <details class="painel pn-mapa" id="pn-mapa" ${ui.mapaAberto ? "open" : ""}><summary>Ver a escala da semana inteira, com os furos de cada dia</summary>${ui.mapaAberto ? mapaSemana() : ""}</details>`;
@@ -1634,7 +1645,7 @@ function faixaPontos() {
   if (somenteLeitura()) return "";
   const tr = trancado(), it = pontosAtencao(ui.dia), fin = diaFinalizado(data, ui.dia), vagas = semOferta(ui.dia).length, muds = mudancasDoDia(ui.dia).total;
   return `<div class="pts" role="region" aria-label="Pontos de atenção do dia"><div class="pts-l">${fin ? `<span class="pt-tr ${tr ? "" : "edit"}">${tr ? "🔒 Finalizada · só leitura" : "✏️ Editando escala finalizada"}</span>` : ""}${it.map((x) => `<button class="pt-a ${x.cls}" data-act="at-ir" data-k="${x.k}" title="${x.k === "insp" ? "Escolher o inspetor" : `Mostrar no quadro${x.n > 1 ? " · clique de novo para ver o próximo" : ""}`}">${x.n ? `<b>${x.n}</b> ` : ""}${x.t}</button>`).join("") || (fin ? "" : `<span class="pt-ok">✓ Nada pendente neste dia</span>`)}</div>
-    <div class="pts-r"><button class="btn" data-act="mu-abrir" title="Tudo o que foi feito na escala deste dia, o que falta e as mensagens">O que mudou${muds ? ` <b>${muds}</b>` : ""}</button>${tr ? `<button class="btn" data-act="tr-editar" title="Liberar a edição desta escala já finalizada">Editar mesmo assim</button>` : ""}${vagas && !tr ? `<button class="btn ${fin ? "" : "pri"}" data-act="ps-abrir" data-dia="${ui.dia}" title="Uma vaga por vez, já com a pessoa sugerida">▶ Montar o dia</button>` : ""}${tr ? "" : fin ? (mudouDepoisDeFinalizar(ui.dia).linhas.length ? `<button class="btn pri" data-act="fin-abrir">Finalizar de novo</button>` : `<button class="btn pri" data-act="tr-trancar">Parar de editar</button>`) : `<button class="btn ${vagas ? "" : "pri"}" data-act="fin-abrir" title="Ver o que falta e lançar as horas extras no controle">Conferir e finalizar</button>`}</div></div>`;
+    <div class="pts-r"><button class="btn" data-act="mu-abrir" title="Tudo o que foi feito na escala deste dia, o que falta e as mensagens">O que mudou${muds ? ` <b>${muds}</b>` : ""}</button>${tr ? `<button class="btn" data-act="tr-editar" title="Liberar a edição desta escala já finalizada">Editar mesmo assim</button>` : ""}${vagas && !tr ? `<button class="btn ${fin ? "" : "pri"}" data-act="ps-abrir" data-dia="${ui.dia}" title="Uma vaga por vez, já com a pessoa sugerida">▶ Montar</button>` : ""}${tr ? "" : fin ? (mudouDepoisDeFinalizar(ui.dia).linhas.length ? `<button class="btn pri" data-act="fin-abrir">Finalizar de novo</button>` : `<button class="btn pri" data-act="tr-trancar">Parar de editar</button>`) : `<button class="btn ${vagas ? "" : "pri"}" data-act="fin-abrir" title="Ver o que falta e lançar as horas extras no controle">Conferir e finalizar</button>`}</div></div>`;
 }
 // Leva até a célula do problema e a faz piscar; cada clique vai para a próxima
 function irParaPonto(k) {
@@ -1729,6 +1740,7 @@ function fimDoPasso(d, resto) {
 function diasDoLote(q) {
   const hj = hojeBase();
   if (q === "criticos") return diasDoMes(mesDe(ui.dia)).filter((d) => d >= hj && nivelDia(panoramaDia(d)) === 2);
+  if (q === "escolha") return [...(ui.pnVarios || [])].filter((d) => d >= hj).sort();
   const de = ui.dia > hj ? ui.dia : hj; return Array.from({ length: 7 }, (_, i) => somaDias(de, i));
 }
 function abrirLote(q) {
@@ -1749,7 +1761,7 @@ function opcoesLote(d, x) {
 function drawerLote(d) {
   const ok = d.itens.filter((x) => x.ok && x.tipo), he = ok.filter((x) => x.tipo === "HE"), rem = ok.length - he.length, sem = d.itens.filter((x) => !x.tipo).length, extra = new Map();
   for (const x of he) { const k = x.gm + mesDe(x.dia); extra.set(k, (extra.get(k) || 0) + x.fim - x.ini); }
-  return `<div class="dw-head"><div><p class="eyebrow">Resolver vários dias de uma vez</p><h2>${d.q === "criticos" ? `${d.dias.length} ${plural(d.dias.length, "dia crítico", "dias críticos")}` : `De ${ddmm(d.dias[0])} a ${ddmm(d.dias.at(-1))}`}</h2>
+  return `<div class="dw-head"><div><p class="eyebrow">Resolver vários dias de uma vez</p><h2>${d.q === "criticos" ? `${d.dias.length} ${plural(d.dias.length, "dia crítico", "dias críticos")}` : d.q === "escolha" ? `${d.dias.length} dias escolhidos` : `De ${ddmm(d.dias[0])} a ${ddmm(d.dias.at(-1))}`}</h2>
     <p class="meta">Uma pessoa sugerida para cada vaga. Toque no nome para trocar e desmarque o que não quiser.</p></div><button class="ic" data-act="fechar" aria-label="Fechar">×</button></div>
   <div class="dw-body lt" data-rola="lote">${d.itens.length ? d.dias.map((dia) => { const l = d.itens.map((x, i) => [x, i]).filter(([x]) => x.dia === dia); if (!l.length) return ""; const tudo = l.every(([x]) => x.ok || !x.tipo);
     return `<section class="lt-dia"><header><h3>${SEMANA[diaSemana(dia)].toLowerCase()} ${ddmm(dia)} <span>${l.length} ${plural(l.length, "vaga", "vagas")}</span></h3><button class="link" data-act="lt-dia" data-dia="${dia}" data-ok="${tudo ? "" : "1"}">${tudo ? "desmarcar o dia" : "marcar o dia"}</button></header><ul>${l.map(([x, i]) => `<li class="g${x.grav} ${x.ok ? "" : "fora"}">
@@ -1760,7 +1772,7 @@ function drawerLote(d) {
 function aplicarLote(d, ofertas) {
   const l = d.itens.filter((x) => x.ok && x.tipo), he = l.filter((x) => x.tipo === "HE");
   if (!l.length) return;
-  ui.drawer = ofertas && he.length ? { tipo: "msgs" } : null;
+  ui.drawer = ofertas && he.length ? { tipo: "msgs" } : null; ui.pnVarios = null;
   mudar(ofertas ? `${he.length} ${plural(he.length, "hora extra oferecida", "horas extras oferecidas")}${l.length - he.length ? ` e ${l.length - he.length} remanejados` : ""}` : `${l.length} ${plural(l.length, "vaga resolvida", "vagas resolvidas")} em ${d.dias.length} dias`, () => {
     for (const x of l) if (x.tipo === "REMANEJ") data.ocorrencias.push({ id: novoId(), tipo: "REMANEJ", gm: x.gm, de: x.dia, ate: x.dia, posto: x.posto });
       else if (ofertas) registrarOferta(x.posto, x.dia, fmtHm(x.ini), fmtHm(x.fim), [x.gm], "he", x.faltam || 1);
@@ -1859,7 +1871,7 @@ function drawerMini(d) {
   <div class="dw-body mi" data-rola="mini"><div class="mi-esc">${data.secoes.map((s) => { const ps = vis.filter((p) => p.secao === s.id); if (!ps.length) return "";
     return `<table class="mini-esc mi-t"><colgroup><col class="c-p"><col><col></colgroup><thead><tr><th>${esc(s.nome)}</th><th class="dia">DIA</th><th class="noite">NOITE</th></tr></thead><tbody>${ps.map((p) => `<tr class="${nf(p) ? "ruim" : ""}"><th scope="row" title="${esc(nomeNoDia(p, cd))}">${esc(nomeNoDia(p, cd))}</th>${PERIODOS.map((per) => celulaMini(p, x, per)).join("")}</tr>`).join("")}</tbody></table>`; }).join("")}</div>
     <aside class="mi-fora"><h3>Fora da escala</h3>${[...por].sort((a, b) => b[1].length - a[1].length).map(([t, l]) => `<p><b>${esc(TIPOS[t] || t)} (${l.length})</b>${l.sort((a, b) => a.localeCompare(b)).map(esc).join("<br>")}</p>`).join("") || `<p>Ninguém.</p>`}</aside></div>
-  <div class="mi-pe">${soVer() || !semOferta(dia).length ? "" : `<button class="btn pri" data-act="ps-abrir" data-dia="${dia}">▶ Montar o dia</button>`}<button class="btn" data-act="ir-dia" data-dia="${dia}">Abrir o quadro</button></div>`;
+  <div class="mi-pe">${soVer() || !semOferta(dia).length ? "" : `<button class="btn pri" data-act="ps-abrir" data-dia="${dia}">▶ Montar</button>`}<button class="btn" data-act="ir-dia" data-dia="${dia}">Abrir o quadro</button></div>`;
 }
 // ---------- MÊS CLICÁVEL: folga, férias e troca no próprio quadradinho ----------
 const lancadosEm = (gm, dia) => data.ocorrencias.filter((o) => (o.gm === gm || (o.tipo === "TROCA" && o.substituto === gm)) && (AFASTAMENTOS[o.tipo] || o.tipo === "TROCA") && o.de <= dia && (o.ate || o.de) >= dia);
@@ -1884,7 +1896,7 @@ function drawerTroca(d) {
   const cab = `<div class="dw-head"><div><p class="eyebrow">Troca de serviço</p><h2>${esc(nomeGm(d.gm))} · ${ddmm(d.dia)}</h2><p class="meta">Serviço das ${fmtHm(a)} às ${fmtHm(b)}${sv[0]?.posto ? ` em ${esc(postoPorId(sv[0].posto)?.nome || "")}` : ""}.</p></div><button class="ic" data-act="fechar" aria-label="Fechar">×</button></div>`;
   if (!d.b) return `${cab}<div class="dw-body tq"><label>Quem vai no lugar? <input id="tq-q" type="search" value="${esc(d.q || "")}" placeholder="digite o nome" autocomplete="off" data-foco="1"></label>
     <ul class="tq-l" data-rola="tq">${vis.map((g) => `<li><button data-act="tq-por" data-gm="${g.id}">${esc(g.nome)}</button></li>`).join("") || `<li class="meta">Ninguém livre com esse nome neste horário.</li>`}</ul></div>`;
-  const volta = []; for (let x = `${mesDe(d.dia)}-01`, i = 0; i < 62 && volta.length < 40; i++, x = somaDias(x, 1)) if (x >= hojeBase() && x !== d.dia && x <= "2026-12-31") { const s = servicoDe(d.b, x); if (s.length && !calcularDia(data, x).designacoes.some((y) => y.gm === d.gm && s.some((z) => sobrepoe(y.ini, y.fim, z.ini, z.fim) > 0))) volta.push(x); }
+  const volta = []; for (let x = `${mesDe(d.dia)}-01`, i = 0; i < 62 && volta.length < 40; i++, x = somaDias(x, 1)) if (x >= hojeBase() && x !== d.dia) { const s = servicoDe(d.b, x); if (s.length && !calcularDia(data, x).designacoes.some((y) => y.gm === d.gm && s.some((z) => sobrepoe(y.ini, y.fim, z.ini, z.fim) > 0))) volta.push(x); }
   return `${cab}<div class="dw-body tq"><p class="tq-r"><b>${esc(nomeGm(d.b))}</b> trabalha no lugar de <b>${esc(nomeGm(d.gm))}</b>. <button class="link" data-act="tq-por" data-gm="">trocar</button></p>
     <label>${esc(nomeGm(d.gm))} paga em qual dia? <select id="tq-v"><option value="">Combinar depois (sem devolução)</option>${volta.map((x) => `<option value="${x}">${SEMANA[diaSemana(x)].toLowerCase()} ${ddmm(x)}</option>`).join("")}</select></label>
     <label>REQ <input id="tq-req" placeholder="opcional"></label><button class="btn pri grande" data-act="tq-ok" data-foco="1">Lançar a troca</button></div>`;
@@ -2403,8 +2415,11 @@ function desenharPlanilha() {
   if (!mb || !rd) return;
   mb.innerHTML = on ? MENUS.filter(([k]) => itensMenuTopo(k).length).map(([k, t]) => `<button class="mb-btn" data-act="mb-abrir" data-m="${k}" aria-haspopup="menu">${t}</button>`).join("") : "";
   rd.hidden = !on;
-  rd.innerHTML = on ? `<nav class="sf-abas" aria-label="Telas">${TELAS.filter(([v]) => podeView(v)).map(([v, t]) => `<a href="#${v}" data-nav="${v}" class="${ui.view === v ? "on" : ""}" ${ui.view === v ? `aria-current="page"` : ""}>${t}</a>`).join("")}</nav>${numerosRodape()}${["quadro", "padroes"].includes(ui.view) ? `${ui.view === "quadro" && podeInteira() ? `<button class="sf-item sf-int ${modoInteira() ? "on" : ""}" data-act="inteira" aria-pressed="${modoInteira()}" title="Mostrar a escala do dia toda na tela, sem descer a página">⛶ ${modoInteira() ? "Voltar à folha" : "Página inteira"}</button>` : ""}<span class="sf-zoom" ${modoInteira() ? "hidden" : ""}><button data-act="zoom" data-d="-1" aria-label="Diminuir zoom">−</button><span>${Math.round(zoomFolha() * 100)}%</span><button data-act="zoom" data-d="1" aria-label="Aumentar zoom">+</button></span>` : ""}<span class="sf-sync" id="sf-sync">${SERVIDOR ? ({ ok: "✓ Salvo", salvando: "Salvando…", erro: "Sem conexão" }[srv.estado] || "") : ""}</span>` : "";
+  rd.innerHTML = on ? `<nav class="sf-abas" aria-label="Telas">${abasDoPerfil().map(([v, t]) => `<a href="#${v}" data-nav="${v}" class="${ui.view === v ? "on" : ""}" ${ui.view === v ? `aria-current="page"` : ""}>${t}</a>`).join("")}</nav>${numerosRodape()}${["quadro", "padroes"].includes(ui.view) ? `${ui.view === "quadro" && podeInteira() ? `<button class="sf-item sf-int ${modoInteira() ? "on" : ""}" data-act="inteira" aria-pressed="${modoInteira()}" title="Mostrar a escala do dia toda na tela, sem descer a página">⛶ ${modoInteira() ? "Voltar à folha" : "Página inteira"}</button>` : ""}<span class="sf-zoom" ${modoInteira() ? "hidden" : ""}><button data-act="zoom" data-d="-1" aria-label="Diminuir zoom">−</button><span>${Math.round(zoomFolha() * 100)}%</span><button data-act="zoom" data-d="1" aria-label="Aumentar zoom">+</button></span>` : ""}<span class="sf-sync" id="sf-sync">${SERVIDOR ? ({ ok: "✓ Salvo", salvando: "Salvando…", erro: "Sem conexão" }[srv.estado] || "") : ""}</span>` : "";
 }
+// a Folha só é aba para quem apenas visualiza; o escalante chega nela pelo botão Imprimir do Quadro
+const abasDoPerfil = () => TELAS.filter(([v]) => podeView(v) && (v !== "folha" || somenteLeitura()));
+function imprimirFolha() { ui.imprimindo = true; location.hash = "folha"; setTimeout(() => window.print(), 350); }
 function numerosRodape() {
   if (ui.view === "padroes") return `<span class="sf-item">Padrões · modelo da escala</span>`;
   if (ui.view !== "quadro") return "";
@@ -2492,7 +2507,7 @@ function limitarDia() {
   ui.mes = mesDe(ui.dia);
 }
 // ações que quem só visualiza pode usar (navegar, buscar, imprimir)
-const LIVRES = new Set(["inteira", "mb-abrir", "mb", "letra-nomes", "zoom", "folha-dia", "dica-ok", "dia", "ir-hoje", "imprimir", "letra", "busca-gm", "bg-escolher", "bg-limpar", "bg-mostrar", "pop-fechar", "so-furos", "mn-proxy", "mn-nova-aba", "mn-busca-gm", "ed-nada", "ver-todos", "lemb-todos", "perfil-sair", "fechar"]);
+const LIVRES = new Set(["inteira", "imprimir-folha", "mb-abrir", "mb", "letra-nomes", "zoom", "folha-dia", "dica-ok", "dia", "ir-hoje", "imprimir", "letra", "busca-gm", "bg-escolher", "bg-limpar", "bg-mostrar", "pop-fechar", "so-furos", "mn-proxy", "mn-nova-aba", "mn-busca-gm", "ed-nada", "ver-todos", "lemb-todos", "perfil-sair", "fechar"]);
 const LIVRES_TRANCADA = /^(mu-|msg-|msgs-|fin-|tr-|ms-|desfazer$|abrir-ficha$|at-ir$|ir-dia$|ver-aviso)/; // o que não muda a escala
 function bloqueadoParaPerfil(a) { return soVer() && !LIVRES.has(a) && !(editaFrota() && (a.startsWith("fr-") || a.startsWith("rv-") || a === "desfazer")); }
 const DOCS_SYNC = ["postos", "secoes", "equipes", "config", "requerimentos", "inspetores", "frota", "folgasSync"];
@@ -2805,7 +2820,7 @@ if (typeof document !== "undefined") {
 // Ctrl+P no quadro do dia: vai para a Folha e abre a impressão (sem precisar trocar de aba)
 if (typeof document !== "undefined") document.addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "p" || ui.view !== "quadro") return;
-  e.preventDefault(); location.hash = "folha"; setTimeout(() => window.print(), 350);
+  e.preventDefault(); imprimirFolha();
 });
 // Toque longo (celular): abre o mesmo menu do botão direito. O Android já manda "contextmenu"; o iPhone não.
 const toque = { t: 0, x: 0, y: 0, alvo: null, veio: false };
@@ -3500,7 +3515,7 @@ document.addEventListener("focusout", (e) => { if (e.target.id === "cmd") setTim
 document.addEventListener("keydown", (e) => {
   if (!planilha()) return;
   if ((e.ctrlKey || e.altKey) && (e.key === "PageDown" || e.key === "PageUp")) {
-    const vs = TELAS.map(([v]) => v).filter(podeView), i = vs.indexOf(ui.view); if (i < 0) return;
+    const vs = abasDoPerfil().map(([v]) => v), i = vs.indexOf(ui.view); if (i < 0) return;
     e.preventDefault(); location.hash = vs[(i + (e.key === "PageDown" ? 1 : vs.length - 1)) % vs.length]; return;
   }
   if (ui.menu?.mb && (e.key === "ArrowRight" || e.key === "ArrowLeft") && !document.activeElement?.closest(".mn-sub, .mn-fly")) {
@@ -3938,12 +3953,14 @@ function equipesDoPadrao(qual, mes) {
 }
 function vPadroes() {
   const pd = (ui.padrao ||= { aba: "impar", mes: mesDe(ui.dia), desde: ui.dia });
+  if (pd.aba !== "inspetores") pd.mes = mesDe(pd.desde); // o mês acompanha a data; só a escala de inspetores navega por mês
   const ref = pd.desde, mes = pd.mes;
   const ativos = data.gms.filter((g) => g.ativo !== false).map((g) => ({ g, v: vigente(g, ref) }));
   const eqImp = equipesDoPadrao("impar", mes), eqPar = equipesDoPadrao("par", mes);
   const conta = (eqs, per) => ativos.filter(({ v }) => eqs.includes(v.equipe) && equipe(v.equipe).periodo === per).length;
   const sem = ativos.filter(({ v }) => equipe(v.equipe)?.tipo === "semanal");
-  const abas = [["impar", `Dias ímpares <small>${conta(eqImp, "dia")} de dia, ${conta(eqImp, "noite")} à noite</small>`], ["par", `Dias pares <small>${conta(eqPar, "dia")} de dia, ${conta(eqPar, "noite")} à noite</small>`], ["semanal", `Segunda a sexta <small>${sem.length} GMs</small>`], ["inspetores", "Inspetores"], ["efetivo", `Todos os GMs <small>${data.gms.filter((g) => g.ativo !== false).length}${semPadrao(ref).length ? `, ${semPadrao(ref).length} sem posto` : ""}</small>`]];
+  const abas = [["impar", "Dias ímpares", `${conta(eqImp, "dia")} de dia, ${conta(eqImp, "noite")} à noite`], ["par", "Dias pares", `${conta(eqPar, "dia")} de dia, ${conta(eqPar, "noite")} à noite`], ["semanal", "Segunda a sexta", `${sem.length} GMs`]];
+  const outra = { inspetores: "Inspetores", efetivo: "Todos os GMs" }[pd.aba];
   let corpo;
   if (pd.aba === "efetivo") corpo = tabelaEfetivo(ref);
   else if (pd.aba === "inspetores") corpo = tabelaInspetores(mes);
@@ -3994,14 +4011,12 @@ function vPadroes() {
     corpo = `<div class="tabela-wrap"><table class="quadro padrao"><colgroup><col class="c-posto"><col><col></colgroup>
       <thead><tr><th>POSTO</th><th class="dia">DIA (2º e 3º turno)</th><th class="noite">NOITE (4º e 1º turno)</th></tr></thead><tbody>${corpo}</tbody></table></div>`;
   }
-  return `<div class="pad-fixo"><div class="faixa-modelo"><b>Modelo da escala</b><span>O que você mudar aqui vale para <b style="all:unset;font-weight:700">todos os dias a partir de ${ddmm(pd.desde)}</b>.</span><a class="link" href="#quadro" data-nav="quadro">Mudar só um dia</a></div><div class="barra"><div class="datas"><button class="ic" data-act="pad-mes" data-n="-1" aria-label="Mês anterior">‹</button><h2 class="titulo-mes">${nomeMes(mes)}</h2><button class="ic" data-act="pad-mes" data-n="1" aria-label="Próximo mês">›</button></div>
-    <button class="btn" data-act="busca-gm" title="Onde está um GM (Ctrl+F)">🔍 Buscar GM</button>
-    ${postosExcluidos().length ? `<button class="link" data-act="ex-abrir">Postos excluídos (${postosExcluidos().length})</button>` : ""}
-    <label class="desde">Mudanças valem a partir de <input type="date" id="pad-desde" value="${pd.desde}"></label></div>
-  <div class="abas-pad" role="tablist">${abas.map(([k, t]) => `<button role="tab" aria-selected="${pd.aba === k}" data-act="pad-aba" data-aba="${k}">${t}</button>`).join("")}
-    ${pd.aba === "inspetores" ? "" : `<span class="add-gm"><button class="btn" data-act="pad-novo">+ Posto / viatura / seção</button><button class="btn pri" data-act="pad-novo-gm">+ Adicionar GM${pd.aba === "semanal" ? " na semanal" : ""}</button></span>`}</div></div>
+  return `<div class="pad-fixo"><div class="faixa-modelo"><b title="O que você mudar aqui vale para todos os dias. Para mudar um dia só, use o Quadro.">Modelo</b>
+    <div class="abas-pad" role="tablist">${abas.map(([k, t, n]) => `<button role="tab" aria-selected="${pd.aba === k}" data-act="pad-aba" data-aba="${k}" title="${n}">${t}</button>`).join("")}<button role="tab" aria-selected="${!!outra}" aria-haspopup="menu" data-act="pad-mais">${outra || "Mais"} ▾</button></div>
+    ${pd.aba === "inspetores" ? `<div class="datas"><button class="ic" data-act="pad-mes" data-n="-1" aria-label="Mês anterior">‹</button><h2 class="titulo-mes">${nomeMes(mes)}</h2><button class="ic" data-act="pad-mes" data-n="1" aria-label="Próximo mês">›</button></div>`
+      : `<label class="desde"><span>Vale para todos os dias a partir de</span> <input type="date" id="pad-desde" value="${pd.desde}"></label><button class="btn" aria-haspopup="menu" data-act="pad-mais-novo">+ Adicionar ▾</button>`}</div></div>
   ${["impar", "par", "semanal"].includes(pd.aba) && semPadrao(ref).length ? `<p class="aviso-falta">${semPadrao(ref).length} GM${semPadrao(ref).length === 1 ? "" : "s"} sem posto no padrão (fora da escala): ${semPadrao(ref).slice(0, 8).map((g) => `<b>${esc(g.nome)}</b>`).join(", ")}${semPadrao(ref).length > 8 ? "…" : ""} <button class="link" data-act="pad-aba" data-aba="efetivo">ver no Efetivo</button></p>` : ""}
-  <p class="dica">${pd.aba === "efetivo" ? "Cadastro de todos os GMs. Mude direto na linha: escala, posto, função, grupamentos e habilitações (ex.: GESCOM, SALA) e CNH. Quem tem a tag aparece primeiro nas sugestões das vagas daquele grupamento, ou do posto que pede essa habilitação (no cadastro do posto: “Preferência nas sugestões”)." : pd.aba === "inspetores" ? "Escala mensal dos inspetores de serviço. Clique no nome para trocar (vale só para aquele dia e período). Para férias ou curso, use “Substituir no período”." : pd.aba === "semanal" ? "Quem trabalha de segunda a sexta, com o horário fixo e a HE fixa de cada um. Clique no nome para editar." : `Clique num nome, posto ou seção para mudar. <span class="pad-leg">Borda vermelha</span> = falta GM ou os dias ${pd.aba === "impar" ? "pares" : "ímpares"} têm outra quantidade.`}</p>
+  <p class="dica pad-dica">${pd.aba === "efetivo" ? "Cadastro de todos os GMs. Mude direto na linha: escala, posto, função, grupamentos e habilitações (ex.: GESCOM, SALA) e CNH. Quem tem a tag aparece primeiro nas sugestões das vagas daquele grupamento, ou do posto que pede essa habilitação (no cadastro do posto: “Preferência nas sugestões”)." : pd.aba === "inspetores" ? "Escala mensal dos inspetores de serviço. Clique no nome para trocar (vale só para aquele dia e período). Para férias ou curso, use “Substituir no período”." : pd.aba === "semanal" ? "Quem trabalha de segunda a sexta, com o horário fixo e a HE fixa de cada um. Clique no nome para editar." : ""}</p>
   ${corpo}
 `;
 }
@@ -4158,6 +4173,9 @@ document.addEventListener("click", (e) => {
     case "pop-add": abrirEditor("add", el, { posto: el.dataset.posto, turno: el.dataset.turno }); return;
     case "pop-fechar": fecharPop(); return;
     case "pad-aba": ui.padrao.aba = el.dataset.aba; render(); return;
+    case "pad-mais": { const r = el.getBoundingClientRect(), n = semPadrao(ui.padrao.desde).length, x = postosExcluidos().length, v = (k) => (ui.padrao.aba === k ? "✓ " : "");
+      abrirMenu([mb(`${v("efetivo")}Todos os GMs${n ? ` (${n} sem posto)` : ""}`, "pad-aba", { aba: "efetivo" }), mb(`${v("inspetores")}Inspetores do mês`, "pad-aba", { aba: "inspetores" }), { sep: true }, mb("Buscar GM…", "busca-gm", {}, { atalho: "Ctrl+F" }), ...(x ? [mb(`Postos excluídos (${x})…`, "ex-abrir")] : [])], r.left, r.bottom + 2, el, {}); return; }
+    case "pad-mais-novo": { const r = el.getBoundingClientRect(); abrirMenu([mb("GM…", "pad-novo-gm"), mb("Posto, viatura ou seção…", "pad-novo")], r.left, r.bottom + 2, el, {}); return; }
     case "pad-mes": { const pd = ui.padrao; pd.mes = Number(el.dataset.n) > 0 ? mesSeguinte(pd.mes) : mesAnterior(pd.mes); if (pd.desde.slice(0, 7) < pd.mes) pd.desde = `${pd.mes}-01`; render(); return; }
     case "pad-gm": { const r = el.getBoundingClientRect(); abrirMenu(itensPadraoGm(gmPorId(el.dataset.gm)), r.left, r.bottom + 2, el, { gm: el.dataset.gm }); return; }
     case "pad-editar": { const g = el.dataset.gm; fecharMenu(); ui.drawer = { tipo: "gm", gm: g, acao: "lotacao", desde: ui.padrao?.desde || ui.dia }; render(); setTimeout(previaHorarioFixo); return; }
@@ -4747,7 +4765,7 @@ document.addEventListener("click", (e) => {
       if (a === "mb-cmd") { document.body.classList.add("cmd-aberto"); setTimeout(() => $("#cmd")?.focus(), 20); return; }
       if (a === "mb-sair") { location.href = "/sair"; return; }
       if (a === "mb-restaurar") { if (confirm("Apagar os seus lançamentos neste navegador e restaurar o exemplo?")) { try { localStorage.removeItem(CHAVE); } catch { /* ignora */ } data = criarExemplo(); desfazer.length = 0; render(); toast("Dados de exemplo restaurados"); } return; }
-      if (a === "imprimir-folha") { location.hash = "folha"; setTimeout(() => window.print(), 350); return; }
+      if (a === "imprimir-folha") { imprimirFolha(); return; }
       if (a === "so-furos-t") { if (ui.view !== "quadro") { ui.view = "quadro"; history.pushState(null, "", "#quadro"); } ui.soFuros = !ui.soFuros; render(); return; }
       if (DO_QUADRO.has(a) && ui.view !== "quadro") { ui.view = "quadro"; ui.drawer = null; history.pushState(null, "", "#quadro"); render(); } // o menu é o mesmo em toda aba: leva ao quadro do mesmo dia
       const r = alvo.getBoundingClientRect(), b = document.createElement("button");
@@ -4942,7 +4960,11 @@ document.addEventListener("click", (e) => {
     case "hr-auto": { const { gm, dia } = el.dataset; fecharMenu(); mudar(`${nomeGm(gm)}, dia ${ddmm(dia)}: voltou ao automático`, () => gravarHoraDia(gm, dia, null)); return; }
     case "hr-gm": ui.filtroMes = { ...ui.filtroMes, equipe: "", so: "", q: nomeGm(el.dataset.gm) }; ui.drawer = null; ui.view = "mes"; location.hash = "mes"; render(); return;
     case "fr-menu": { const r = el.getBoundingClientRect(), fr = el.dataset.fr; abrirMenu([{ t: "Reservar para um período…", act: "fr-reservar", d: { fr } }, { sep: true }, { t: "Excluir esta viatura…", act: "fr-del", d: { fr } }], r.left, r.bottom + 2, el, {}); return; }
-    case "pn-modo": ui.pnModo = el.dataset.m; ui.plano = null; render(); return;
+    case "pn-varios": ui.pnVarios = ui.pnVarios ? null : new Set(); ui.plano = null; render(); return;
+    case "pn-marca": { const x = el.dataset.dia; ui.pnVarios.has(x) ? ui.pnVarios.delete(x) : ui.pnVarios.add(x); render(); document.querySelector(`.cal-d[data-dia="${x}"]`)?.focus({ preventScroll: true }); return; }
+    case "pn-pega": for (const x of diasDoLote(el.dataset.q)) ui.pnVarios.add(x); render(); return;
+    case "pn-montar": { const ds = diasDoLote("escolha"); if (ds.length === 1) { ui.pnVarios = null; abrirPasso(ds[0]); } else abrirLote("escolha"); return; }
+    case "pn-modo": ui.pnVarios = null; ui.pnModo = el.dataset.m; ui.plano = null; render(); return;
     case "pn-mes": { const m = Number(el.dataset.n) > 0 ? mesSeguinte(mesDe(ui.dia)) : mesAnterior(mesDe(ui.dia)), hj = hojeBase(); ui.dia = mesDe(hj) === m ? hj : `${m}-01`; ui.mes = m; ui.plano = null; render(); return; }
     case "pn-todas": ui.pnTodas = ui.pnTodas === el.dataset.dia ? "" : el.dataset.dia; render(); return;
     case "pend-mais": { const k = el.dataset.k; ui.pendMais.has(k) ? ui.pendMais.delete(k) : ui.pendMais.add(k); render(); return; }
@@ -5040,6 +5062,7 @@ document.addEventListener("click", (e) => {
     case "desfazer": if (SERVIDOR && desfazer.length) srv.resumos.push("Desfez a última alteração");
       if (desfazer.length) { const hist = fotoHistorico(); porEstado(desfazer.pop()); ui.plano = null; registrarHistorico("Desfez a última alteração", hist); salvar(); const pos = fotoPosicoes(); render(); animarDe(pos); toast("Última alteração desfeita"); } break;
     case "imprimir": window.print(); break;
+    case "imprimir-folha": imprimirFolha(); return;
     case "restaurar": ui.confirmar = "restaurar"; $("#restaurar").outerHTML = `<button id="restaurar" class="btn perigo" data-act="restaurar-ok">Apagar meus lançamentos e restaurar</button>`; return;
     case "restaurar-ok": try { localStorage.removeItem(CHAVE); } catch { /* ignora */ } data = criarExemplo(); desfazer.length = 0; $("#restaurar").outerHTML = `<button id="restaurar" class="link" data-act="restaurar">Restaurar exemplo</button>`; render(); toast("Dados de exemplo restaurados"); break;
     case "lancar": {
