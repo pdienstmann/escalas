@@ -989,7 +989,7 @@ async function conferirFolgas(forcar) {
   let cache = null;
   try { cache = JSON.parse(localStorage.getItem("folgas-cache2") || "null"); } catch { /* sem armazenamento */ }
   if (!forcar && cache && Date.now() - cache.em < 3600e3 && meses.every((m) => m in cache.meses)) { usar(Object.fromEntries(Object.entries(cache.meses).filter(([, r]) => r))); syncFolgas.em = cache.em; mostrarSeloFolgas(); return; }
-  syncFolgas.buscando = true;
+  syncFolgas.buscando = true; syncFolgas.tentou = Date.now();
   try {
     const res = {};
     for (const m of meses) { const { status, corpo } = await api(`/api/folgas?mes=${m}`); res[m] = status === 200 ? { linhas: corpo.linhas, competencia: corpo.competencia } : null; }
@@ -2608,6 +2608,23 @@ async function conferirRevisao(forcar) {
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => conferirRevisao(false));
   setInterval(() => { if (SERVIDOR && somenteLeitura()) conferirRevisao(true); }, 180000);
+}
+// Folgas com a página aberta: uma consulta por hora, só com a aba na frente e alguém usando (não gasta o limite do Cloudflare à toa).
+// O relógio de 5 min é só local; quem fala com o servidor é conferirFolgas, que aproveita o que outra aba já buscou.
+let ultimoUso = Date.now();
+async function folgasDeHoraEmHora() {
+  if (!SERVIDOR || !ui.pronto || somenteLeitura() || document.hidden || srv.enviando || Date.now() - ultimoUso > 1800e3) return;
+  if (Date.now() - Math.max(syncFolgas.em || 0, syncFolgas.tentou || 0) < 3600e3) return;
+  const chave = (x) => `${x.mes}|${x.fgId}|${x.depois}|${x.heDepois}`, antes = new Set(syncFolgas.mudancas.map(chave)), prontos = syncFolgas.prontos.join();
+  await conferirFolgas(false);
+  const n = syncFolgas.mudancas.filter((x) => !antes.has(chave(x))).length;
+  if (n) toast(`${n} ${plural(n, "folga mudou", "folgas mudaram")} no Sistema de Folgas. Toque no selo amarelo para ver.`);
+  else if (syncFolgas.prontos.join() !== prontos && syncFolgas.prontos.length) toast("A escolha de folgas fechou. Toque no selo amarelo para trazer.");
+}
+if (typeof document !== "undefined" && SERVIDOR) {
+  for (const e of ["pointerdown", "keydown", "wheel", "touchstart"]) document.addEventListener(e, () => { ultimoUso = Date.now(); }, { passive: true, capture: true });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { ultimoUso = Date.now(); folgasDeHoraEmHora(); } });
+  setInterval(folgasDeHoraEmHora, 300000);
 }
 function telaServidor() {
   if (!ui.pronto) return `<div class="tela-centro"><p class="dica">Carregando a escala…</p></div>`;
