@@ -4042,7 +4042,7 @@ function faixaPontos() {
   if (soVer()) return "";
   const it = pontosAtencao(ui.dia), fin = diaFinalizado(data, ui.dia), vagas = semOferta(ui.dia).length;
   return `<div class="pts" role="region" aria-label="Pontos de atenção do dia"><div class="pts-l">${it.map((x) => `<button class="pt-a ${x.cls}" data-act="at-ir" data-k="${x.k}" title="${x.k === "insp" ? "Escolher o inspetor" : `Mostrar no quadro${x.n > 1 ? " · clique de novo para ver o próximo" : ""}`}">${x.n ? `<b>${x.n}</b> ` : ""}${x.t}</button>`).join("") || `<span class="pt-ok">✓ Nada pendente neste dia</span>`}</div>
-    <div class="pts-r">${vagas ? `<button class="btn pri" data-act="ps-abrir" data-dia="${ui.dia}" title="Uma vaga por vez, já com a pessoa sugerida">▶ Montar o dia</button>` : ""}${fin ? "" : `<button class="btn ${vagas ? "" : "pri"}" data-act="fin-abrir" title="Ver o que falta e lançar as horas extras no controle">Conferir e finalizar</button>`}</div></div>`;
+    <div class="pts-r">${vagas ? `<button class="btn pri" data-act="ps-abrir" data-dia="${ui.dia}" title="Uma vaga por vez, já com a pessoa sugerida">▶ Montar o dia</button>` : ""}${fin || !planilha() ? "" : `<button class="btn ${vagas ? "" : "pri"}" data-act="fin-abrir" title="Ver o que falta e lançar as horas extras no controle">Conferir e finalizar</button>`}</div></div>`;
 }
 // Leva até a célula do problema e a faz piscar; cada clique vai para a próxima
 function irParaPonto(k) {
@@ -5604,7 +5604,7 @@ function abrirEditor(modo, el, ctx) {
   box.style.minWidth = Math.max(r.width + 4, modo === "hora" ? 150 : 260) + "px";
   const inp = $("#ed-in");
   inp.focus();
-  if (modo === "hora") { inp.select(); atualizarDicaHora(); }
+  if (modo === "hora") { inp.select(); atualizarDicaHora(); const sobra = box.getBoundingClientRect().top + 190 - fundoLivre(); if (sobra > 0) box.style.top = Math.max(8, r.top - 2 - sobra) + "px"; } // perto do pé da tela, sobe para caber
   else {
     const n = inp.value.length; inp.setSelectionRange(n, n);
     // abre para o lado com mais espaço quando não cabe embaixo
