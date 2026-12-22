@@ -467,7 +467,7 @@ function vQuadro() {
       const aj = cd.ajustesPosto.get(p.id) || {};
       const ninguem = !p.rondas && !faPostos.has(p.id) && !cd.designacoes.some((d) => d.posto === p.id);
       corpo += `<tr class="${s.grupamento ? "em-grupo" : ""} ${ninguem ? "ninguem" : ""} ${nLinha++ % 2 ? "alt" : ""} tipo-${p.tipo || "posto"}"><th scope="row" class="posto${(() => { const fv = viaturaNaFrota(numeroDe(nomeNoDia(p, cd))); return fv && fv.situacao !== "QAP" && !faPostos.has(p.id) ? " fa-log" : ""; })()}"><button class="posto-btn" data-act="pop-posto" data-posto="${p.id}" title="Clique para mudar este ${ehViatura(p) ? "viatura" : "posto"}">
-        <span class="pn">${iconePosto(p)}${esc(nomeNoDia(p, cd))}</span>${subNoDia(p, cd) ? `<span class="ps ${aj.area ? "dia" : ""}">${esc(subNoDia(p, cd))}</span>` : ""}${p.so ? `<span class="tag rem">só neste dia</span>` : ""}${obsNoDia(p) ? `<span class="po">(${esc(obsNoDia(p))})</span>` : ""}
+        <span class="pn">${iconePosto(p)}${nomeCel(esc(nomeNoDia(p, cd)))}</span>${subNoDia(p, cd) ? `<span class="ps ${aj.area ? "dia" : ""}">${esc(subNoDia(p, cd))}</span>` : ""}${p.so ? `<span class="tag rem">só neste dia</span>` : ""}${obsNoDia(p) ? `<span class="po">(${esc(obsNoDia(p))})</span>` : ""}
         ${aj.vagas ? `<span class="tag rem" title="Clique no nome para voltar ao normal">${aj.vagas.obs === "vaga dispensada" ? "vaga dispensada hoje" : "vagas do dia alteradas"}</span>` : ""}${(() => { const fv = viaturaNaFrota(numeroDe(nomeNoDia(p, cd))); if (!fv || fv.situacao === "QAP" || faPostos.has(p.id)) return ""; const alt = (data.frota || []).filter((x) => x.situacao === "QAP" && x.modelo === fv.modelo && !guarnicaoNaEscala(x.prefixo, cd)).map((x) => x.prefixo); return `<span class="tag fa-log" title="A logística marcou a ${esc(fv.prefixo)} como ${SIT[fv.situacao][0]}.${alt.length ? ` Livres do mesmo modelo: ${alt.join(", ")}.` : ""} Botão direito › Usar outra viatura hoje.">logística: ${fv.situacao === "FAP" ? "FA perm." : "FA"}</span>`; })()}${ninguem ? `<span class="tag vazio" title="Ninguém escalado neste dia. Botão direito: excluir ou mudar as vagas.">ninguém escalado</span>` : ""}<span class="lapis" aria-hidden="true">✎</span></button></th>${cels}</tr>`;
     }
     const vazioGrupo = s.grupamento && !cd.designacoes.some((d) => postos.some((p) => p.id === d.posto));
@@ -1001,10 +1001,10 @@ function lancFolgas() {
     <h3>Folga lançada à mão</h3>${seletorGms("lg-gm", "GM")}<label>Dia <input type="date" id="lg-de" value="${ui.dia.startsWith(m) ? ui.dia : m + "-01"}"></label>
     <button class="btn" data-act="lg-lancar" data-tipo="FOLGA">Lançar folga</button></section>
   <section class="painel"><div class="cab-lista"><h2>Folgas em ${nomeMes(m).toLowerCase()} <span class="n">${fs.length}</span></h2>${porGm.size ? `<div class="filtros"><input type="search" id="lf-busca" placeholder="Buscar GM" aria-label="Buscar GM"></div>` : ""}</div>
-    ${porGm.size ? `<div class="tabela-wrap"><table class="lanc"><thead><tr><th>GM</th><th>Folgas</th>${temSis ? "<th>Origem</th>" : ""}${disp.length ? "<th>Disponível p/ HE</th>" : ""}</tr></thead><tbody>
+    ${porGm.size ? `<div class="tabela-wrap"><table class="lanc"><thead><tr><th>GM</th><th>Folgas</th>${temSis ? `<th class="so-pc">Origem</th>` : ""}${disp.length ? "<th>Disponível p/ HE</th>" : ""}</tr></thead><tbody>
       ${[...porGm].sort((a, b) => nomeGm(a[0]).localeCompare(nomeGm(b[0]))).map(([g, os]) => `<tr data-nome="${esc(nomeGm(g).toLowerCase())}"><td><button class="link" data-act="abrir-ficha" data-gm="${g}">${esc(nomeGm(g))}</button></td>
         <td>${os.sort((a, b) => a.de.localeCompare(b.de)).map((o) => `<span class="chip-gm">${ddmm(o.de)}<button class="ic" data-act="pre-apagar" data-id="${o.id}" aria-label="Excluir folga">×</button></span>`).join("")}${os.some((o) => ui.confirmar === o.id) ? `<button class="btn perigo" data-act="apagar" data-id="${ui.confirmar}">Confirmar exclusão</button>` : ""}</td>
-        ${temSis ? `<td class="meta">${doSis(os) ? `Sistema de Folgas${os[0].req ? ` · ${esc(os[0].req)}` : ""}` : "à mão"}</td>` : ""}
+        ${temSis ? `<td class="meta so-pc"${os[0].req ? ` title="${esc(os[0].req)}"` : ""}>${doSis(os) ? "Sistema de Folgas" : "à mão"}</td>` : ""}
         ${disp.length ? `<td class="num meta">${disp.filter((o) => o.gm === g).map((o) => ddmm(o.de)).join(", ")}</td>` : ""}</tr>`).join("")}</tbody></table></div>` : `<p class="meta">Nenhuma folga lançada neste mês.</p>`}</section></div>`;
 }
 // ---------- SINCRONIA COM O SISTEMA DE FOLGAS ----------
@@ -2366,7 +2366,7 @@ function vFrota() {
     return `<tr class="sit-${SIT[v.situacao]?.[1] || "qap"}"><td class="num pref"><input class="fr-in pref" data-fr="${v.id}" data-campo="prefixo" value="${esc(v.prefixo)}" size="5" aria-label="Prefixo"></td>
       <td class="sit">${Object.entries(SIT).map(([k, [t, c]]) => `<button class="sitb ${c} ${v.situacao === k ? "on" : ""}" data-act="fr-sit" data-fr="${v.id}" data-sit="${k}" aria-pressed="${v.situacao === k}" title="${t}">${k === "FAP" ? "FA perm." : k}</button>`).join("")}</td>
       <td><input class="fr-in" data-fr="${v.id}" data-campo="finalidade" value="${esc(v.finalidade || "")}" placeholder="${v.situacao === "FAP" ? "FA permanente" : "finalidade"}" aria-label="Finalidade"></td>
-      <td><textarea class="fr-in" rows="${!v.guarnicao && esc2.includes(" · ") ? 2 : 1}" data-fr="${v.id}" data-campo="guarnicao" placeholder="${esc((esc2 || "ninguém hoje").replace(" · ", "\n"))}" title="${esc2 ? `Na escala de ${ddmm(ui.dia)}: ${esc(esc2)}` : ""}" aria-label="Guarnição">${esc(v.guarnicao || "")}</textarea></td>
+      <td><textarea class="fr-in" rows="${!v.guarnicao && esc2.includes(" · ") ? 2 : 1}" data-fr="${v.id}" data-campo="guarnicao" placeholder="${esc((esc2 || "ninguém hoje").replace(" · ", "\n").replace(/\//g, "/\u200b"))}" title="${esc2 ? `Na escala de ${ddmm(ui.dia)}: ${esc(esc2)}` : ""}" aria-label="Guarnição">${esc(v.guarnicao || "")}</textarea></td>
       <td class="fr-res">${(v.reservas || []).filter((r) => (r.ate || r.de) >= hojeBase()).map((r) => `<span class="tag-res" title="${esc(r.motivo || "")}">reservada ${ddmm(r.de)}${r.ate && r.ate !== r.de ? `–${ddmm(r.ate)}` : ""}${r.motivo ? ` · ${esc(r.motivo)}` : ""} <button class="ic mini" data-act="fr-res-del" data-fr="${v.id}" data-de="${r.de}" aria-label="Cancelar reserva">×</button></span>`).join("")}</td>
       <td><button class="ic fr-mais" data-act="fr-menu" data-fr="${v.id}" aria-label="Mais opções da viatura ${esc(v.prefixo)}" title="Reservar ou excluir">⋯</button></td></tr>`; };
   const cards = modelos.map((m) => { const vs = fr.filter((v) => (v.modelo || "SEM MODELO") === m), mostra = vs.filter(vis);
@@ -3340,6 +3340,8 @@ if (typeof document !== "undefined") {
   const ob = new MutationObserver(() => { clearTimeout(t); t = setTimeout(conferir, 80); });
   for (const q of ["#menu", "#pop", "#inline", "#drawer"]) { const e = $(q); if (e) ob.observe(e, { attributes: true, attributeFilter: ["hidden"] }); }
 }
+// palavra comprida demais para a coluna do celular ganha um ponto de quebra depois da vogal do meio (VIDEOMONI-TORAMENTO)
+const nomeCel = (h) => (celular() ? h.replace(/[A-ZÀ-Ú]{15,}/g, (w) => { let i = Math.ceil(w.length / 2); while (i < w.length - 3 && !/[AEIOUÃÕÁÉÍÓÚÂÊÔ]/.test(w[i - 1])) i++; return w.slice(0, i) + "&shy;" + w.slice(i); }) : h);
 const horaCel = (t) => (celular() ? t.replace(/(\d\d):00/g, "$1") : t); // no celular "07–19" cabe ao lado do nome
 const celular = () => typeof innerWidth !== "undefined" && innerWidth <= 760;
 // De quem é o menu: nome em cima e, menor, onde e quando
@@ -4411,7 +4413,7 @@ function vPadroes() {
             <button class="add" data-act="pad-add" data-posto="${p.id}" data-per="${per}">+ pôr GM</button></td>`;
         };
         const soUm = p.equipes?.length ? `<span class="selo-so-pad" title="Este posto só existe no padrão ${pd.aba === "impar" ? "ímpar" : "par"}">só ${pd.aba === "impar" ? "ímpar" : "par"}</span>` : "";
-        const html = `<tr class="${s.grupamento ? "em-grupo" : ""} ${s.grupamento && !tem ? "grupo-vazio" : ""}"><th scope="row" class="posto"><button class="posto-btn" data-act="pad-posto" data-posto="${p.id}" title="Clique para editar · botão direito: mais opções"><span class="pn">${iconePosto(p)}${esc(p.nome)}</span>${soUm}${p.sub ? `<span class="ps">${esc(p.sub)}</span>` : ""}${p.obs ? `<span class="po">(${esc(p.obs)})</span>` : ""}${p.habilitacao ? `<span class="po" title="Quem tem essa habilitação aparece primeiro nas sugestões">prefere: ${esc(p.habilitacao)}</span>` : ""}${s.grupamento && !tem ? `<span class="po">sem GM neste padrão: não aparece no quadro</span>` : ""}<span class="lapis" aria-hidden="true">✎</span></button></th>${cel("dia")}${cel("noite")}</tr>`;
+        const html = `<tr class="${s.grupamento ? "em-grupo" : ""} ${s.grupamento && !tem ? "grupo-vazio" : ""}"><th scope="row" class="posto"><button class="posto-btn" data-act="pad-posto" data-posto="${p.id}" title="Clique para editar · botão direito: mais opções"><span class="pn">${iconePosto(p)}${nomeCel(esc(p.nome))}</span>${soUm}${p.sub ? `<span class="ps">${esc(p.sub)}</span>` : ""}${p.obs ? `<span class="po">(${esc(p.obs)})</span>` : ""}${p.habilitacao ? `<span class="po" title="Quem tem essa habilitação aparece primeiro nas sugestões">prefere: ${esc(p.habilitacao)}</span>` : ""}${s.grupamento && !tem ? `<span class="po">sem GM neste padrão: não aparece no quadro</span>` : ""}<span class="lapis" aria-hidden="true">✎</span></button></th>${cel("dia")}${cel("noite")}</tr>`;
         if (s.grupamento && !tem && !abre) { escondidos++; return ""; } // grupamento sem ninguém neste padrão fica recolhido
         return html;
       }).join("");
