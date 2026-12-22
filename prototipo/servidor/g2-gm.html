@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pedir G2</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef1f5;color:#17212d;font:17px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:light}
+header{background:#10233f;color:#fff;border-bottom:3px solid #d9ae3c;padding:14px 16px;font-weight:700;font-size:1.1rem}header small{display:block;font-weight:400;opacity:.85}
+main{max-width:480px;margin:0 auto;padding:14px 14px 40px;display:grid;gap:12px}section{background:#fff;border:1px solid #d3dae3;border-radius:14px;padding:16px;display:grid;gap:12px}
+h1{font-size:1.2rem;margin:0}p{margin:0}.m{color:#5a6778;font-size:.95rem}label{display:grid;gap:5px;font-weight:600}
+input,select{font:inherit;width:100%;min-height:50px;padding:10px 12px;border:1px solid #aab6c4;border-radius:10px;background:#fff;color:inherit}
+button{font:inherit;min-height:50px;border-radius:10px;border:1px solid #aab6c4;background:#fff;color:inherit;padding:10px 14px;cursor:pointer}
+.pri{background:#1b58b8;border-color:#1b58b8;color:#fff;font-weight:700;font-size:1.1rem;min-height:56px}.link{border:0;background:none;color:#1b58b8;text-decoration:underline;min-height:44px}
+.pri:disabled{background:#9fb0c6;border-color:#9fb0c6}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #8fb4ee;outline-offset:1px}
+#lista{display:grid;gap:6px;max-height:46vh;overflow:auto}#lista button{text-align:left;font-weight:700}
+.dado{display:grid;grid-template-columns:5.2rem 1fr;gap:6px 10px}.dado span{color:#5a6778}.dado b{font-size:1.08rem}
+.mats{display:grid;grid-template-columns:1fr 1fr;gap:8px}.mats button[aria-pressed=true]{background:#e2f3dc;border:2px solid #2e7d32;font-weight:700}.mats button[aria-pressed=true]::before{content:"✓ "}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:8px}.aviso{background:#fff6d6;border:1px solid #e5c65a;border-radius:10px;padding:10px 12px}.erro{background:#fde8e8;border:1px solid #e08a8a;color:#8c1218;border-radius:10px;padding:10px 12px;font-weight:600}
+ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}ol li{padding:10px 12px;border-radius:10px;background:#f1f4f8;color:#5a6778}ol li.ok{background:#e2f3dc;color:#1d5a22;font-weight:700}ol li.ok::before{content:"✓ "}
+</style></head><body><header>Pedir G2<small>Retirada dos materiais no fim do serviço</small></header><main id="m" aria-live="polite"><section><p>Carregando…</p></section></main>
+<script>
+(() => {
+const k = new URLSearchParams(location.search).get("k") || "", $ = (s) => document.querySelector(s), esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const norm = (t) => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), hm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const mem = { ler() { try { return localStorage.getItem("g2-gm") || ""; } catch { return ""; } }, por(v) { try { v ? localStorage.setItem("g2-gm", v) : localStorage.removeItem("g2-gm"); } catch {} } };
+let gms = [], materiais = [], s = null, f = null, erro = "", indo = false;
+async function api(c, corpo) { const [p, q] = c.split("?"); const r = await fetch(`${p}?k=${encodeURIComponent(k)}${q ? "&" + q : ""}`, corpo ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(corpo) } : {}); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.erro || "Não deu certo. Tente de novo."); return j; }
+const aviso = () => (erro ? `<p class="erro" role="alert">${esc(erro)}</p>` : "");
+function telaNome() {
+  $("#m").innerHTML = `<section><h1>Qual é o teu nome?</h1>${aviso()}<input id="q" type="search" placeholder="Digite e toque no teu nome" autocomplete="off" aria-label="Teu nome"><div id="lista"></div></section>`;
+  const lista = () => { const q = norm($("#q").value.trim()), l = gms.filter((g) => !q || norm(g.nome).includes(q)); $("#lista").innerHTML = l.map((g) => `<button data-gm="${esc(g.id)}">${esc(g.nome)}</button>`).join("") || `<p class="m">Nenhum nome com “${esc($("#q").value)}”. Confira se está escrito como na escala.</p>`; };
+  $("#q").oninput = lista; lista();
+}
+function preparar() { const l = s.lugar && !s.lugar.vtr ? s.lugar : null; f = { posto: l?.posto || "", fim: l?.fim ?? null, mat: l ? [...(s.mat[l.posto] || [])] : [], obs: "", editar: !l }; }
+const nomePosto = (id) => (s.postos.find((p) => p.id === id) || s.lugar || {}).nome || "";
+function telaPedido() {
+  if (s.pedido && !f?.refazer) { const p = s.pedido, e = p.etapa;
+    $("#m").innerHTML = `<section><h1>${e === 3 ? "Materiais entregues" : "G2 pedida"}</h1>${aviso()}<div class="dado"><span>GM</span><b>${esc(s.gm.nome)}</b><span>Posto</span><b>${esc(p.nome)}</b><span>Saída</span><b>${hm(p.fim)}</b><span>Materiais</span><b>${esc(p.mat.join(", "))}</b></div>
+      <ol><li class="ok">A sala de operações recebeu</li><li class="${e >= 2 ? "ok" : ""}">${e >= 2 ? `${esc(p.viatura)} vai buscar` : "Aguardando a viatura"}</li><li class="${e >= 3 ? "ok" : ""}">Entregue na reserva de armamento</li></ol>
+      ${e < 3 ? `<div class="duo"><button data-a="mudar">Mudar o pedido</button><button data-a="cancelar">Cancelar</button></div>` : ""}<button class="link" data-a="trocar">Não sou ${esc(s.gm.nome)}</button></section>`; return; }
+  const l = s.lugar;
+  $("#m").innerHTML = `<section><h1>${esc(s.gm.nome)}, confira e peça</h1>${aviso()}
+    ${!l ? `<p class="aviso">Teu nome não está na escala de hoje. Escolhe o posto onde estás e a hora em que sais.</p>` : l.vtr ? `<p class="aviso">Na escala tu estás em ${esc(l.nome)}. Se estás num posto agora, escolhe abaixo.</p>` : ""}
+    ${f.editar ? `<label>Posto<select id="posto"><option value="">Escolher…</option>${s.postos.map((p) => `<option value="${esc(p.id)}" ${p.id === f.posto ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select></label><label>Hora em que sais<input type="time" id="fim" value="${f.fim != null ? hm(f.fim) : ""}"></label>`
+      : `<div class="dado"><span>Posto</span><b>${esc(nomePosto(f.posto))}</b><span>Saída</span><b>${hm(f.fim)}</b></div><button data-a="editar">Estou em outro posto ou saio em outra hora</button>`}
+    <p><b>O que precisa ser recolhido?</b></p><div class="mats">${materiais.map((m) => `<button data-mat="${esc(m)}" aria-pressed="${f.mat.includes(m)}">${esc(m)}</button>`).join("")}</div>
+    <label>Observação (opcional)<input id="obs" maxlength="160" value="${esc(f.obs)}" placeholder="Ex.: chave com o porteiro"></label>
+    <button class="pri" data-a="pedir" ${indo ? "disabled" : ""}>${indo ? "Enviando…" : "Pedir G2"}</button><button class="link" data-a="trocar">Não sou ${esc(s.gm.nome)}</button></section>`;
+}
+const guardar = () => { if ($("#posto")) f.posto = $("#posto").value; if ($("#fim")?.value) { const [h, m] = $("#fim").value.split(":").map(Number); let t = h * 60 + m; const ini = s.lugar?.ini ?? null; if (ini != null ? t <= ini : t < 360) t += 1440; f.fim = t; } if ($("#obs")) f.obs = $("#obs").value; };
+async function escolher(id) { erro = ""; $("#m").innerHTML = `<section><p>Procurando na escala…</p></section>`; try { s = await api(`/g2/gm?gm=${encodeURIComponent(id)}`); mem.por(id); preparar(); telaPedido(); } catch (e) { erro = e.message; mem.por(""); telaNome(); } }
+document.addEventListener("change", (e) => { if (e.target.id === "posto") { guardar(); if (!f.mat.length) f.mat = [...(s.mat[f.posto] || [])]; telaPedido(); } });
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b || indo) return; if (b.dataset.gm) return escolher(b.dataset.gm);
+  if (b.dataset.mat) { guardar(); const m = b.dataset.mat; f.mat = f.mat.includes(m) ? f.mat.filter((x) => x !== m) : [...f.mat, m]; b.setAttribute("aria-pressed", f.mat.includes(m)); return; }
+  const a = b.dataset.a; erro = "";
+  if (a === "trocar") { mem.por(""); telaNome(); } else if (a === "editar") { guardar(); f.editar = true; telaPedido(); }
+  else if (a === "mudar") { const p = s.pedido; f = { posto: p.posto, fim: p.fim, mat: [...p.mat], obs: p.obs, editar: true, refazer: true }; telaPedido(); }
+  else if (a === "cancelar") { if (!confirm("Cancelar o pedido de G2?")) return; try { s = await api("/g2/gm", { a: "tirar", gm: s.gm.id, id: s.pedido.id }); preparar(); } catch (x) { erro = x.message; } telaPedido(); }
+  else if (a === "pedir") { guardar(); if (!f.posto) erro = "Escolhe o posto."; else if (f.fim == null) erro = "Diz a hora em que sais."; else if (!f.mat.length) erro = "Marca pelo menos um material.";
+    if (erro) { telaPedido(); $(".erro").scrollIntoView({ block: "center" }); return; } indo = true; telaPedido(); try { s = await api("/g2/gm", { gm: s.gm.id, posto: f.posto, fim: f.fim, mat: f.mat, obs: f.obs }); f = null; } catch (x) { erro = x.message; } indo = false; if (!f) preparar(); telaPedido(); scrollTo(0, 0); }
+});
+document.addEventListener("visibilitychange", async () => { if (!document.hidden && s?.pedido && !f?.refazer) { try { s = await api(`/g2/gm?gm=${encodeURIComponent(s.gm.id)}`); telaPedido(); } catch {} } });
+(async () => { try { const r = await api("/g2/nomes"); gms = r.gms; materiais = r.materiais; const id = mem.ler(); if (id && gms.some((g) => g.id === id)) await escolher(id); else telaNome(); } catch (e) { $("#m").innerHTML = `<section><p class="erro">${esc(e.message)}</p></section>`; } })();
+})();
+</script></body></html>

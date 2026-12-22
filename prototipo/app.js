@@ -5,11 +5,12 @@ import {
 } from "./engine.js";
 import { criarExemplo } from "./seed.js";
 import { interpretar, norm } from "./comando.js";
+import { G2_MATERIAIS, G2_AREAS, G2_PODE, g2Aplicar, g2Area, g2AreasDoTexto, g2Diferencas, g2EmServico, g2Gente, g2Itens, g2Lembretes, g2Mensagem, g2Retrato, g2Saidas, g2Sugerir, g2Viaturas } from "./g2.js";
 
 const CHAVE = "escala-gm-prototipo-v2";
 const SEMANA = ["DOMINGO", "SEGUNDA", "TERÇA", "QUARTA", "QUINTA", "SEXTA", "SÁBADO"];
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
-const VIEWS = ["pendencias", "quadro", "padroes", "lancamentos", "mes", "ficha", "folha", "frota", "ajustes", "ver"];
+const VIEWS = ["pendencias", "quadro", "padroes", "lancamentos", "mes", "ficha", "folha", "frota", "ajustes", "ver", "g2"];
 
 // ---------- estado ----------
 let data = carregar();
@@ -285,7 +286,7 @@ function render() {
     : SERVIDOR ? `${esc(SERVIDOR.nome)} · <a class="link" href="/sair">sair</a>` : ""; }
   if (ui.drawer?.so && !semOferta(ui.drawer.dia).some((x) => chaveVaga(x) === ui.drawer.so)) ui.drawer = null; // o próximo já foi chamado: fecha
   const main = $("#main");
-  const html = { padroes: vPadroes, pendencias: vPendencias, ajustes: vAjustes, quadro: vQuadro, lancamentos: vLancamentos, mes: vMes, ficha: vFicha, folha: vFolha, frota: vFrota, ver: vVer }[ui.view]();
+  const html = { padroes: vPadroes, pendencias: vPendencias, ajustes: vAjustes, quadro: vQuadro, lancamentos: vLancamentos, mes: vMes, ficha: vFicha, folha: vFolha, frota: vFrota, ver: vVer, g2: vG2 }[ui.view]();
   const rm = main.querySelector("[data-rola]"), pm = rm && [rm.dataset.rola + ui.mes, rm.scrollTop, rm.scrollLeft];
   main.innerHTML = html;
   if (pm) { const n = main.querySelector("[data-rola]"); if (n && n.dataset.rola + ui.mes === pm[0]) { n.scrollTop = pm[1]; n.scrollLeft = pm[2]; } }
@@ -1282,6 +1283,129 @@ function afastadosFolha(cd) {
     ${GRUPOS_FORA.map(([t, tipos]) => { const g = cd.afastados.filter((a) => tipos.includes(a.tipo)), { dia, noite } = separarTurno(g, ui.dia); return `<tr><th class="p">${t}${g.length ? ` (${g.length})` : ""}</th>${cel(dia)}${cel(noite)}</tr>`; }).join("")}
     ${rs.length ? `<tr><th class="p">VIATURAS RESERVADAS</th><td colspan="2"><div class="fl-gente">${rs.map(({ v, r }) => `<span><b>${esc(v.prefixo)} ${esc(v.modelo || "")}</b> <small>${esc(r.motivo || "")}${r.ate && r.ate !== r.de ? ` (até ${ddmm(r.ate)})` : ""}</small></span>`).join("")}</div></td></tr>` : ""}</table>`;
 }
+// ---------- G2 (retirada dos materiais no fim do serviço) ----------
+const g2 = { dia: "", v: "", linhas: {}, chave: "", carregado: false, erro: "", fila: Promise.resolve() };
+const g2Setor = () => perfilAtual(), g2Pode = (a) => !!G2_PODE[g2Setor()]?.includes(a);
+const g2Dia = () => ui.g2?.dia || (new Date().getHours() < 8 ? somaDias(hojeBase(), -1) : hojeBase()); // até as 8h ainda se recolhe o material da folha de ontem
+const g2Agora = (dia) => { const d = new Date(), m = d.getHours() * 60 + d.getMinutes(); return dia === hojeBase() ? m : dia === somaDias(hojeBase(), -1) && m < 600 ? m + 1440 : null; };
+const G2_CHAVE = "escala-gm-g2";
+async function g2Carregar(forcar) {
+  const dia = g2Dia();
+  if (!SERVIDOR) { if (!g2.carregado) { try { g2.linhas = JSON.parse(localStorage.getItem(G2_CHAVE) || "{}"); } catch { /* sem armazenamento */ } g2.carregado = true; g2.dia = dia; g2.chave = "exemplo"; g2Redesenhar(); } g2.dia = dia; return; }
+  if (g2.lendo || (!forcar && g2.dia === dia && g2.carregado)) return; g2.lendo = true;
+  try { const novo = g2.dia !== dia, { status, corpo } = await api(`/api/g2?dia=${dia}&v=${novo ? "" : encodeURIComponent(g2.v)}`); if (status !== 200) throw new Error(corpo.erro || "Não consegui abrir a lista de G2.");
+    g2.erro = ""; if (!corpo.igual) { const antes = !novo && g2.carregado ? new Set(g2Itens(g2.linhas, dia).filter((i) => i.por.some((x) => x.gm)).map((i) => i.id)) : null; Object.assign(g2, { dia, v: corpo.v, linhas: corpo.linhas, chave: corpo.chave ?? g2.chave, carregado: true });
+      const chegou = antes ? g2Itens(g2.linhas, dia).filter((i) => i.estado === "pedido" && i.por.some((x) => x.gm) && !antes.has(i.id)) : []; g2Redesenhar();
+      if (chegou.length && g2Pode("vtr")) toast(`G2 pedida: ${chegou.map((i) => `${nomeGm(i.por.find((x) => x.gm).gm)} · ${postoPorId(i.posto)?.nome || ""}, ${fmtHm(i.fim)}`).join(" | ")}`); } } catch (e) { g2.erro = e.message; g2Redesenhar(); } finally { g2.lendo = false; if (g2.dia !== g2Dia() && !g2.erro) g2Carregar(true); }
+}
+function g2Redesenhar() { if (!["g2", "ver"].includes(ui.view)) return; const a = document.activeElement; if (ui.pop || ui.menu || (a?.matches?.("#main input, #main select") && a.id !== "ver-q")) { ui.g2Depois = true; return; } const y = scrollY, q = a?.id === "ver-q" ? a.selectionStart : null; render(); if (q != null) { $("#ver-q")?.focus(); $("#ver-q")?.setSelectionRange(q, q); } scrollTo(0, y); }
+if (typeof document !== "undefined") {
+  document.addEventListener("focusout", () => setTimeout(() => { if (ui.g2Depois && !document.activeElement?.matches?.("#main input, #main select")) { ui.g2Depois = false; g2Redesenhar(); } }, 150));
+  // confere a lista a cada minuto para quem trabalha com ela (uma leitura no banco); escondida, só a sala, a cada 3 min, para o número no título da aba
+  let voltas = 0; setInterval(() => { voltas++; const usa = ui.view === "g2" || (["sala", "reserva"].includes(g2Setor()) && ui.view === "ver"); if (!usa || (SERVIDOR && !ui.pronto) || (document.hidden && (g2Setor() !== "sala" || voltas % 3))) return; if (SERVIDOR) g2Carregar(true); if (!document.hidden) g2Redesenhar(); g2Titulo(); }, 60000);
+}
+// aplica na hora na tela e manda para o servidor, uma alteração de cada vez
+function g2Fazer(ops, msg) {
+  if (!ops.length) return; const dia = g2Dia(), guardado = JSON.stringify(g2.linhas);
+  try { for (const op of ops) g2Aplicar(g2.linhas, op, { quem: SERVIDOR?.nome || "Você", setor: g2Setor(), quando: new Date().toISOString() }); } catch (e) { g2.linhas = JSON.parse(guardado); toast(e.message); return; }
+  if (!SERVIDOR) { try { localStorage.setItem(G2_CHAVE, JSON.stringify(g2.linhas)); } catch { /* sem armazenamento */ } }
+  render(); if (msg) toast(msg);
+  if (!SERVIDOR) return;
+  g2.pend = (g2.pend || 0) + 1;
+  g2.fila = g2.fila.then(async () => { let r; try { r = await api("/api/g2", { method: "POST", body: JSON.stringify({ dia, ops }) }); } catch { r = { status: 0, corpo: { erro: "Sem conexão." } }; }
+    g2.pend--; if (r.status !== 200) { toast(`Não salvou: ${r.corpo.erro || "tente de novo"}`); g2.v = ""; await g2Carregar(true); g2Redesenhar(); } else if (!g2.pend && g2.dia === dia) { const antes = JSON.stringify(g2.linhas); g2.v = r.corpo.v; g2.linhas = r.corpo.linhas; if (JSON.stringify(g2.linhas) !== antes) g2Redesenhar(); } });
+}
+const g2Falta = (min) => { const a = Math.abs(min), t = a >= 60 ? `${Math.floor(a / 60)}h${a % 60 ? String(a % 60).padStart(2, "0") : ""}` : `${a} min`; return min >= 0 ? `faltam ${t}` : `passou ${t}`; };
+const g2N = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+function g2Titulo(l) { if (g2Setor() !== "sala" && ui.view !== "g2") { if (g2.titulo) { document.title = g2.titulo; g2.titulo = ""; } return; } g2.titulo ||= document.title; const n = (l || (g2.carregado ? g2Lembretes(data, g2.dia, g2.linhas, g2Agora(g2.dia)) : [])).reduce((t, x) => t + x.semVtr + x.semMsg, 0); document.title = n ? `(${n} G2) ${g2.titulo}` : g2.titulo; }
+// lembrete de 3 h antes do fim do serviço: aparece na tela da sala, esteja ela na Escala ou na G2
+function g2Faixa(naG2) {
+  if (!naG2 && g2Setor() !== "sala") return ""; g2Carregar(); if (!g2.carregado || g2.dia !== g2Dia()) return "";
+  const l = g2Lembretes(data, g2.dia, g2.linhas, g2Agora(g2.dia)); g2Titulo(l); if (!l.length || !g2Pode("vtr")) return "";
+  return `<div class="g2-lem" role="status">${l.map((x) => `<div class="${x.falta <= 60 && (x.semVtr || x.semMsg) ? "urg" : ""}"><b>G2 das ${fmtHm(x.h)}</b><span class="g2-t">${g2Falta(x.falta)}</span><span>${x.marcar ? `${g2N(x.sair, "posto fica", "postos ficam")} sem ninguém e nenhuma retirada foi marcada` : [x.semVtr && `${g2N(x.semVtr, "posto", "postos")} sem viatura`, x.semMsg && `${g2N(x.semMsg, "posto", "postos")} sem mensagem enviada`].filter(Boolean).join(" · ")}</span><span class="g2-bt">${x.marcar ? `<button class="btn pri" data-act="g2-ir" data-m="marcar">Marcar postos</button><button class="btn" data-act="g2-dispensar" data-h="${x.h}">Não precisa</button>` : naG2 && ui.g2?.modo !== "marcar" ? "" : `<button class="btn pri" data-act="g2-ir" data-m="pedidos">Resolver</button>`}</span></div>`).join("")}</div>`;
+}
+const G2_SETOR = { gm: "GM do posto", sala: "Sala", reserva: "Reserva", escalante: "Escalante", inspetor: "Inspetor" }, g2Hora = (iso) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+function vG2() {
+  ui.g2 ||= { modo: "pedidos" }; g2Carregar(); const dia = g2Dia(), h = hojeBase(), modo = ui.g2.modo, rel = dia === h ? "Hoje, " : dia === somaDias(h, -1) ? "Ontem, " : dia === somaDias(h, 1) ? "Amanhã, " : "", pronto = g2.carregado && g2.dia === dia;
+  const n = pronto ? g2Itens(g2.linhas, dia).length : 0, bt = (v, t) => `<button data-act="g2-modo" data-v="${v}" class="${modo === v ? "on" : ""}" aria-pressed="${modo === v}">${t}</button>`;
+  return `<div class="g2"><div class="ver-cab"><div class="ver-tit"><h2>G2 · ${rel}${SEMANA[diaSemana(dia)].toLowerCase()} ${ddmm(dia)}</h2><div class="datas"><button class="ic" data-act="g2-dia" data-n="-1" aria-label="Dia anterior">‹</button><button class="btn" data-act="g2-dia" data-n="0">Hoje</button><button class="ic" data-act="g2-dia" data-n="1" aria-label="Próximo dia" ${dia >= somaDias(h, 1) ? "disabled" : ""}>›</button></div>${g2Pode("vtr") ? `<button class="btn" data-act="g2-link">Link para os GMs</button>` : ""}</div>
+    ${pronto ? g2Faixa(true) : ""}<div class="ver-seg g2-seg" role="group" aria-label="O que mostrar">${bt("pedidos", `Pedidos${n ? ` (${n})` : ""}`)}${bt("marcar", "Marcar postos")}${g2Pode("area") ? bt("areas", "Áreas dos postos") : ""}</div></div>
+    ${ui.g2.link ? g2Link() : ""}${g2.erro ? `<p class="g2-erro" role="alert">${esc(g2.erro)}</p>` : ""}${!pronto ? (g2.erro ? "" : `<p class="ver-vazio">Abrindo a lista…</p>`) : modo === "marcar" ? g2Marcar(dia) : modo === "areas" ? g2Areas() : g2Pedidos(dia)}</div>`;
+}
+function g2Link() {
+  const u = g2.chave && SERVIDOR ? `${location.origin}/g2?k=${g2.chave}` : "";
+  return `<section class="g2-link"><b>Link para o GM do posto pedir a G2</b><p>${!SERVIDOR ? "No exemplo o link não abre; ele funciona no sistema de verdade." : u ? "Mande no grupo ou imprima em cada posto. Abre sem senha: o GM escolhe o próprio nome e só vê o posto dele." : "O link ainda não existe. Depois de criado, quem tiver o endereço consegue ver a lista de nomes e pedir G2."}</p>${u ? `<input readonly value="${esc(u)}" aria-label="Link">` : ""}<div class="g2-bt">${u ? `<button class="btn pri" data-act="g2-copiar-link">Copiar link</button><button class="btn" data-act="g2-link-novo">Trocar o link (o atual para de funcionar)</button>` : SERVIDOR ? `<button class="btn pri" data-act="g2-link-novo">Criar o link</button>` : ""}<button class="btn" data-act="g2-link">Fechar</button></div></section>`;
+}
+const g2Posto = (id, cd) => nomeNoDia(postoPorId(id) || { id, nome: "Posto removido" }, cd);
+const g2Mats = (i, falta) => `<div class="g2-mats" role="group" aria-label="${falta ? "O que chegou" : "Materiais"}">${(falta ? i.mat.length ? i.mat : G2_MATERIAIS : G2_MATERIAIS).map((m) => { const on = falta ? !i.falta?.includes(m) : i.mat.includes(m); return `<button data-act="${falta ? "g2-falta" : "g2-mat"}" data-id="${esc(i.id)}" data-m="${m}" class="${on ? "on" : ""} ${falta && !on ? "falta" : ""}" aria-pressed="${on}" ${g2Pode(falta ? "falta" : "mat") ? "" : "disabled"} title="${falta ? (on ? "Toque se não voltou" : "Não voltou. Toque quando for entregue") : on ? "Toque para tirar" : "Toque para incluir"}">${m}</button>`; }).join("")}</div>`;
+function g2Pedidos(dia) {
+  const cd = calcularDia(data, dia), its = g2Itens(g2.linhas, dia), saidas = g2Saidas(data, dia), vtrs = g2Viaturas(data, dia, g2.linhas), agora = g2Agora(dia), velhas = Object.values(g2.linhas).filter((i) => i?.posto && i.dia < dia && i.falta?.length), dist = g2Pode("vtr");
+  const divida = velhas.length ? `<section class="g2-div"><b>Materiais que não voltaram</b>${velhas.map((i) => `<div><span>${ddmm(i.dia)} · <b>${esc(g2Posto(i.posto))}</b> · ${esc(g2Gente(data, i, g2Saidas(data, i.dia)).join(" e "))}</span><b class="g2-f">${esc(i.falta.join(", "))}</b>${g2Pode("falta") ? `<button class="btn" data-act="g2-falta" data-id="${esc(i.id)}" data-m="">Voltou</button>` : ""}</div>`).join("")}</section>` : "";
+  if (!its.length) return `${divida}<section class="g2-vazio"><h3>Nenhuma retirada marcada</h3><p>Marque os postos que precisam de G2. Os pedidos feitos pelo GM do posto aparecem aqui sozinhos.</p><button class="btn pri" data-act="g2-ir" data-m="marcar">Marcar postos</button></section>`;
+  const linha = (i) => {
+    const s = saidas.find((x) => x.id === i.id), v = vtrs.find((x) => x.id === i.vtr), sug = !i.vtr && i.estado === "pedido" && dist ? g2Sugerir(data, dia, g2.linhas, i.posto, i.fim, vtrs) : null, env0 = i.vtr ? g2.linhas[`v|${dia}|${i.vtr}`]?.envio : null, foi = env0?.itens.some((x) => x.id === i.id), gente = g2Gente(data, i, saidas).join(" e "), prob = v && i.estado === "pedido" && (v.fa || !v.ds.length ? `${v.nome} ${v.fa || "sem guarnição"}: escolha outra` : !g2EmServico(v, i.fim) ? `${v.nome} não está em serviço às ${fmtHm(i.fim)}` : "");
+    const op = vtrs.filter((x) => x.id === i.vtr || (!x.fa && g2EmServico(x, i.fim))), area = g2Area(g2.linhas, postoPorId(i.posto) || { id: i.posto, nome: "" });
+    const sit = i.estado === "reserva" ? (i.falta?.length ? `<span class="g2-s falta">Faltou material</span>` : `<span class="g2-s ok">Na reserva ${g2Hora(i.chegou.q)}</span>`) : foi ? `<span class="g2-s env">Com a viatura</span>` : i.vtr ? `<span class="g2-s">Falta enviar</span>` : `<span class="g2-s novo">Sem viatura</span>`;
+    return `<tr class="${i.estado === "reserva" ? "feito" : ""}"><th scope="row">${esc(g2Posto(i.posto, cd))}<small>${esc(gente || "sem GM na escala")}</small>${s?.rende.length ? `<small class="g2-r">${esc(nomeGm(s.rende[0]))} continua no posto</small>` : ""}${!s && !i.por.some((x) => x.gm) ? `<small class="g2-al">Ninguém mais sai daqui às ${fmtHm(i.fim)}: a escala mudou</small>` : ""}${i.obs ? `<small>Obs.: ${esc(i.obs)}</small>` : ""}</th>
+      <td data-t="${i.estado === "reserva" ? "O que voltou" : "Materiais"}">${g2Mats(i, i.estado === "reserva")}</td><td data-t="Pediu">${i.por.map((x) => `<span class="g2-p" title="${esc(x.quem)}">${G2_SETOR[x.setor] || ""} ${g2Hora(x.q)}</span>`).join("")}</td>
+      <td data-t="Viatura">${dist && i.estado === "pedido" ? `<select data-g2ch="vtr" data-id="${esc(i.id)}" aria-label="Viatura para ${esc(g2Posto(i.posto, cd))}"><option value="">Escolher viatura…</option>${op.map((x) => `<option value="${x.id}" ${x.id === i.vtr ? "selected" : ""}>${esc(x.nome)}${x.sub ? ` · ${esc(x.sub)}` : ""}</option>`).join("")}</select>${sug ? `<button class="g2-sug" data-act="g2-sug1" data-id="${esc(i.id)}" data-v="${sug.id}">Usar ${esc(sug.nome)}${area && sug.areas.includes(area) ? ` (${esc(area.toLowerCase())})` : ""}</button>` : ""}` : esc(v?.nome || "—")}${prob ? `<small class="g2-al">${esc(prob)}</small>` : ""}</td>
+      <td data-t="Situação" class="g2-sit">${sit}${g2Pode("chegou") ? `<button class="btn ${i.estado !== "reserva" && g2Setor() === "reserva" ? "pri" : ""}" data-act="g2-chegou" data-id="${esc(i.id)}" data-n="${i.estado === "reserva" ? 0 : 1}">${i.estado === "reserva" ? "Desfazer" : "Chegou"}</button>` : ""}${i.estado === "pedido" && g2Pode("tirar") ? `<button class="ic" data-act="g2-tirar" data-id="${esc(i.id)}" aria-label="Tirar ${esc(g2Posto(i.posto, cd))} da lista" title="Tirar da lista">×</button>` : ""}</td></tr>`;
+  };
+  const hs = [...new Set(its.map((i) => i.fim))], nSug = dist ? its.filter((i) => i.estado === "pedido" && !i.vtr && g2Sugerir(data, dia, g2.linhas, i.posto, i.fim, vtrs)).length : 0;
+  const tab = `<table class="g2t"><colgroup><col style="width:25%"><col style="width:24%"><col style="width:11%"><col style="width:22%"><col style="width:18%"></colgroup><thead><tr><th>POSTO E GM</th><th>MATERIAIS</th><th>PEDIU</th><th>VIATURA</th><th>SITUAÇÃO</th></tr></thead><tbody>${hs.map((x) => { const g = its.filter((i) => i.fim === x), ab = g.filter((i) => i.estado === "pedido").length; return `<tr class="sec"><th colspan="5">SAÍDA ${fmtHm(x)}<small>${ab ? `${g2N(ab, "em aberto", "em aberto")}${agora != null ? ` · ${g2Falta(x - agora)}` : ""}` : "tudo na reserva"}</small></th></tr>${g.map(linha).join("")}`; }).join("")}</tbody></table>`;
+  return `${divida}${nSug ? `<div class="g2-acao"><button class="btn pri" data-act="g2-sug">Usar as viaturas sugeridas (${nSug})</button><span>Pela área do posto e por quem costuma buscar. Dá para trocar uma a uma.</span></div>` : ""}${tab}${g2Cartoes(dia, vtrs, saidas)}`;
+}
+// por viatura: a mensagem pronta e o aviso quando algo mudou depois de enviar
+function g2Cartoes(dia, vtrs, saidas) {
+  const its = g2Itens(g2.linhas, dia), feitos = new Set(its.filter((i) => i.estado === "reserva").map((i) => i.id)), com = vtrs.map((v) => ({ v, r: g2Retrato(data, dia, g2.linhas, v.id, saidas, vtrs), e: g2.linhas[`v|${dia}|${v.id}`] })).map((x) => ({ ...x, dif: g2Diferencas(x.e?.envio, x.r, feitos) })).filter((x) => x.r.itens.length || (x.e?.envio && x.dif.some((d) => /^Saiu/.test(d))));
+  if (!com.length) return ""; const manda = g2Pode("enviar");
+  return `<h3 class="g2-h">Mensagens para as viaturas</h3><div class="g2-vs">${com.map(({ v, r, e, dif }) => `<section class="g2-v ${dif.length ? "mudou" : e?.envio ? "foi" : ""}"><header><b>${esc(v.nome)}</b><small>${esc(v.sub)}</small><span class="g2-s ${dif.length ? "falta" : e?.envio ? "env" : ""}">${dif.length ? "Mudou depois de enviar" : e?.envio ? `Enviada ${g2Hora(e.envio.q)}` : "Falta enviar"}</span></header>
+    <p>${r.gente ? `Guarnição: <b>${esc(r.gente)}</b>` : `<b class="g2-f">Sem guarnição na escala</b>`}${e?.usando ? ` <small>(informado pela sala; na escala é ${esc(v.escala)})</small>` : ""}</p>
+    ${dif.length ? `<ul class="g2-dif">${dif.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}<ol>${r.itens.map((i) => `<li><b>${fmtHm(i.fim)}</b> ${esc(i.posto)} <small>${esc(i.gente)}</small></li>`).join("")}</ol>
+    ${ui.g2.usando === v.id ? `<div class="g2-us"><label>Viatura que está usando<select id="g2-u-nome"><option value="">A da escala (${esc(v.escala)})</option>${(data.frota || []).filter((x) => x.situacao === "QAP" && !ehMoto(x.modelo)).map((x) => `<option ${e?.usando?.nome === `VTR ${x.prefixo}` ? "selected" : ""} value="VTR ${esc(x.prefixo)}">VTR ${esc(x.prefixo)} ${esc(x.modelo || "")}</option>`).join("")}</select></label><label>Guarnição<input id="g2-u-gente" maxlength="120" value="${esc(e?.usando?.gente || "")}" placeholder="A da escala"></label><p>Vale só para a G2 de hoje. A escala não muda.</p><div class="g2-bt"><button class="btn pri" data-act="g2-usando-ok" data-v="${v.id}">Salvar</button><button class="btn" data-act="g2-usando" data-v="">Fechar</button></div></div>` : ""}
+    ${manda ? `<div class="g2-bt"><button class="btn ${dif.length || !e?.envio ? "pri" : ""}" data-act="g2-zap" data-v="${v.id}">${dif.length ? "Mandar correção" : e?.envio ? "Mandar de novo" : "Mandar no WhatsApp"}</button><button class="btn" data-act="g2-msg" data-v="${v.id}">Copiar</button>${ui.g2.usando === v.id ? "" : `<button class="btn" data-act="g2-usando" data-v="${v.id}">Trocou viatura ou guarnição</button>`}</div>` : ""}</section>`).join("")}</div>`;
+}
+function g2Marcar(dia) {
+  const cd = calcularDia(data, dia), saidas = g2Saidas(data, dia), sempre = new Set(g2.linhas.cfg?.sempre || []), tem = new Map(g2Itens(g2.linhas, dia).map((i) => [i.id, i])), agora = g2Agora(dia), passou = (h) => agora != null && h < agora - 90, hs = [...new Set(saidas.map((s) => s.fim))].sort((a, b) => passou(a) - passou(b) || a - b), falta = saidas.filter((s) => sempre.has(s.posto) && !s.rende.length && !tem.has(s.id)).length, pode = g2Pode("marcar");
+  return `${falta && pode ? `<div class="g2-acao"><button class="btn pri" data-act="g2-sempre-todos">Marcar os de sempre (${falta})</button><span>Os postos com a estrela acesa.</span></div>` : ""}<p class="g2-dica">Toque nos postos que precisam de G2. A estrela guarda os que precisam todo dia. Em cinza, postos onde outro GM continua e o material fica.</p>
+    ${hs.map((h) => `<section class="g2-hs"><h3>SAÍDA ${fmtHm(h)}${passou(h) ? " · já passou" : ""}</h3><div class="g2-gr">${saidas.filter((s) => s.fim === h).map((s) => { const i = tem.get(s.id); return `<div class="g2-m ${i ? "on" : ""} ${s.rende.length ? "cont" : ""}"><button class="g2-mk" data-act="g2-pedir" data-id="${esc(s.id)}" data-posto="${s.posto}" data-h="${s.fim}" aria-pressed="${!!i}" ${pode && i?.estado !== "reserva" ? "" : "disabled"}><i aria-hidden="true">${i ? "✓" : ""}</i><span><b>${esc(g2Posto(s.posto, cd))}</b><small>${esc(s.gms.map(nomeGm).join(" e "))}${s.rende.length ? ` · ${esc(nomeGm(s.rende[0]))} continua` : ""}${i ? ` · ${i.estado === "reserva" ? "na reserva" : `pedido: ${i.por.map((x) => (G2_SETOR[x.setor] || "").toLowerCase()).join(", ")}`}` : ""}</small></span></button>${g2Pode("sempre") ? `<button class="g2-est ${sempre.has(s.posto) ? "on" : ""}" data-act="g2-sempre" data-posto="${s.posto}" aria-pressed="${sempre.has(s.posto)}" aria-label="${esc(g2Posto(s.posto, cd))} precisa todo dia" title="Precisa todo dia">${sempre.has(s.posto) ? "★" : "☆"}</button>` : ""}</div>`; }).join("")}</div></section>`).join("") || `<p class="ver-vazio">Ninguém escalado neste dia.</p>`}`;
+}
+function g2Areas() {
+  const vt = data.postos.filter((p) => p.tipo === "vtr" && !p.so);
+  return `<p class="g2-dica">A área serve só para sugerir a viatura; a sala sempre pode escolher outra. Se a viatura muda de prefixo, a sugestão acompanha, porque vale a área e não o número.</p><p class="g2-dica">${G2_AREAS.map((a) => `<b>${a}</b>: ${[...new Set(vt.filter((p) => g2AreasDoTexto(p.sub).includes(a)).map((p) => p.sub))].map(esc).join("; ") || "nenhuma viatura"}`).join("<br>")}</p>
+    <div class="g2-ar">${data.postos.filter((p) => !ehViatura(p) && p.tipo !== "reserva" && !p.so).map((p) => { const a = g2Area(g2.linhas, p); return `<label class="${a ? "" : "sem"}"><span>${esc(p.nome)}</span><select data-g2ch="area" data-id="${p.id}"><option value="">Sem área</option>${G2_AREAS.map((x) => `<option ${x === a ? "selected" : ""}>${x}</option>`).join("")}</select></label>`; }).join("")}</div>`;
+}
+function g2Mudou(el) { const id = el.dataset.id; el.blur(); if (el.dataset.g2ch === "vtr") g2Fazer([{ a: "vtr", id, slot: el.value }]); else if (el.dataset.g2ch === "area") g2Fazer([{ a: "area", posto: id, area: el.value }]); }
+function g2Enviar(slot, zap) {
+  const dia = g2Dia(), r = g2Retrato(data, dia, g2.linhas, slot), feitos = new Set(g2Itens(g2.linhas, dia).filter((i) => i.estado === "reserva").map((i) => i.id)), txt = g2Mensagem(dia, r, g2Diferencas(g2.linhas[`v|${dia}|${slot}`]?.envio, r, feitos));
+  copiarQuieto(txt); if (zap) window.open(`https://wa.me/?text=${encodeURIComponent(txt)}`, "_blank", "noopener");
+  g2Fazer([{ a: "enviar", dia, slot, retrato: r }], zap ? "Escolha o contato ou o grupo no WhatsApp. A mensagem também foi copiada." : "Mensagem copiada. É só colar no WhatsApp.");
+}
+function g2Clique(el) {
+  const d = el.dataset, dia = g2Dia(), i = g2.linhas[d.id]; ui.g2 ||= { modo: "pedidos" };
+  switch (d.act) {
+    case "g2-dia": ui.g2.dia = Number(d.n) ? somaDias(dia, Number(d.n)) : ""; render(); return;
+    case "g2-modo": ui.g2.modo = d.v; render(); return;
+    case "g2-ir": ui.g2.modo = d.m; if (ui.view !== "g2") { ui.view = "g2"; location.hash = "g2"; } render(); scrollTo(0, 0); return;
+    case "g2-pedir": g2Fazer([g2Itens(g2.linhas, dia).some((x) => x.id === d.id) ? { a: "tirar", id: d.id } : { a: "marcar", dia, posto: d.posto, fim: Number(d.h) }]); return;
+    case "g2-tirar": g2Fazer([{ a: "tirar", id: d.id }], `${g2Posto(i.posto)} saiu da lista.`); return;
+    case "g2-mat": g2Fazer([{ a: "mat", id: d.id, mat: i.mat.includes(d.m) ? i.mat.filter((x) => x !== d.m) : [...i.mat, d.m] }]); return;
+    case "g2-falta": g2Fazer([{ a: "falta", id: d.id, falta: !d.m ? [] : i.falta?.includes(d.m) ? i.falta.filter((x) => x !== d.m) : [...(i.falta || []), d.m] }]); return;
+    case "g2-chegou": g2Fazer([{ a: "chegou", id: d.id, sim: d.n === "1" }], d.n === "1" ? "Entregue. Se faltou algo, toque no material que não voltou." : ""); return;
+    case "g2-sug1": g2Fazer([{ a: "vtr", id: d.id, slot: d.v }]); return;
+    case "g2-sug": { const L = JSON.parse(JSON.stringify(g2.linhas)), ops = []; for (const x of g2Itens(L, dia)) if (x.estado === "pedido" && !x.vtr) { const v = g2Sugerir(data, dia, L, x.posto, x.fim); if (v) { L[x.id].vtr = v.id; ops.push({ a: "vtr", id: x.id, slot: v.id }); } } g2Fazer(ops, `${g2N(ops.length, "posto distribuído", "postos distribuídos")}. Confira e mande as mensagens.`); return; }
+    case "g2-msg": g2Enviar(d.v, false); return;
+    case "g2-zap": g2Enviar(d.v, true); return;
+    case "g2-usando": ui.g2.usando = d.v; render(); return;
+    case "g2-usando-ok": { const nome = $("#g2-u-nome").value, gente = $("#g2-u-gente").value.trim(); ui.g2.usando = ""; g2Fazer([{ a: "usando", dia, slot: d.v, nome, gente }]); return; }
+    case "g2-dispensar": g2Fazer([{ a: "dispensar", dia, fim: Number(d.h) }], `Sem G2 às ${fmtHm(Number(d.h))}.`); return;
+    case "g2-sempre": g2Fazer([{ a: "sempre", posto: d.posto, sim: !(g2.linhas.cfg?.sempre || []).includes(d.posto) }]); return;
+    case "g2-sempre-todos": { const s = new Set(g2.linhas.cfg?.sempre || []), tem = new Set(g2Itens(g2.linhas, dia).map((x) => x.id)), ops = g2Saidas(data, dia).filter((x) => s.has(x.posto) && !x.rende.length && !tem.has(x.id)).map((x) => ({ a: "marcar", dia, posto: x.posto, fim: x.fim })); g2Fazer(ops, `${g2N(ops.length, "posto marcado", "postos marcados")}.`); return; }
+    case "g2-link": ui.g2.link = !ui.g2.link; render(); return;
+    case "g2-copiar-link": copiarQuieto(`${location.origin}/g2?k=${g2.chave}`); toast("Link copiado."); return;
+    case "g2-link-novo": if (g2.chave && !confirm("O link e os QR codes atuais param de funcionar. Trocar?")) return; api("/api/g2", { method: "POST", body: JSON.stringify({ chave: true }) }).then(({ status, corpo }) => { if (status !== 200) { toast(corpo.erro || "Não deu certo."); return; } g2.chave = corpo.chave; render(); toast("Link pronto para copiar."); }).catch(() => toast("Sem conexão.")); return;
+  }
+}
 // ---------- CONSULTA (quem só visualiza): a escala do dia em letra de ler, por posto, por horário ou só viaturas ----------
 const datasVer = () => { const ds = diasVisiveis(); return `<div class="datas"><button class="ic" data-act="dia" data-n="-1" aria-label="Dia anterior" ${ds.some((x) => x < ui.dia) ? "" : "disabled"}>‹</button><input type="date" id="q-dia" value="${ui.dia}" min="${somaDias(hojeBase(), -(P().passado || 0))}" aria-label="Data"><button class="ic" data-act="dia" data-n="1" aria-label="Próximo dia" ${ds.some((x) => x > ui.dia) ? "" : "disabled"}>›</button></div>`; };
 function avisoNaoFinalizada() {
@@ -1365,7 +1489,7 @@ function vVer() {
   const bt = (act, v, atual, t) => `<button data-act="${act}" data-v="${v}" class="${atual === v ? "on" : ""}" aria-pressed="${atual === v}">${t}</button>`, conta = (f) => new Set(cd.designacoes.filter((d) => d.posto && f(d)).map((d) => d.gm)).size;
   const vt = data.postos.filter((p) => ehViatura(p) && cd.designacoes.some((d) => d.posto === p.id && (agora == null || (d.ini <= agora && d.fim > agora)))).length, nAgora = agora == null ? 0 : conta((d) => d.ini <= agora && d.fim > agora);
   return `<div class="ver">${cab}<button class="btn" data-act="imprimir-folha">🖨 Imprimir</button></div>${tira}
-      <div class="ver-filtros"><input type="search" id="ver-q" value="${esc(ui.verQ || "")}" placeholder="Buscar GM, posto ou viatura" aria-label="Buscar GM, posto ou viatura" autocomplete="off">
+      ${g2Faixa()}<div class="ver-filtros"><input type="search" id="ver-q" value="${esc(ui.verQ || "")}" placeholder="Buscar GM, posto ou viatura" aria-label="Buscar GM, posto ou viatura" autocomplete="off">
       <div class="ver-seg" role="group" aria-label="Como mostrar">${bt("ver-modo", "posto", modo, "Escala")}${bt("ver-modo", "vtr", modo, "Viaturas")}${bt("ver-modo", "hora", modo, "Por horário")}</div>
       <div class="ver-seg" role="group" aria-label="Período">${cel ? "" : bt("ver-per", "", per, "Dia todo")}${agora != null ? bt("ver-per", "agora", per, `<i class="ver-pt"></i>Agora`) : ""}${bt("ver-per", "dia", per, "Dia")}${bt("ver-per", "noite", per, "Noite")}</div></div>
       <p class="ver-num">${agora != null ? `<span><i class="ver-pt"></i><b>${nAgora}</b> em serviço agora</span>` : ""}<span><b>${conta(() => true)}</b> escalados no dia</span><span><b>${vt}</b> ${vt === 1 ? "viatura" : "viaturas"} ${agora != null ? "na rua agora" : "no dia"}</span><span><b>${conta((d) => d.nat === "he")}</b> em hora extra</span><span><b>${new Set(cd.afastados.map((a) => a.gm)).size}</b> fora</span></p></div>
@@ -2127,7 +2251,7 @@ function ajustarInteira() {
     melhor = { f: a, c, cabe: true };
   }
   if (!melhor.f) { melhor = { f: 9, c: Math.max(2, Math.min(5, Math.floor(W / 260))) }; el.style.height = "auto"; } // (no CSS as colunas se equilibram) tela pequena demais: aí sim rola
-  el.classList.toggle("rola", !melhor.cabe); el.style.columnCount = melhor.c; el.style.fontSize = `${melhor.f.toFixed(2)}px`;
+  el.classList.toggle("rola", !melhor.cabe); el.style.columnCount = melhor.c; el.style.fontSize = `${Math.floor(melhor.f * 100 - 2) / 100}px`; // sempre arredonda para baixo: para cima, no limite, já não cabia
 }
 
 // as letras do site e o topo podem terminar de carregar depois da conta: refaz quando mudam
@@ -2557,10 +2681,10 @@ const PERFIS = {
   escalante: { nome: "Escalante", views: null, edita: "tudo" },
   // quem só visualiza vê a escala dos dias já finalizados: 15 dias para trás e todos os que houver daqui em diante.
   // "modo" é como a tela abre para cada setor; qualquer um pode trocar de modo.
-  inspetor: { nome: "Inspetor de serviço", views: ["ver", "folha"], edita: "", passado: 15, modo: "posto" },
-  sala: { nome: "Sala de operações", views: ["ver", "folha"], edita: "", passado: 15, modo: "posto" },
+  inspetor: { nome: "Inspetor de serviço", views: ["ver", "g2", "folha"], edita: "", passado: 15, modo: "posto" },
+  sala: { nome: "Sala de operações", views: ["ver", "g2", "folha"], edita: "", passado: 15, modo: "posto" },
   logistica: { nome: "Logística", views: ["frota", "ver", "folha"], edita: "frota", passado: 15, modo: "vtr" },
-  reserva: { nome: "Reserva de armamento", views: ["ver", "folha"], edita: "", passado: 15, modo: "hora" },
+  reserva: { nome: "Reserva de armamento", views: ["ver", "g2", "folha"], edita: "", passado: 15, modo: "hora" },
 };
 const lerPref = (k, def) => { try { return localStorage.getItem(k) || def; } catch { return def; } };
 const gravarPref = (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignora */ } };
@@ -2568,7 +2692,7 @@ const modoFolha = () => ["quadro", "padroes", "ver"].includes(ui.view); // quadr
 function zoomFolha() { if (ui.zoom == null) { ui.zoom = Number(lerPref(celular() ? "escala-zoom-cel" : "escala-zoom", "")) || 1; } return ui.zoom; }
 // ---------- LAYOUT DE PLANILHA (modo folha): menus de texto no alto e as telas em abas no rodapé ----------
 const planilha = () => !(SERVIDOR && (!ui.pronto || ui.vazio));
-const TELAS = [["ver", "Escala"], ["pendencias", "Resumo"], ["quadro", "Quadro"], ["padroes", "Padrões"], ["lancamentos", "Lançamentos"], ["mes", "Horas extras"], ["folha", "Folha impressa"], ["frota", "Viaturas"]];
+const TELAS = [["ver", "Escala"], ["pendencias", "Resumo"], ["quadro", "Quadro"], ["padroes", "Padrões"], ["lancamentos", "Lançamentos"], ["mes", "Horas extras"], ["g2", "G2"], ["folha", "Folha impressa"], ["frota", "Viaturas"]];
 const DO_QUADRO = new Set(["fin-abrir", "fin-reabrir", "rst-abrir", "auto", "ir-hoje", "op-nova", "rv-abrir", "mu-abrir", "ps-abrir", "inteira"]);
 function desenharPlanilha() {
   const on = planilha(), mb = $("#menubar"), rd = $("#rodape");
@@ -2676,7 +2800,7 @@ function diaVizinho(n) { // as setas pulam os dias que ainda não foram finaliza
   const ds = diasVisiveis(); return (n < 0 ? ds.filter((x) => x < ui.dia).pop() : ds.find((x) => x > ui.dia)) || ui.dia;
 }
 // ações que quem só visualiza pode usar (navegar, buscar, imprimir)
-const LIVRES = new Set(["inteira", "ver-modo", "ver-per", "cel-per", "imprimir-folha", "mb-abrir", "mb", "letra-nomes", "zoom", "folha-dia", "dica-ok", "dia", "ir-hoje", "imprimir", "letra", "busca-gm", "bg-escolher", "bg-limpar", "bg-mostrar", "pop-fechar", "so-furos", "mn-proxy", "mn-nova-aba", "mn-busca-gm", "ed-nada", "ver-todos", "lemb-todos", "perfil-sair", "fechar"]);
+const LIVRES = new Set(["g2-dia", "g2-modo", "g2-pedir", "g2-tirar", "g2-mat", "g2-sug", "g2-sug1", "g2-chegou", "g2-falta", "g2-msg", "g2-zap", "g2-usando", "g2-usando-ok", "g2-dispensar", "g2-link", "g2-link-novo", "g2-copiar-link", "g2-sempre", "g2-sempre-todos", "g2-ir", "inteira", "ver-modo", "ver-per", "cel-per", "imprimir-folha", "mb-abrir", "mb", "letra-nomes", "zoom", "folha-dia", "dica-ok", "dia", "ir-hoje", "imprimir", "letra", "busca-gm", "bg-escolher", "bg-limpar", "bg-mostrar", "pop-fechar", "so-furos", "mn-proxy", "mn-nova-aba", "mn-busca-gm", "ed-nada", "ver-todos", "lemb-todos", "perfil-sair", "fechar"]);
 const LIVRES_TRANCADA = /^(mu-|msg-|msgs-|fin-|tr-|ms-|desfazer$|abrir-ficha$|at-ir$|ir-dia$|ver-aviso)/; // o que não muda a escala
 function bloqueadoParaPerfil(a) { return soVer() && !LIVRES.has(a) && !(editaFrota() && (a.startsWith("fr-") || a.startsWith("rv-") || a === "desfazer")); }
 const DOCS_SYNC = ["postos", "secoes", "equipes", "config", "requerimentos", "inspetores", "frota", "folgasSync"];
@@ -4983,7 +5107,7 @@ document.addEventListener("click", (e) => {
       return;
     }
     case "perfil-sair": ui.perfilTeste = ""; render(); toast("De volta ao acesso do escalante."); return;
-    case "perfil-ver": { ui.perfilTeste = el.dataset.perfil; ui.verModo = ui.verPer = ui.verQ = ""; ui.verAberta = false; scrollTo(0, 0); ui.view = PERFIS[el.dataset.perfil].views[0]; location.hash = ui.view; render(); toast(`Vendo como ${PERFIS[el.dataset.perfil].nome}. Para voltar, clique em "voltar ao escalante" no alto.`); return; }
+    case "perfil-ver": { ui.perfilTeste = el.dataset.perfil; ui.verModo = ui.verPer = ui.verQ = ""; ui.verAberta = false; ui.g2 = null; scrollTo(0, 0); ui.view = PERFIS[el.dataset.perfil].views[0]; location.hash = ui.view; render(); toast(`Vendo como ${PERFIS[el.dataset.perfil].nome}. Para voltar, clique em "voltar ao escalante" no alto.`); return; }
     case "acesso-salvar": case "acesso-remover": salvarAcesso(el.dataset.perfil, el.dataset.act === "acesso-remover"); return;
     case "mn-usar-vtr": { const p = postoPorId(el.dataset.posto), pref = el.dataset.pref, nome = `${p.tipo === "moto" ? "MT" : "VTR"} ${pref}`, atual = calcularDia(data, ui.dia).ajustesPosto.get(p.id)?.prefixo; fecharMenu();
       mudar(`${nome} no lugar da ${p.nome} em ${ddmm(ui.dia)}`, () => { if (atual) atual.nome = nome; else data.ocorrencias.push({ id: novoId(), tipo: "PREFIXO", posto: p.id, de: ui.dia, ate: ui.dia, nome }); }); return; }
@@ -5206,6 +5330,7 @@ document.addEventListener("click", (e) => {
     case "hr-auto": { const { gm, dia } = el.dataset; fecharMenu(); mudar(`${nomeGm(gm)}, dia ${ddmm(dia)}: voltou ao automático`, () => gravarHoraDia(gm, dia, null)); return; }
     case "hr-gm": ui.filtroMes = { ...ui.filtroMes, equipe: "", so: "", q: nomeGm(el.dataset.gm) }; ui.drawer = null; ui.view = "mes"; location.hash = "mes"; render(); return;
     case "fr-menu": { const r = el.getBoundingClientRect(), fr = el.dataset.fr; abrirMenu([{ t: "Reservar para um período…", act: "fr-reservar", d: { fr } }, { sep: true }, { t: "Excluir esta viatura…", act: "fr-del", d: { fr } }], r.left, r.bottom + 2, el, {}); return; }
+    case "g2-dia": case "g2-modo": case "g2-pedir": case "g2-tirar": case "g2-mat": case "g2-sug": case "g2-sug1": case "g2-chegou": case "g2-falta": case "g2-msg": case "g2-zap": case "g2-usando": case "g2-usando-ok": case "g2-dispensar": case "g2-link": case "g2-link-novo": case "g2-copiar-link": case "g2-sempre": case "g2-sempre-todos": case "g2-ir": g2Clique(el); return;
     case "ver-modo": ui.verModo = el.dataset.v; render(); return;
     case "ver-per": ui.verPer = el.dataset.v; render(); return;
     case "cel-per": ui.celPer = el.dataset.p; render(); return;
@@ -5337,6 +5462,7 @@ document.addEventListener("click", (e) => {
 document.addEventListener("input", (e) => { const qid = e.target.id; if (!["tq-q", "lc-q"].includes(qid) || !ui.drawer) return; ui.drawer.q = e.target.value; const c = e.target.selectionStart; render(); const n = document.getElementById(qid); n?.focus(); try { n?.setSelectionRange(c, c); } catch { /* ignora */ } });
 document.addEventListener("change", (e) => {
   const id = e.target.id, v = e.target.value;
+  if (e.target.dataset.g2ch) { g2Mudou(e.target); return; }
   if (somenteLeitura() && !["q-dia", "aj-perfil"].includes(id) && !(editaFrota() && e.target.matches(".fr-in, #fr-busca"))) return;
   if (id === "np-modelo" && ui.pop) { const nome = $("#np-nome")?.value || "", sec = $("#np-secao")?.value; ui.pop.modeloPosto = v; if (sec && ui.pop.modo === "novo") ui.pop.secao = sec; desenharPop(); const n = $("#np-nome"); if (n) { n.value = nome; n.focus(); } return; }
   if (id === "pad-desde" && v) { ui.padrao.desde = v; ui.padrao.mes = mesDe(v); render(); return; }

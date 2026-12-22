@@ -37,3 +37,8 @@ CREATE TABLE IF NOT EXISTS celulas_hist (
 CREATE INDEX IF NOT EXISTS celulas_hist_cel ON celulas_hist (dia, posto, turno);
 CREATE TRIGGER IF NOT EXISTS celulas_hist_sem_update BEFORE UPDATE ON celulas_hist BEGIN SELECT RAISE(ABORT, 'historico nao pode ser alterado'); END;
 CREATE TRIGGER IF NOT EXISTS celulas_hist_sem_delete BEFORE DELETE ON celulas_hist BEGIN SELECT RAISE(ABORT, 'historico nao pode ser apagado'); END;
+-- G2 (retirada de materiais): pedidos "dia|posto|fim", viaturas "v|dia|posto", horários dispensados "d|dia" e "cfg". Contador próprio em meta ('g2').
+CREATE TABLE IF NOT EXISTS g2 (k TEXT PRIMARY KEY, dia TEXT NOT NULL, valor TEXT NOT NULL, pend INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS g2_dia ON g2 (dia);
+CREATE INDEX IF NOT EXISTS g2_pend ON g2 (pend) WHERE pend = 1;
+INSERT OR IGNORE INTO meta (chave, valor) VALUES ('g2', '0:inicio');

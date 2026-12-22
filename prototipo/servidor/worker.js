@@ -4,6 +4,9 @@
 // - Cada alteração é um comando com a revisão esperada; o banco recusa se outra pessoa salvou antes.
 // - Histórico de alterações append-only (tabela eventos).
 import pagina from "./pagina.html";
+import paginaGm from "./g2-gm.html";
+import { g2Aplicar, g2DoGm, g2Itens, g2NomePosto, g2EhVtr, G2_MATERIAIS } from "../g2.js";
+import { calcularDia } from "../engine.js";
 
 const COLECOES = ["gms", "ocorrencias", "controle"];
 const DOCS = ["postos", "secoes", "equipes", "config", "requerimentos", "inspetores", "frota", "folgasSync"];
@@ -146,6 +149,65 @@ async function lerEstado(env) {
   return { revisao: rev.numero, estado, vazio: !estado.gms.length };
 }
 
+// ---------- G2 (retirada de materiais) ----------
+// Fica numa tabela própria, com contador próprio: pedir ou distribuir G2 nunca mexe na revisão da escala.
+let g2Pronta = false;
+async function garantirG2(env) {
+  if (g2Pronta) return;
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS g2 (k TEXT PRIMARY KEY, dia TEXT NOT NULL, valor TEXT NOT NULL, pend INTEGER NOT NULL DEFAULT 0)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS g2_dia ON g2 (dia)"), env.DB.prepare("CREATE INDEX IF NOT EXISTS g2_pend ON g2 (pend) WHERE pend = 1"),
+    env.DB.prepare("INSERT OR IGNORE INTO meta (chave, valor) VALUES ('g2', '0:inicio')"),
+  ]);
+  g2Pronta = true;
+}
+const g2Versao = async (env) => (await env.DB.prepare("SELECT valor FROM meta WHERE chave = 'g2'").first("valor")) || "0:inicio";
+const g2Chave = async (env) => (await env.DB.prepare("SELECT valor FROM meta WHERE chave = 'g2chave'").first("valor")) || "";
+async function g2Ler(env, dia) { // o dia pedido, a configuração e o que ficou faltando em dias anteriores
+  const r = await env.DB.prepare("SELECT k, valor FROM g2 WHERE dia = ? OR k = 'cfg' OR pend = 1").bind(dia).all();
+  return Object.fromEntries(r.results.map((x) => [x.k, JSON.parse(x.valor)]));
+}
+async function g2Gravar(env, dia, ops, quem, setor) {
+  if (!Array.isArray(ops) || !ops.length || ops.length > 120) throw new Error("Pedido inválido.");
+  for (let t = 0; t < 6; t++) { // duas pessoas ao mesmo tempo: relê e aplica de novo em cima do que a outra fez
+    const v = await g2Versao(env), linhas = await g2Ler(env, dia), mudou = new Set();
+    for (const op of ops) for (const k of g2Aplicar(linhas, op, { quem, setor, quando: agora() })) mudou.add(k);
+    const novo = `${(parseInt(v, 10) || 0) + 1}:${crypto.randomUUID()}`, G = "(SELECT valor FROM meta WHERE chave = 'g2') = ?";
+    const st = [env.DB.prepare("UPDATE meta SET valor = ? WHERE chave = 'g2' AND valor = ?").bind(novo, v)];
+    for (const k of mudou) { const x = linhas[k]; st.push(env.DB.prepare(`INSERT INTO g2 (k, dia, valor, pend) SELECT ?, ?, ?, ? WHERE ${G} ON CONFLICT (k) DO UPDATE SET valor = excluded.valor, pend = excluded.pend`).bind(k, x.dia || "", JSON.stringify(x), x.posto && x.estado === "reserva" && x.falta?.length ? 1 : 0, novo)); }
+    await env.DB.batch(st);
+    if (await env.DB.prepare("SELECT valor FROM meta WHERE chave = 'g2'").first("valor") === novo || (await env.DB.prepare("SELECT valor FROM g2 WHERE k = ?").bind([...mudou][0]).first("valor")) === JSON.stringify(linhas[[...mudou][0]])) return { v: novo, linhas };
+  }
+  throw new Error("Muita gente salvando ao mesmo tempo. Tente de novo.");
+}
+// Página do GM: sem senha, só pelo link com a chave (que a sala pode trocar). Mostra nomes e o posto de quem se escolheu, nada mais da escala.
+const agoraBrasil = () => { const d = new Date(Date.now() - 3 * 3600e3); return { hoje: d.toISOString().slice(0, 10), ontem: new Date(d - 864e5).toISOString().slice(0, 10), minuto: d.getUTCHours() * 60 + d.getUTCMinutes() }; };
+let estadoGuardado = null;
+async function estadoDaRevisao(env) { // evita reler o banco inteiro a cada GM
+  const r = await lerRevisao(env); if (estadoGuardado?.revisao !== r.numero) { const e = await lerEstado(env); estadoGuardado = { revisao: e.revisao, estado: { ...e.estado, _versao: `r${e.revisao}` } }; }
+  return estadoGuardado.estado;
+}
+async function rotaGm(req, env, url) {
+  await garantirG2(env);
+  const chave = await g2Chave(env), k = url.searchParams.get("k") || "";
+  if (!chave || !iguais(k, chave)) return url.pathname === "/g2" ? new Response("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><p style='font:18px system-ui;padding:24px'>Este link não vale mais. Peça o novo para a sala de operações.</p>", { status: 404, headers: { "content-type": "text/html; charset=utf-8" } }) : json({ erro: "Este link não vale mais. Peça o novo para a sala de operações." }, 404);
+  if (url.pathname === "/g2") return new Response(paginaGm, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY", "referrer-policy": "no-referrer", "x-robots-tag": "noindex" } });
+  const data = await estadoDaRevisao(env), { hoje, ontem, minuto } = agoraBrasil();
+  if (url.pathname === "/g2/nomes") return json({ gms: data.gms.map((g) => ({ id: g.id, nome: g.nome })).sort((a, b) => a.nome.localeCompare(b.nome)), materiais: G2_MATERIAIS });
+  const corpo = req.method === "POST" ? await req.json() : null, gm = String((corpo ? corpo.gm : url.searchParams.get("gm")) || ""), g = data.gms.find((x) => x.id === gm);
+  if (!g) return json({ erro: "GM não encontrado." }, 400);
+  const lugar = g2DoGm(data, gm, hoje, ontem, minuto), dia = lugar?.dia || (minuto < 480 ? ontem : hoje), cd = calcularDia(data, dia), nomeP = (id) => g2NomePosto(data.postos.find((p) => p.id === id), cd);
+  const situacao = (linhas) => { const i = g2Itens(linhas, dia).find((x) => x.por.some((y) => y.gm === gm)), env0 = i && linhas[`v|${dia}|${i.vtr}`]?.envio;
+    return { gm: { id: g.id, nome: g.nome }, dia, lugar: lugar && { posto: lugar.posto, nome: nomeP(lugar.posto), ini: lugar.ini, fim: lugar.fim, vtr: g2EhVtr(data.postos.find((p) => p.id === lugar.posto)) }, mat: linhas.cfg?.mat || {},
+      postos: data.postos.filter((p) => !g2EhVtr(p) && p.tipo !== "reserva" && !p.so).map((p) => ({ id: p.id, nome: nomeP(p.id) })),
+      pedido: i ? { id: i.id, posto: i.posto, nome: nomeP(i.posto), fim: i.fim, mat: i.mat, obs: i.obs, etapa: i.estado === "reserva" ? 3 : env0?.itens.some((x) => x.id === i.id) ? 2 : 1, viatura: env0?.itens.some((x) => x.id === i.id) ? env0.nome : "" } : null }; };
+  if (!corpo) return json(situacao(await g2Ler(env, dia)));
+  if (corpo.a === "tirar") return json(situacao((await g2Gravar(env, dia, [{ a: "tirar", id: String(corpo.id || ""), gm }], g.nome, "gm")).linhas));
+  const p = data.postos.find((x) => x.id === corpo.posto); if (!p || g2EhVtr(p)) return json({ erro: "Escolha o posto." }, 400);
+  if (!Array.isArray(corpo.mat) || !corpo.mat.some((m) => G2_MATERIAIS.includes(m))) return json({ erro: "Marque pelo menos um material." }, 400);
+  return json(situacao((await g2Gravar(env, dia, [{ a: "marcar", dia, posto: p.id, fim: corpo.fim, gm, mat: corpo.mat, obs: corpo.obs }], g.nome, "gm")).linhas));
+}
+
 // Sistema de Folgas (outro app da mesma conta): só leitura, e só quando o escalante pede.
 // Lê a competência e os nomes no D1 dele e as folgas no Durable Object da competência (GET /dashboard, que não grava nada).
 async function lerSistemaFolgas(env, mes) {
@@ -244,6 +306,7 @@ export default {
       return telaLogin();
     }
     if (url.pathname === "/sair") return new Response(null, { status: 303, headers: { location: "/login", "set-cookie": "sessao=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0" } });
+    if (url.pathname === "/g2" || url.pathname.startsWith("/g2/")) { try { return await rotaGm(req, env, url); } catch (e) { return json({ erro: String(e?.message || "Tente de novo.").slice(0, 160) }, 400); } }
     const sessao = await lerSessao(req, env);
     if (!sessao) return url.pathname.startsWith("/api/") ? json({ erro: "Entre novamente." }, 401) : Response.redirect(new URL("/login", url), 303);
 
@@ -254,6 +317,14 @@ export default {
       }
       if (url.pathname === "/api/estado" && req.method === "GET") return json(estadoParaPerfil(await lerEstado(env), sessao.perfil));
       if (url.pathname === "/api/revisao" && req.method === "GET") return json({ revisao: (await lerRevisao(env)).numero });
+      if (url.pathname === "/api/g2") {
+        if (sessao.perfil === "logistica") return json({ erro: "Seu acesso não permite isso." }, 403);
+        await garantirG2(env); const link = async () => (["escalante", "sala"].includes(sessao.perfil) ? { chave: await g2Chave(env) } : {});
+        if (req.method === "GET") { const dia = url.searchParams.get("dia") || ""; if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return json({ erro: "Dia inválido." }, 400); const v = await g2Versao(env); return json(v === url.searchParams.get("v") ? { v, igual: true } : { v, linhas: await g2Ler(env, dia), ...await link() }); }
+        const c = await req.json();
+        if (c.chave) { if (!["escalante", "sala"].includes(sessao.perfil)) return json({ erro: "Seu acesso não permite isso." }, 403); const n = b64u(crypto.getRandomValues(new Uint8Array(9))); await env.DB.prepare("INSERT INTO meta (chave, valor) VALUES ('g2chave', ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor").bind(n).run(); return json({ chave: n }); }
+        try { return json(await g2Gravar(env, String(c.dia || ""), c.ops, sessao.nome, sessao.perfil)); } catch (e) { return json({ erro: String(e?.message || e).slice(0, 160) }, 400); }
+      }
       if (url.pathname === "/api/comandos" && req.method === "POST") return await aplicarComando(env, sessao, await req.json());
       if (sessao.perfil !== "escalante") return json({ erro: "Seu acesso não permite isso." }, 403);
       if (url.pathname === "/api/acessos" && req.method === "GET") return await listarAcessos(env);
