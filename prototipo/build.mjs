@@ -7,5 +7,5 @@ const js = ["engine.js", "seed.js", "comando.js", "app.js"].map((f) => `// ---- 
 const html = ler("index.html").replace('<script type="module" src="app.js"></script>', () => `<script>\n(() => {\n${js}\n})();\n</script>`);
 mkdirSync(new URL("dist/", dir), { recursive: true });
 writeFileSync(new URL("dist/artifact.html", dir), html);
-writeFileSync(new URL("escala-gm.html", dir), `<!doctype html>\n<html lang="pt-BR">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n</head>\n<body>\n${html}\n</body>\n</html>\n`);
+writeFileSync(new URL("escala-gm.html", dir), `<!doctype html>\n<html lang="pt-BR">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content, viewport-fit=cover">\n</head>\n<body>\n${html}\n</body>\n</html>\n`);
 console.log("ok", html.length, "bytes");
