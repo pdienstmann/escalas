@@ -990,6 +990,8 @@ body.modo-folha .folha-zoom table.quadro .posto-btn { font-size: calc(11.5px * v
 /* ================= LAYOUT DE PLANILHA: menus de texto no alto, telas em abas no rodapé ================= */
 .menubar:empty { display: none; }
 body.planilha #toast { bottom: 44px; }
+button.furo.oferecida::before { display: none !important; } body.modo-folha table.quadro button.furo.oferecida { display: block; } body.modo-folha table.quadro button.furo.oferecida small { display: inline; font-weight: 500; font-size: 10px; }
+body.planilha header.app #marca-escudo, body.planilha header.app #marca-escudo > * { width: 28px !important; height: 28px !important; min-width: 0; box-sizing: border-box; } body.planilha header.app #marca-escudo { padding: 0; overflow: hidden; }
 body.planilha header.app { flex-wrap: nowrap; gap: .3rem .9rem; padding-block: .2rem; min-height: 38px; }
 body.planilha header.app nav.abas, body.planilha header.app #btn-letra, body.planilha header.app #sync, body.planilha header.app .exemplo > :not(.selo-folgas) { display: none !important; }
 body.planilha header.app .cmd { display: none; }

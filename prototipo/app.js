@@ -301,7 +301,7 @@ function vQuadro() {
           const { mostrar: m0, junto } = juntarHeFixa(aqui, t, cd.designacoes), { mostrar, uniao } = unirTrechos(m0, junto, t, cd.designacoes);
           let h = mostrar.map((d) => chip(d, t, junto.get(d), uniao.get(d))).join("");
           const of = ofertaDaVaga(p.id, t.id, ui.dia);
-          if (of && furo) h += `<button class="furo oferecida" data-act="oferta-abrir" data-id="${of.id}" title="Clique para marcar quem confirmou">HE oferecida a ${aguardando(of).length || of.gms.length} · aguardando<small>${esc(aguardando(of).map((g) => nomeGm(g.gm)).join(", "))}</small></button>`;
+          if (of && furo) h += `<button class="furo oferecida" data-act="oferta-abrir" data-id="${of.id}" title="Clique para marcar quem confirmou"><span><b>⏳ HE oferecida:</b> ${esc(aguardando(of).map((g) => nomeGm(g.gm)).join(", ") || `${of.gms.length} GMs`)}</span> <small>${of.ini}–${of.fim} · aguardando</small></button>`;
           else if (furo) h += `<button class="furo" data-act="pop-add" data-posto="${p.id}" data-turno="${t.id}">Cobrir · falta ${furo.faltam}${p.reforco ? ` · ${p.reforco.ini}–${p.reforco.fim}` : ""}</button>`;
           if (!aqui.length && !furo) h = p.rondas ? `<span class="rondas">VTR/RONDAS FREQUENTES</span>` : naoHoje && p.vagas ? `<span class="vazio">não funciona hoje</span>` : "";
           if (of && !furo && aguardando(of).length) h += `<button class="oferta-pend" data-act="oferta-abrir" data-id="${of.id}" title="Clique para marcar quem confirmou"><b>⏳ HE oferecida:</b> ${esc(aguardando(of).map((g) => nomeGm(g.gm)).join(", "))} <small>${of.ini}–${of.fim} · aguardando</small></button>`;

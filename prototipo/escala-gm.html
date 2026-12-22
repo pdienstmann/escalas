@@ -997,6 +997,8 @@ body.modo-folha .folha-zoom table.quadro .posto-btn { font-size: calc(11.5px * v
 /* ================= LAYOUT DE PLANILHA: menus de texto no alto, telas em abas no rodapé ================= */
 .menubar:empty { display: none; }
 body.planilha #toast { bottom: 44px; }
+button.furo.oferecida::before { display: none !important; } body.modo-folha table.quadro button.furo.oferecida { display: block; } body.modo-folha table.quadro button.furo.oferecida small { display: inline; font-weight: 500; font-size: 10px; }
+body.planilha header.app #marca-escudo, body.planilha header.app #marca-escudo > * { width: 28px !important; height: 28px !important; min-width: 0; box-sizing: border-box; } body.planilha header.app #marca-escudo { padding: 0; overflow: hidden; }
 body.planilha header.app { flex-wrap: nowrap; gap: .3rem .9rem; padding-block: .2rem; min-height: 38px; }
 body.planilha header.app nav.abas, body.planilha header.app #btn-letra, body.planilha header.app #sync, body.planilha header.app .exemplo > :not(.selo-folgas) { display: none !important; }
 body.planilha header.app .cmd { display: none; }
@@ -2579,7 +2581,7 @@ function vQuadro() {
           const { mostrar: m0, junto } = juntarHeFixa(aqui, t, cd.designacoes), { mostrar, uniao } = unirTrechos(m0, junto, t, cd.designacoes);
           let h = mostrar.map((d) => chip(d, t, junto.get(d), uniao.get(d))).join("");
           const of = ofertaDaVaga(p.id, t.id, ui.dia);
-          if (of && furo) h += `<button class="furo oferecida" data-act="oferta-abrir" data-id="${of.id}" title="Clique para marcar quem confirmou">HE oferecida a ${aguardando(of).length || of.gms.length} · aguardando<small>${esc(aguardando(of).map((g) => nomeGm(g.gm)).join(", "))}</small></button>`;
+          if (of && furo) h += `<button class="furo oferecida" data-act="oferta-abrir" data-id="${of.id}" title="Clique para marcar quem confirmou"><span><b>⏳ HE oferecida:</b> ${esc(aguardando(of).map((g) => nomeGm(g.gm)).join(", ") || `${of.gms.length} GMs`)}</span> <small>${of.ini}–${of.fim} · aguardando</small></button>`;
           else if (furo) h += `<button class="furo" data-act="pop-add" data-posto="${p.id}" data-turno="${t.id}">Cobrir · falta ${furo.faltam}${p.reforco ? ` · ${p.reforco.ini}–${p.reforco.fim}` : ""}</button>`;
           if (!aqui.length && !furo) h = p.rondas ? `<span class="rondas">VTR/RONDAS FREQUENTES</span>` : naoHoje && p.vagas ? `<span class="vazio">não funciona hoje</span>` : "";
           if (of && !furo && aguardando(of).length) h += `<button class="oferta-pend" data-act="oferta-abrir" data-id="${of.id}" title="Clique para marcar quem confirmou"><b>⏳ HE oferecida:</b> ${esc(aguardando(of).map((g) => nomeGm(g.gm)).join(", "))} <small>${of.ini}–${of.fim} · aguardando</small></button>`;
