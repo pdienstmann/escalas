@@ -321,27 +321,28 @@ test("HE fixa estendida no dia continua HE fixa (3HE → 4HE) e pode ser removid
   assert.equal(calcularDia(data, d).designacoes.filter((x) => x.gm === "h" && x.fixa).length, 0);
 });
 
-test("controle de HE: só dias finalizados contam, correções valem, previsão fica à parte", async () => {
-  const { heDoDia, controleMes, previstaMes, diaFinalizado, diasEmAberto } = await import("./engine.js");
-  const data = base();
-  const d = diaDe(data, "D1");
+test("controle de HE: horas saem da escala até hoje, correção do dia vale por cima, resto é previsão", async () => {
+  const { controleMes, horasDoMes } = await import("./engine.js");
+  const data = base(), d = diaDe(data, "D1"), mes = d.slice(0, 7), fim = mes + "-31";
   data.ocorrencias.push({ id: "he1", tipo: "HE", gm: "c", de: d, ini: "19:00", fim: "01:00", posto: "noite" }); data._versao++;
-  const mes = d.slice(0, 7);
-  assert.equal(controleMes(data, mes).get("c").he, 0); // nada finalizado: controle vazio
-  assert.equal(previstaMes(data, mes).get("c"), 360); // mas a previsão mostra
-  assert.ok(previstaMes(data, mes).get("h") > 0); // HE fixa da semanal também é só previsão
-  // finaliza o dia
-  data.controle = [{ id: "f", tipo: "FECHADO", dia: d }, ...heDoDia(data, d)]; data._versao++;
-  assert.ok(diaFinalizado(data, d) && !diasEmAberto(data, mes, d).includes(d));
-  assert.equal(controleMes(data, mes).get("c").he, 360);
-  assert.equal(previstaMes(data, mes).get("c") || 0, 0);
-  // RH: o GM não compareceu → corrige para 0
-  data.controle.find((x) => x.gm === "c").min = 0; data._versao++;
-  assert.equal(controleMes(data, mes).get("c").he, 0);
-  // ajuste manual negativo e teto
-  data.controle.push({ id: "aj", tipo: "HE", manual: true, dia: d, gm: "c", min: 70 * 60 }); data._versao++;
-  const l = controleMes(data, mes).get("c");
+  const antes = mes + "-00";
+  assert.equal(controleMes(data, mes, antes).get("c").he, 0); assert.equal(controleMes(data, mes, antes).get("c").prevista, 360);
+  assert.equal(controleMes(data, mes, fim).get("c").he, 360); assert.equal(controleMes(data, mes, fim).get("c").prevista, 0);
+  data.controle = [{ id: "x", tipo: "HEDIA", dia: d, gm: "c", min: 0, obs: "faltou" }]; data._versao++;
+  assert.equal(controleMes(data, mes, fim).get("c").he, 0); assert.equal(horasDoMes(data, mes).get("c")[d].auto, 360);
+  data.controle.push({ id: "aj", tipo: "HE", manual: true, ajusteMes: mes, dia: mes + "-01", gm: "c", min: 70 * 60 }); data._versao++;
+  const l = controleMes(data, mes, fim).get("c");
   assert.equal(l.paga, 60 * 60); assert.equal(l.proximo, 10 * 60);
+});
+
+test("GM novo só conta a partir da entrada; quem sai continua nos dias que passaram", async () => {
+  const { controleMes, somaDias } = await import("./engine.js");
+  const data = base(), g = data.gms.find((x) => x.id === "h"), mes = "2026-11", tot = () => { data._versao++; return controleMes(data, mes, "2026-11-30").get("h").he; };
+  const cheio = tot(); assert.ok(cheio > 0);
+  g.entrada = "2026-11-16"; const metade = tot(); assert.ok(metade > 0 && metade < cheio);
+  assert.equal(calcularDia(data, "2026-11-13").designacoes.filter((x) => x.gm === "h").length, 0);
+  delete g.entrada; g.ativo = false; g.saida = "2026-11-16"; assert.equal(tot(), cheio - metade);
+  delete g.saida; assert.equal(tot(), 0); void somaDias;
 });
 
 test("EJA: primeiro os GMs do dia que estendem, começando quando o serviço deles termina; depois a noite", async () => {
@@ -564,4 +565,11 @@ test("viatura sempre em dupla: 1 GM só abre falta, salvo logística, liberada n
   assert.equal(furo((p, d) => { d.ocorrencias.push({ id: "v", tipo: "VAGAS", posto: p.id, de: D, ate: D, vagas: { t2: 1, t3: 1 }, obs: "vaga dispensada" }); }).length, 0);
   assert.equal(furo((p, d) => { p.sub = "B3 DIA · INSPETOR DE SERVIÇO"; d.inspetores = { [D]: { dia: "FULANO", noite: "" } }; }).length, 0);
   assert.equal(furo((p, d) => { p.sub = "B3 DIA · INSPETOR DE SERVIÇO"; d.inspetores = { [D]: { dia: "", noite: "" } }; }).length, 1);
+});
+
+test("remanejado da viatura para um posto deixa de ser motorista; entre viaturas continua", () => {
+  const D = "2026-11-10", d = criarExemplo(), g = calcularDia(d, D).designacoes.find((x) => x.funcao === "Motorista" && x.nat === "normal" && d.postos.find((p) => p.id === x.posto)?.tipo === "vtr");
+  const vai = (posto) => { d.ocorrencias = d.ocorrencias.filter((o) => o.id !== "rm"); d.ocorrencias.push({ id: "rm", tipo: "REMANEJ", gm: g.gm, de: D, ate: D, posto }); d._versao = (d._versao || 0) + 1; limparCache(); return calcularDia(d, D).designacoes.find((x) => x.gm === g.gm); };
+  const a = vai("hosp"); assert.equal(a.posto, "hosp"); assert.equal(a.funcao, ""); assert.equal(a.remanejDe, g.posto);
+  assert.equal(vai(d.postos.find((p) => p.tipo === "vtr" && p.id !== g.posto && p.ativo !== false).id).funcao, "Motorista");
 });

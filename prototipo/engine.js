@@ -97,10 +97,12 @@ export function vigente(gm, dia) {
   for (const h of [...gm.historico].sort((a, b) => a.ate.localeCompare(b.ate))) if (dia <= h.ate) return { ...gm, equipe: h.equipe, lotacao: h.lotacao, dias: h.dias };
   return gm;
 }
+// GM que ainda não tinha entrado, ou que já saiu, neste dia. Quem sai continua nos dias que já passaram.
+export const foraDoQuadro = (gm, dia) => (gm.ativo === false && !(gm.saida && dia < gm.saida)) || !!(gm.entrada && dia < gm.entrada);
 export function trabalhaNoDia(data, gmAtual, dia) {
   const gm = vigente(gmAtual, dia);
   const eq = data.equipes.find((e) => e.id === gm.equipe);
-  if (!eq || gm.ativo === false) return false;
+  if (!eq || foraDoQuadro(gm, dia)) return false;
   if (eq.tipo === "alternado") return trabalhaAlternado(data, eq, dia);
   if (eq.tipo === "semanal") return (gm.dias || [1, 2, 3, 4, 5]).includes(diaSemana(dia));
   return false;
@@ -123,9 +125,9 @@ function ocorrenciaCobre(oc, dia) { return oc.de <= dia && dia <= (oc.ate || oc.
 
 // ---------- escala do dia ----------
 const cacheDia = new Map();
-const cacheMes = new Map();
+const cacheMes = new Map(), cacheHoras = new Map();
 let versaoCache = null, dataCache = null;
-export function limparCache() { cacheDia.clear(); cacheMes.clear(); }
+export function limparCache() { cacheDia.clear(); cacheMes.clear(); cacheHoras.clear(); }
 function conferirVersao(data) { if (dataCache !== data || versaoCache !== (data._versao || 0)) { limparCache(); dataCache = data; versaoCache = data._versao || 0; } }
 
 export function calcularDia(data, dia) {
@@ -145,7 +147,7 @@ export function calcularDia(data, dia) {
   for (const gm of data.gms) {
     // HE recorrente: hora extra fixa em dias da semana, independente do regime (ex.: entrada e saída de escola)
     for (const r of gm.heRecorrente || []) {
-      if (gm.ativo === false || semRec.has(gm.id) || !(r.dias || [1, 2, 3, 4, 5]).includes(diaSemana(dia))) continue;
+      if (foraDoQuadro(gm, dia) || semRec.has(gm.id) || !(r.dias || [1, 2, 3, 4, 5]).includes(diaSemana(dia))) continue;
       for (const s of r.segmentos) {
         const [ini, fim] = intervalo(s.ini, s.fim);
         base.push({ id: `b${seq++}`, gm: gm.id, posto: r.posto, funcao: "", ini, fim, nat: "he", fixa: true, recorrente: true, req: "HE recorrente", origem: "base" });
@@ -219,7 +221,7 @@ export function calcularDia(data, dia) {
       const mover = (x) => {
         if (oc.ficaNaFA) x.ficaNaFA = true; // voltou para a própria viatura mesmo em FA
         if (oc.levaVtr) x.levouVtr = oc.levaVtr; // foi com a própria viatura para a operação: a vaga de origem não vira furo
-        x.posto = oc.posto; if (oc.funcao) x.funcao = oc.funcao; x.remanejado = true; x.remanej = oc.id;
+        x.remanejDe ??= x.posto; x.posto = oc.posto; if (oc.funcao) x.funcao = oc.funcao; x.remanejado = true; x.remanej = oc.id;
         x.req = oc.req || x.req || "";
         if (oc.obs && !OBS_AUTO_REMANEJ.has(oc.obs)) x.obs = oc.obs;
         return x;
@@ -254,6 +256,8 @@ export function calcularDia(data, dia) {
 
   // 6b. Função no dia (motorista / patrulheiro) só para aquele dia
   for (const oc of ocs.filter((o) => o.tipo === "FUNCAO")) for (const d of des) if (d.gm === oc.gm && d.nat !== "he") d.funcao = oc.funcao || "";
+  // motorista e patrulheiro só existem em viatura ou moto: quem foi remanejado para um posto fica sem a função
+  for (const d of des) if (d.remanejado && d.posto && /^(motorista|patrulheiro)$/i.test(d.funcao || "") && !["vtr", "moto"].includes(postoPorId.get(d.posto)?.tipo)) d.funcao = "";
   // HE sem função escolhida, estendendo o próprio serviço na mesma viatura: fica com a função que ele já tem ali
   for (const d of des) if (d.nat === "he" && !d.funcao) { const m = des.find((x) => x !== d && x.gm === d.gm && x.posto === d.posto && x.funcao); if (m) d.funcao = m.funcao; }
 
@@ -273,7 +277,7 @@ export function calcularDia(data, dia) {
   // (no fim de semana ele não trabalha e a vaga aparece para cobrir), mesmo que o cadastro não tenha vaga naquele turno.
   const vagaSemanal = new Map(), soSemanal = new Map(); // posto -> todos os lotados são da semanal?
   for (const g of data.gms) {
-    if (g.ativo === false) continue;
+    if (foraDoQuadro(g, dia)) continue;
     const v = vigente(g, dia), eq = data.equipes.find((e) => e.id === v.equipe);
     if (v.lotacao?.posto) soSemanal.set(v.lotacao.posto, (soSemanal.get(v.lotacao.posto) ?? true) && eq?.tipo === "semanal");
     if (eq?.tipo !== "semanal" || !v.lotacao?.posto) continue;
@@ -418,7 +422,7 @@ export function sugerir(data, dia, postoId, ini, fim) {
   const ontem = calcularDia(data, somaDias(dia, -1)).designacoes;
   const ontemNoite = ontem.filter((d) => d.fim - 1440 > ini && d.ini - 1440 < fim).map((d) => d.gm);
   for (const gm of data.gms) {
-    if (gm.ativo === false) continue;
+    if (foraDoQuadro(gm, dia)) continue;
     if (afastados.has(gm.id)) continue;
     if (!podeCobrir(data, gm, dia, postoId)) continue;
     const disponivel = data.ocorrencias.some((o) => o.tipo === "DISP_HE" && o.gm === gm.id && o.de === dia);
@@ -531,64 +535,69 @@ export function livroMes(data, mes) {
 }
 
 // ---------- controle de horas extras ----------
-// A escala calcula a HE prevista; o controle só recebe o que foi confirmado ao finalizar a escala do dia,
-// e cada lançamento pode ser corrigido depois (o RH é quem sabe se o GM compareceu).
-// data.controle: { id, tipo: "FECHADO", dia, quando } e { id, tipo: "HE", dia, gm, min, posto, ini, fim, fixa, manual, obs }
+// As horas saem sozinhas da escala, dia a dia. O que for digitado à mão vale por cima e pode ser apagado para voltar ao automático.
+// data.controle: { tipo: "FECHADO", dia, quando, cel } escala finalizada
+//                { tipo: "HEDIA", dia, gm, min, obs } horas do dia corrigidas
+//                { tipo: "HE", manual, ajusteMes, gm, min } diferença no total do mês
+//                { tipo: "TRANSPORTE" | "PAGA", mes, gm, min } valor do mês corrigido
+let hojeFn = () => new Date().toISOString().slice(0, 10);
+export const definirHoje = (fn) => { hojeFn = fn; };
 export const diaFinalizado = (data, dia) => (data.controle || []).some((c) => c.tipo === "FECHADO" && c.dia === dia);
-// HE do dia como vai para o controle (uma linha por trecho de HE)
+// HEs do dia segundo a escala
 export function heDoDia(data, dia) {
   return calcularDia(data, dia).designacoes.filter((d) => d.nat === "he" && d.gm).map((d) => ({
     id: `h${dia.replaceAll("-", "")}${d.id}`, tipo: "HE", dia, gm: d.gm, min: d.fim - d.ini, posto: d.posto, ini: fmtHm(d.ini), fim: fmtHm(d.fim),
     fixa: !!(d.fixa || d.recorrente), req: d.fixa ? "" : d.req || "",
   }));
 }
-// Dias do mês até `ate` que ainda não foram finalizados
-export function diasEmAberto(data, mes, ate) {
-  return diasDoMes(mes).filter((d) => d <= ate && !diaFinalizado(data, d));
+// gm -> { dia: { auto, min, manual, obs, fixa } }: a planilha do mês
+export function horasDoMes(data, mes) {
+  conferirVersao(data);
+  if (cacheHoras.has(mes)) return cacheHoras.get(mes);
+  const r = new Map(), cel = (gm, dia) => { if (!r.has(gm)) r.set(gm, {}); return (r.get(gm)[dia] ||= { auto: 0, min: 0, fixa: 0 }); };
+  const fora = data.ocorrencias.filter((o) => ["ATESTADO", "LICENCA", "FERIAS"].includes(o.tipo)); // de atestado, licença ou férias não faz hora extra
+  for (const d of diasDoMes(mes)) for (const x of heDoDia(data, d)) { if (fora.some((o) => o.gm === x.gm && ocorrenciaCobre(o, d))) continue; const c = cel(x.gm, d); c.auto += x.min; c.min += x.min; if (x.fixa) c.fixa += x.min; }
+  for (const c of data.controle || []) {
+    if (!c.dia?.startsWith(mes)) continue;
+    if (c.tipo === "HEDIA") Object.assign(cel(c.gm, c.dia), { min: Number(c.min) || 0, manual: true, obs: c.obs || "" });
+  }
+  cacheHoras.set(mes, r); return r;
 }
-// HE confirmada no controle, com o teto e o que passa para o mês seguinte (mesma regra de livroMes)
-export function controleMes(data, mes) {
-  const teto = (data.config?.tetoHE ?? 60) * 60, ctl = (data.controle || []).filter((c) => c.tipo === "HE");
-  // valores digitados à mão no mês (o controle é só uma referência; o RH é quem fecha)
-  const fixo = (tipo, mes, gm) => (data.controle || []).find((c) => c.tipo === tipo && c.mes === mes && c.gm === gm);
+// Totais do mês: feitas até hoje, previstas daqui para a frente, o que veio, o que se paga (até o teto) e o que passa
+export function controleMes(data, mes, hoje = hojeFn()) {
+  const teto = (data.config?.tetoHE ?? 60) * 60, ctl = data.controle || [];
+  const fixo = (tipo, m, gm) => ctl.find((c) => c.tipo === tipo && c.mes === m && c.gm === gm);
   let m = data.config?.mesInicial || mes;
   if (mes < m) m = mes;
   const transporte = new Map(Object.entries(data.config?.transporteInicial || {}).map(([k, v]) => [k, v * 60]));
   let livro;
   for (let guarda = 0; guarda < 240; guarda++) {
-    const he = new Map(), fixa = new Map();
-    for (const c of ctl) if (c.dia.startsWith(m)) { he.set(c.gm, (he.get(c.gm) || 0) + Number(c.min || 0)); if (c.fixa) fixa.set(c.gm, (fixa.get(c.gm) || 0) + Number(c.min || 0)); }
-    livro = new Map();
+    const horas = horasDoMes(data, m); livro = new Map();
     for (const gm of data.gms) {
+      let he = 0, heFixa = 0, prevista = 0;
+      for (const [d, c] of Object.entries(horas.get(gm.id) || {})) if (d <= hoje) { he += c.min; heFixa += Math.min(c.fixa, c.min); } else prevista += c.min;
+      const aj = ctl.find((c) => c.tipo === "HE" && c.ajusteMes === m && c.gm === gm.id); if (aj) he += Number(aj.min) || 0;
       const ft = fixo("TRANSPORTE", m, gm.id), fp = fixo("PAGA", m, gm.id);
-      const anterior = ft ? Number(ft.min) : transporte.get(gm.id) || 0, x = he.get(gm.id) || 0, total = anterior + x;
+      const anterior = ft ? Number(ft.min) : transporte.get(gm.id) || 0, total = anterior + he;
       const paga = fp ? Math.max(0, Number(fp.min)) : Math.max(0, Math.min(teto, total));
-      livro.set(gm.id, { he: x, heFixa: fixa.get(gm.id) || 0, transporte: anterior, total, paga, proximo: Math.max(0, total - paga), manual: { transporte: !!ft, paga: !!fp } });
+      const pagaFim = fp ? paga : Math.max(0, Math.min(teto, total + prevista));
+      livro.set(gm.id, { he, heFixa, prevista, transporte: anterior, total, paga, proximo: Math.max(0, total - paga), proximoFim: Math.max(0, total + prevista - pagaFim), manual: { he: !!aj, transporte: !!ft, paga: !!fp } });
     }
     if (m >= mes) break;
-    for (const [id, l] of livro) transporte.set(id, l.proximo);
+    for (const [id, l] of livro) transporte.set(id, l.proximoFim);
     m = mesSeguinte(m);
   }
   return livro;
 }
-// Horas para escolher quem chamar: o que já está no controle (com as correções) + o previsto nos dias em aberto
+// Horas para escolher quem chamar: feitas + previstas no mês (com as correções)
 const cacheSug = new WeakMap();
 export function horasParaSugestao(data, mes) {
   const chave = `${data._versao}|${mes}`, c0 = cacheSug.get(data);
   if (c0?.chave === chave) return c0.r;
-  const r0 = horasSugestaoCalc(data, mes); cacheSug.set(data, { chave, r: r0 }); return r0;
+  const r = new Map(); for (const [id, l] of controleMes(data, mes)) r.set(id, { he: l.he + l.prevista, transporte: l.transporte });
+  cacheSug.set(data, { chave, r }); return r;
 }
-function horasSugestaoCalc(data, mes) {
-  const ctl = controleMes(data, mes), prev = previstaMes(data, mes), r = new Map();
-  for (const g of data.gms) { const c = ctl.get(g.id) || {}; r.set(g.id, { he: (c.he || 0) + (prev.get(g.id) || 0), transporte: c.transporte || 0 }); }
-  return r;
-}
-// HE prevista pela escala nos dias do mês que ainda não foram finalizados
-export function previstaMes(data, mes) {
-  const r = new Map();
-  for (const d of diasDoMes(mes)) if (!diaFinalizado(data, d)) for (const h of heDoDia(data, d)) r.set(h.gm, (r.get(h.gm) || 0) + h.min);
-  return r;
-}
+export function previstaMes(data, mes) { return new Map([...controleMes(data, mes)].filter(([, l]) => l.prevista).map(([id, l]) => [id, l.prevista])); }
 
 // Saldo acumulado de banco de horas até o fim do mês.
 export function saldoBH(data, gmId, mes) {
@@ -647,7 +656,7 @@ export function planejarCobertura(data, dias) {
       const mes = mesDe(dia);
       let melhor = null;
       for (const gm of data.gms) {
-        if (gm.ativo === false || gm.naoFazHE || afast.has(gm.id) || !podeCobrir(data, gm, dia, p.posto)) continue;
+        if (foraDoQuadro(gm, dia) || gm.naoFazHE || afast.has(gm.id) || !podeCobrir(data, gm, dia, p.posto)) continue;
         if ((ocup.get(gm.id) || []).some(([a, b]) => sobrepoe(a, b, p.ini, p.fim) > 0)) continue;
         const l = livro.get(gm.id) || { he: 0, transporte: 0 };
         const x = { gm, heMes: l.he + (heExtra.get(gm.id + mes) || 0), transporte: l.transporte, mesmoPosto: vigente(gm, dia).lotacao?.posto === p.posto,
