@@ -367,6 +367,7 @@ button.eq:hover { border-color: var(--accent); }
 .mn-item { display: flex; align-items: center; gap: 1.5rem; width: 100%; border: 0; background: none; color: var(--ink); text-align: left; padding: .38rem .8rem .38rem 1.6rem; border-radius: 4px; cursor: default; font: inherit; white-space: nowrap; }
 .mn-item:hover:not(:disabled), .mn-item:focus-visible, .mn-sub.aberto > .mn-item { background: var(--accent-soft); outline: none; }
 .mn-item:disabled { color: var(--muted); opacity: .55; }
+#menu > .mn-item:disabled:first-child { opacity: 1; font-weight: 600; }
 .mn-item.padrao { font-weight: 700; }
 .mn-atalho, .mn-seta { margin-left: auto; color: var(--muted); font-size: .8rem; }
 .mn-seta { font-size: 1rem; line-height: 1; }
@@ -917,7 +918,8 @@ body.modo-folha table.quadro td.av-furo { background: #fdecec !important; }
 body.modo-folha table.quadro button.furo { display: block; width: 100%; background: transparent; border: 0; box-shadow: none; color: #c00000; font: 700 10.5px Arial, sans-serif; padding: 1px; text-align: center; }
 body.modo-folha table.quadro button.furo svg, body.modo-folha table.quadro button.furo .ic { display: none; }
 body.modo-folha table.quadro button.furo:hover { background: #f9d4d4; }
-body.modo-folha table.quadro button.furo.oferecida, body.modo-folha table.quadro .oferta-pend { color: #b45309; background: #fff3dc; font: 700 10px Arial, sans-serif; border: 0; width: 100%; }
+body.modo-folha table.quadro button.furo.oferecida, body.modo-folha table.quadro .oferta-pend { color: #2b1a00; background: #ffa726; font: 700 11px Arial, sans-serif; border: 0; border-left: 4px solid #d9480f; border-radius: 0; width: 100%; text-align: left; padding: 3px 6px; } .oferta-pend small { font-weight: 500; white-space: nowrap; }
+.sf-of { background: #ffa726 !important; color: #2b1a00 !important; border-radius: 4px; padding: 0 .45rem !important; }
 body.modo-folha table.quadro button.furo.oferecida small { display: none; }
 /* "+ pôr GM" só aparece ao passar o mouse ou selecionar a célula */
 body.modo-folha table.quadro button.add { opacity: 0; height: 0; min-height: 0; padding: 0; margin: 0; border: 0; overflow: hidden; font-size: 10px; }
@@ -985,8 +987,52 @@ body.modo-folha .folha-zoom table.quadro .posto-btn { font-size: calc(11.5px * v
 @media (max-width: 900px) { .status-folha .sf-leg { display: none; } }
 @media (max-width: 700px) { .status-folha .sf-abas { flex-basis: 100%; margin: 0 -.6rem .2rem; order: 9; } .status-folha .sf-abas a { padding: .3rem .7rem; } }
 
+/* ================= LAYOUT DE PLANILHA: menus de texto no alto, telas em abas no rodapé ================= */
+.menubar:empty { display: none; }
+body.planilha #toast { bottom: 44px; }
+body.planilha header.app { flex-wrap: nowrap; gap: .3rem .9rem; padding-block: .2rem; min-height: 38px; }
+body.planilha header.app nav.abas, body.planilha header.app #btn-letra, body.planilha header.app #sync, body.planilha header.app .exemplo > :not(.selo-folgas) { display: none !important; }
+body.planilha header.app .cmd { display: none; }
+body.planilha.cmd-aberto header.app { flex-wrap: wrap; } body.planilha.cmd-aberto header.app .cmd { display: flex; order: 9; flex: 1 1 100%; }
+body.planilha .marca { gap: .4rem; } body.planilha .marca .escudo, body.planilha .marca .escudo svg, body.planilha .marca .escudo img { width: 24px; height: 24px; } body.planilha .marca-txt small { display: none; } body.planilha .marca-txt b { font-size: .95rem; }
+.menubar { display: flex; gap: 2px; }
+#rodape:not([hidden]) { min-height: 32px; box-sizing: border-box; align-items: center; } #rodape .sf-abas { align-self: stretch; } .sf-zoom { margin-left: auto; display: inline-flex; align-items: center; gap: .3rem; font-size: .82rem; } .sf-zoom button { border: 0; background: none; color: #fff; font: 700 1.05rem var(--f-ui); width: 26px; height: 24px; border-radius: 4px; cursor: pointer; } .sf-zoom button:hover { background: rgba(255,255,255,.2); } #rodape .sf-abas a { display: flex; align-items: center; }
+.mb-btn { border: 0; background: none; color: #fff; font: 500 .92rem var(--f-ui); padding: .35rem .7rem; border-radius: 5px; cursor: pointer; white-space: nowrap; }
+.mb-btn:hover, .mb-btn:focus-visible { background: rgba(255,255,255,.16); outline: none; }
+body.planilha header.app .ferr { margin-left: auto; } body.planilha header.app .ferr .btn { padding: .2rem .6rem; font-size: .85rem; }
+body.planilha header.app .perfil-selo { white-space: nowrap; font-size: .8rem; }
+body.planilha main { padding-top: .4rem; padding-bottom: 3.4rem; gap: .5rem; }
+body.planilha main > .barra .modo-seg, body.planilha main > .barra .zoom-seg, body.planilha main > .barra .equipes, body.planilha .pad-fixo .modo-seg, body.planilha .pad-fixo .zoom-seg { display: none; }
+body.planilha.modo-folha main > .faixa, body.planilha .dica.como { display: none !important; }
+body.planilha[data-view="quadro"] main > .barra:first-child { flex-wrap: nowrap; gap: .5rem 1rem; margin-top: -.4rem; padding-block: .3rem; }
+body.planilha[data-view="quadro"] main > .barra .formula { flex: 1 1 auto; min-width: 0; }
+body.planilha[data-view="quadro"] main > .barra .datas { flex: none; } body.planilha[data-view="quadro"] .datas input[type=date], body.planilha[data-view="quadro"] .datas .ic { padding-block: .2rem; min-height: 0; }
+.status-folha .sf-abas a { white-space: nowrap; } .status-folha .sf-fin { background: rgba(255,255,255,.18); border-radius: 4px; padding: 0 .4rem; }
+@media (max-width: 760px) {
+  body.planilha header.app .marca-txt { display: none; } body.planilha header.app { gap: .2rem .4rem; } .mb-btn { padding: .45rem .5rem; font-size: .88rem; } .mb-btn[data-m="ajuda"] { display: none; }
+  body.planilha header.app .perfil-selo { display: none; } body.planilha.so-ver header.app .perfil-selo { display: block; }
+  body.planilha[data-view="quadro"] main > .barra:first-child { flex-wrap: wrap; } body.planilha[data-view="quadro"] main > .barra .formula { flex: 1 1 100%; }
+  .status-folha { flex-wrap: nowrap; overflow-x: auto; } .status-folha .sf-abas { flex-basis: auto; order: -1; margin: -.3rem .4rem -.3rem -.6rem; } .status-folha .sf-item { white-space: nowrap; }
+}
+
+/* escolher quem cobre: nomes primeiro, opções recolhidas */
+.ed-lista-box { min-width: min(344px, calc(100vw - 12px)); padding: 8px; box-sizing: border-box; font-family: var(--f-ui); }
+.ed-lista-box .ed-titulo { font: 700 .95rem var(--f-ui); color: var(--ink); padding: 0 .2rem; margin: 0 0 .45rem; }
+.ed-abas { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line-strong); border-radius: 7px; overflow: hidden; }
+.ed-abas button { border: 0; background: var(--surface); color: var(--muted); font: 600 .86rem var(--f-ui); padding: .4rem; cursor: pointer; } .ed-abas button.on { background: var(--accent); color: var(--accent-ink); }
+.ed-resumo { display: flex; justify-content: space-between; gap: .6rem; width: 100%; border: 0; background: none; color: var(--ink); font: .84rem var(--f-ui); padding: .45rem .2rem; cursor: pointer; text-align: left; } .ed-resumo u { color: var(--accent); flex: none; }
+.ed-opcoes { display: grid; gap: .5rem; background: var(--bg); border-radius: 7px; padding: .55rem .6rem; margin-bottom: .4rem; font-size: .82rem; } .ed-opcoes[hidden], .ed-opcoes [hidden] { display: none !important; }
+.ed-op-l { display: grid; grid-template-columns: 5.4rem 1fr; gap: .5rem; align-items: center; } .ed-op-l > span { color: var(--muted); } .ed-op-l .ed-nat { margin: 0; } .ed-op-l .ed-dur { padding: 0; }
+.ed-opcoes .ed-chip { font: 600 .8rem var(--f-ui); } .ed-opcoes .ed-chip:not(.on) { background: var(--surface); color: var(--ink); border-color: var(--line-strong); } .ed-opcoes .ed-req, .ed-opcoes select { margin: 0; width: 100%; box-sizing: border-box; font: .82rem var(--f-ui); padding: .25rem .4rem; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--surface); color: var(--ink); }
+#ed-lista { border-top: 1px solid var(--line); }
+#ed-lista li[data-i] { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 .6rem; padding: .38rem .4rem; border-radius: 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+#ed-lista li[data-i] b { font: 700 .92rem var(--f-ui); } #ed-lista li[data-i] small.mot { grid-column: 1 / -1; color: var(--muted); font-size: .78rem; } #ed-lista li[data-i] small.mot:empty { display: none; }
+#ed-lista small .of-tag { margin-left: .35rem; }
+.ed-lista-box .ed-rodape { padding: .5rem .2rem 0; font-size: .82rem; } .ed-lista-box .ed-of { margin: 0; }
+@media (max-width: 760px) { body.planilha header.app .ferr .btn { font-size: 0; padding: .3rem .5rem; } body.planilha header.app .ferr .btn::before { content: "↶"; font-size: 1.1rem; } body.planilha header.app .marca { display: none; } }
+
 /* a folha é sempre papel claro, mesmo com o computador no modo escuro */
-body.modo-folha .papel-ed, body.modo-folha table.quadro { color-scheme: light;
+body.modo-folha .papel-ed, body.modo-folha table.quadro, body.modo-folha #inline { color-scheme: light;
   --bg: #eef1f5; --surface: #ffffff; --ink: #17212d; --muted: #5a6778; --line: #d6dce4; --line-strong: #b9c3cf;
   --accent: #1a56b8; --accent-ink: #ffffff; --accent-soft: #e1ebfb; --day: #fbf8f0; --night: #edf0f7; --day-head: #f3e9cf; --night-head: #d9e0ef;
   --he-bg: #93c47d; --he-txt: #10260a; --he: #274e13; --bh-bg: #f1c232; --bh-txt: #2b2000; --bh: #6b5000; --res-bg: #9900ff; --res-txt: #ffffff;
@@ -1128,6 +1174,7 @@ body[data-view="padroes"] table.quadro.padrao td.dia { background: #fbf9ff; } bo
 <header class="app">
   <div class="marca"><span class="escudo" id="marca-escudo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5z" fill="currentColor"/><path d="M12 6.2l1.3 2.7 3 .4-2.2 2.1.5 3L12 13l-2.6 1.4.5-3-2.2-2.1 3-.4z" fill="#0f2a4f"/></svg></span>
     <span class="marca-txt"><small>Guarda Municipal</small><b>Escala GM</b></span></div>
+  <nav class="menubar" id="menubar" aria-label="Menus"></nav>
   <nav class="abas" aria-label="Seções">
     <a href="#pendencias" data-nav="pendencias">Semana</a>
     <a href="#quadro" data-nav="quadro">Quadro do dia</a>
@@ -1150,6 +1197,7 @@ body[data-view="padroes"] table.quadro.padrao td.dia { background: #fbf9ff; } bo
   <div class="exemplo"><button id="selo-folgas" class="selo-folgas" data-act="folgas-mud" hidden></button> <a href="#ajustes" data-nav="ajustes" class="link">Ajustes</a> <span class="ficticio">· Nomes e dados fictícios ·</span> <button id="restaurar" class="link" data-act="restaurar">Restaurar exemplo</button></div>
 </header>
 <main id="main"><p class="dica">Carregando a escala…</p></main>
+<div id="rodape" class="status-folha" role="status" hidden></div>
 <div id="veu" hidden></div>
 <aside id="drawer" hidden aria-label="Detalhes"></aside>
 <div id="pop" class="pop" role="dialog" aria-modal="false" hidden></div>
