@@ -214,7 +214,7 @@ const BADGE = { he: ["HE+", "he"], bh: ["BH+", "bh"], troca: ["TROCA", "troca"] 
 function caberNomes(els) {
   els = [...els]; for (const e of els) { e.style.removeProperty("--nm"); e.classList.remove("duas"); }
   els.map((e) => (e.scrollWidth > e.clientWidth && e.clientWidth ? Math.floor((e.clientWidth / (e.scrollWidth + 1)) * 100) / 100 : 1))
-    .forEach((k, i) => { if (k < 1) { els[i].style.setProperty("--nm", Math.max(k, 0.8)); els[i].classList.toggle("duas", k < 0.72); } });
+    .forEach((k, i) => { if (k < 1) { els[i].style.setProperty("--nm", Math.max(k, 0.7)); els[i].classList.toggle("duas", k < 0.72); } });
   const ds = els.filter((e) => e.classList.contains("duas")); // em duas linhas, a palavra maior ainda precisa caber
   ds.map((e) => e.clientWidth / (e.scrollWidth + 1)).forEach((k, i) => { if (k < 0.98) ds[i].style.setProperty("--nm", Math.max(0.55, Math.floor(k * 80) / 100)); });
 }
@@ -1293,7 +1293,7 @@ function avisoNaoFinalizada() {
 // minuto atual dentro da escala do dia (de madrugada ainda vale a escala de ontem); null se o dia não está em andamento
 function minutoAgora(dia) {
   const h = hojeBase(), d = new Date(), m = d.getHours() * 60 + d.getMinutes();
-  return dia === h ? m : dia === somaDias(h, -1) ? m + 1440 : null;
+  return dia === h && m >= 360 ? m : dia === somaDias(h, -1) && m < 480 ? m + 1440 : null; // a folha de ontem vale até a rendição da manhã
 }
 // um GM por linha: trechos seguidos no mesmo posto viram um horário só, com as horas extras somadas
 function linhasDoPosto(cd, posto) {
@@ -1356,6 +1356,7 @@ function frotaVer(cd) {
   return `<table class="pt pt-fora ver-frota"><colgroup><col style="width:18%"><col></colgroup><tr class="sec"><th colspan="2">FROTA</th></tr>${linha("LIVRES (QAP)", (v) => v.situacao === "QAP" && !emUso.has(String(v.prefixo)) && !res.has(v.id))}${linha("RESERVADAS", (v) => res.has(v.id))}${linha("EM FA", (v) => v.situacao === "FA")}${linha("FA PERMANENTE", (v) => v.situacao === "FAP")}</table>`;
 }
 function vVer() {
+  if (!ui.verAberta) { ui.verAberta = true; const o = somaDias(hojeBase(), -1); if (new Date().getHours() < 6 && ui.dia === hojeBase() && diaFinalizado(data, o)) ui.dia = o; } // de madrugada, abre na folha que está valendo
   const fin = diaFinalizado(data, ui.dia), h = hojeBase(), ds = diasVisiveis(), rel = ui.dia === h ? "Hoje" : ui.dia === somaDias(h, 1) ? "Amanhã" : ui.dia === somaDias(h, -1) ? "Ontem" : "";
   const tira = `<nav class="ver-dias" aria-label="Dias disponíveis">${[...new Set([...ds, h])].sort().map((x) => `<button data-act="folha-dia" data-dia="${x}" class="${x === ui.dia ? "on" : ""} ${x === h ? "hoje" : ""} ${x < h ? "foi" : ""}" ${x === ui.dia ? `aria-current="date"` : ""}><small>${x === h ? "hoje" : SEMANA[diaSemana(x)].slice(0, 3).toLowerCase()}</small><b>${ddmm(x)}</b></button>`).join("")}</nav>`;
   const cab = `<div class="ver-cab nao-imprimir"><div class="ver-tit"><h2>${rel ? `${rel}, ` : ""}${SEMANA[diaSemana(ui.dia)].toLowerCase()} ${ddmm(ui.dia)}</h2>${datasVer()}`;
@@ -4982,7 +4983,7 @@ document.addEventListener("click", (e) => {
       return;
     }
     case "perfil-sair": ui.perfilTeste = ""; render(); toast("De volta ao acesso do escalante."); return;
-    case "perfil-ver": { ui.perfilTeste = el.dataset.perfil; ui.verModo = ui.verPer = ui.verQ = ""; ui.view = PERFIS[el.dataset.perfil].views[0]; location.hash = ui.view; render(); toast(`Vendo como ${PERFIS[el.dataset.perfil].nome}. Para voltar, clique em "voltar ao escalante" no alto.`); return; }
+    case "perfil-ver": { ui.perfilTeste = el.dataset.perfil; ui.verModo = ui.verPer = ui.verQ = ""; ui.verAberta = false; scrollTo(0, 0); ui.view = PERFIS[el.dataset.perfil].views[0]; location.hash = ui.view; render(); toast(`Vendo como ${PERFIS[el.dataset.perfil].nome}. Para voltar, clique em "voltar ao escalante" no alto.`); return; }
     case "acesso-salvar": case "acesso-remover": salvarAcesso(el.dataset.perfil, el.dataset.act === "acesso-remover"); return;
     case "mn-usar-vtr": { const p = postoPorId(el.dataset.posto), pref = el.dataset.pref, nome = `${p.tipo === "moto" ? "MT" : "VTR"} ${pref}`, atual = calcularDia(data, ui.dia).ajustesPosto.get(p.id)?.prefixo; fecharMenu();
       mudar(`${nome} no lugar da ${p.nome} em ${ddmm(ui.dia)}`, () => { if (atual) atual.nome = nome; else data.ocorrencias.push({ id: novoId(), tipo: "PREFIXO", posto: p.id, de: ui.dia, ate: ui.dia, nome }); }); return; }
