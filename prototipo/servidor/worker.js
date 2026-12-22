@@ -49,6 +49,7 @@ async function lerSessao(req, env) {
 const PERFIS = {
   escalante: { nome: "Escalante", edita: "tudo" },
   inspetor: { nome: "Inspetor de serviço", edita: "" },
+  sala: { nome: "Sala de operações", edita: "" },
   logistica: { nome: "Logística", edita: "frota" },
   reserva: { nome: "Reserva de armamento", edita: "" },
 };
@@ -121,7 +122,7 @@ h1{margin:0;font-size:1.4rem}p{margin:0;color:var(--m)}label{display:grid;gap:4p
 input{font:inherit;padding:10px 12px;border:1px solid var(--l);border-radius:8px;background:var(--s);color:var(--i)}
 button{font:inherit;font-weight:700;padding:12px;border:0;border-radius:8px;background:var(--a);color:var(--s);cursor:pointer}
 .erro{color:var(--r);font-weight:600}</style></head><body>
-<form method="post" action="/login"><h1>Escala GM</h1><p>Entre com seu nome e a senha do seu setor (escalante, inspetor, logística ou reserva de armamento).</p>
+<form method="post" action="/login"><h1>Escala GM</h1><p>Entre com seu nome e a senha do seu setor (escalante, inspetor, sala de operações, logística ou reserva de armamento).</p>
 ${erro ? `<p class="erro">${esc(erro)}</p>` : ""}
 <label>Seu nome <input name="nome" autocomplete="name" required value="${esc(nome)}" autofocus></label>
 <label>Senha <input name="senha" type="password" autocomplete="current-password" required></label>
