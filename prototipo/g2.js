@@ -37,12 +37,14 @@ export function g2Saidas(data, dia) {
 // viaturas em serviço perto de um horário, já com a troca de prefixo e a guarnição do momento
 export function g2Viaturas(data, dia, linhas = {}) {
   const cd = calcularDia(data, dia), nome = new Map(data.gms.map((g) => [g.id, g.nome]));
+  // posto que encerra de manhã: a viatura que está entrando no dia seguinte também pode buscar
+  const am = new Date(Date.parse(dia + "T12:00:00Z") + 864e5).toISOString().slice(0, 10), ca = calcularDia(data, am);
   return data.postos.filter(g2EhVtr).map((p) => {
-    const ds = cd.designacoes.filter((d) => d.posto === p.id), u = linhas[`v|${dia}|${p.id}`]?.usando || {}, fa = cd.fa.find((o) => o.posto === p.id), sub = g2Sub(p, cd);
+    const hoje = cd.designacoes.filter((d) => d.posto === p.id), ds = [...hoje, ...(ca.fa.some((o) => o.posto === p.id) ? [] : ca.designacoes.filter((d) => d.posto === p.id && d.ini <= 540).map((d) => ({ ...d, ini: d.ini + 1440, fim: d.fim + 1440 })))], u = linhas[`v|${dia}|${p.id}`]?.usando || {}, fa = cd.fa.find((o) => o.posto === p.id), sub = g2Sub(p, cd);
     return { id: p.id, tipo: p.tipo, escala: g2NomePosto(p, cd), nome: u.nome || g2NomePosto(p, cd).replace(/^(NOITE|DIA) /, ""), sub, areas: sub === (p.sub ?? "") && linhas.cfg?.varea?.[p.id] ? linhas.cfg.varea[p.id] : g2AreasDoTexto(sub), // área trocada no dia vale pelo texto do dia
       fa: fa ? (fa.tipo === "FA" ? "em FA" : "fora do serviço") : "",
-      ini: ds.length ? Math.min(...ds.map((d) => d.ini)) : null, fim: ds.length ? Math.max(...ds.map((d) => d.fim)) : null, ds,
-      gente: (h) => u.gente || [...new Map(ds.filter((d) => h == null || (d.ini <= h && d.fim >= h && !(d.fim === h && ds.some((x) => x.ini === h)))) // na rendição, vale quem está entrando
+      ini: hoje.length ? Math.min(...hoje.map((d) => d.ini)) : null, fim: hoje.length ? Math.max(...hoje.map((d) => d.fim)) : null, ds,
+      gente: (h) => u.gente || [...new Map((h == null ? hoje : ds).filter((d) => h == null || (d.ini <= h && d.fim >= h && !(d.fim === h && ds.some((x) => x.ini === h)))) // na rendição, vale quem está entrando
        .map((d) => [d.gm, d.funcao])).entries()].map(([g, f]) => `${nome.get(g) || "?"}${f === "Motorista" ? " (motorista)" : ""}`).join(" e ") };
   });
 }
