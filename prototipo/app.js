@@ -1776,9 +1776,10 @@ function ofertasPendentes() {
   for (const l of por.values()) l.sort((a, b) => a.de.localeCompare(b.de) || intervalo(a.ini, a.fim)[0] - intervalo(b.ini, b.fim)[0]);
   return [...por].sort((a, b) => nomeGm(a[0]).localeCompare(nomeGm(b[0])));
 }
+// texto único de convite do app inteiro; sem gm, serve para mandar a várias pessoas
 function mensagemHE(gm, l) {
   const bh = l.every((o) => o.nat === "bh");
-  return `Olá, ${nomeGm(gm)}! ${bh ? "Tem banco de horas (BH+) disponível" : "Tem hora extra disponível"} para você:\n\n${l.map((o) => { const p = postoPorId(o.posto); return `• ${SEMANA[diaSemana(o.de)].toLowerCase()} ${ddmm(o.de)}, das ${o.ini} às ${o.fim}: ${p.nome}${p.sub ? ` (${p.sub})` : ""}${!bh && o.nat === "bh" ? " · banco de horas" : ""}`; }).join("\n")}\n\n${l.length > 1 ? "Quais você consegue fazer?" : "Você consegue fazer?"}`;
+  return `Olá${gm ? `, ${nomeGm(gm)}` : ""}! ${bh ? "Tem banco de horas (BH+) disponível" : "Tem hora extra disponível"} para você:\n\n${l.map((o) => { const p = postoPorId(o.posto); return `• ${SEMANA[diaSemana(o.de)].toLowerCase()} ${ddmm(o.de)}, das ${o.ini} às ${o.fim}: ${p.nome}${p.sub ? ` (${p.sub})` : ""}${!bh && o.nat === "bh" ? " · banco de horas" : ""}`; }).join("\n")}\n\n${l.length > 1 ? "Quais você consegue fazer?" : "Você consegue fazer?"}`;
 }
 function drawerMsgs() {
   const l = ofertasPendentes(), cop = (ui.msgCop ||= new Map());
@@ -1831,17 +1832,24 @@ function vInteira(cd) {
 // Acha a combinação de colunas e tamanho de letra em que tudo cabe com a maior letra possível
 function ajustarInteira() {
   const el = $("#inteira"); if (!el) return;
-  const r = el.getBoundingClientRect(), H = Math.max(260, innerHeight - (r.top + scrollY) - ($("#rodape")?.offsetHeight || 0) - 10), W = el.clientWidth;
-  el.style.height = `${H}px`;
+  const r = el.getBoundingClientRect(), H = Math.max(260, innerHeight - (r.top + scrollY) - ($("#rodape")?.offsetHeight || 0) - 10);
+  el.style.height = `${H}px`; // só depois disso a barra de rolagem some e a largura vale
+  const W = el.clientWidth;
   let melhor = { f: 0, c: 3 };
-  const cabe = (c, f) => { el.style.columnCount = c; el.style.fontSize = `${f}px`; return el.scrollWidth <= W + 1; };
+  const cabe = (c, f) => { el.style.columnCount = c; el.style.fontSize = `${f}px`; return el.scrollWidth <= el.clientWidth + 1; };
   for (let c = 2; c <= 7; c++) {
     let a = 5, b = Math.min(16, W / c / 29); if (b <= melhor.f || !cabe(c, Math.max(a, melhor.f + 0.2))) continue;
     a = Math.max(a, melhor.f + 0.2); if (cabe(c, b)) a = b; else while (b - a > 0.15) { const m = (a + b) / 2; if (cabe(c, m)) a = m; else b = m; }
-    melhor = { f: a, c };
+    melhor = { f: a, c, cabe: true };
   }
-  if (!melhor.f) { melhor = { f: 6, c: Math.max(2, Math.floor(W / 162)) }; el.style.height = "auto"; } // tela pequena demais: aí sim rola
-  el.style.columnCount = melhor.c; el.style.fontSize = `${melhor.f.toFixed(2)}px`;
+  if (!melhor.f) { melhor = { f: 9, c: Math.max(2, Math.min(5, Math.floor(W / 260))) }; el.style.height = "auto"; } // (no CSS as colunas se equilibram) tela pequena demais: aí sim rola
+  el.classList.toggle("rola", !melhor.cabe); el.style.columnCount = melhor.c; el.style.fontSize = `${melhor.f.toFixed(2)}px`;
+}
+
+// as letras do site e o topo podem terminar de carregar depois da conta: refaz quando mudam
+if (typeof window !== "undefined") {
+  const refaz = () => { if (document.body.classList.contains("inteiro")) ajustarInteira(); };
+  document.fonts?.ready?.then(refaz); document.fonts?.addEventListener?.("loadingdone", refaz); window.addEventListener("load", refaz);
 }
 
 // ---------- EDIÇÃO NA PRÓPRIA CÉLULA ----------
@@ -3331,7 +3339,7 @@ function atualizarLista() {
 function atualizarRodapeOferta() {
   const r = $("#ed-of-rodape"); if (!r) return;
   const n = ed.oferta.size;
-  r.innerHTML = `<span>${n ? `${n} marcado${n === 1 ? "" : "s"}` : "Marque quem vai receber a oferta"}</span><button class="btn pri" data-act="ed-ofertar" ${n ? "" : "disabled"}>Ofereci no WhatsApp</button><button class="link" data-act="ed-copiar">copiar mensagem</button>`;
+  r.innerHTML = `<span>${n ? `${n} marcado${n === 1 ? "" : "s"}` : "Marque quem vai receber a oferta"}</span><button class="btn pri" data-act="ed-ofertar" ${n ? "" : "disabled"}>📲 Chamar</button><button class="link" data-act="ed-copiar">copiar mensagem</button>`;
 }
 // Depois de escolher o GM: oferecer ou lançar (o mesmo menu no Quadro e no Resumo)
 function itensOferecer(dd, of, extras = []) {
@@ -3609,9 +3617,13 @@ function ofertaDaVaga(posto, turno, dia) {
   return ofertasAbertas(dia).find((o) => o.posto === posto && (!t || sobrepoe(...intervalo(o.ini, o.fim), t.ini, t.fim) > 0));
 }
 const aguardando = (o) => o.gms.filter((g) => g.estado === "oferecida");
-function mensagemOferta(o) {
-  const p = postoPorId(o.posto);
-  return `${o.nat === "bh" ? "BH+" : "HE"} disponível: ${p.nome} · ${SEMANA[diaSemana(o.de)].toLowerCase()} ${ddmm(o.de)} · ${o.ini}–${o.fim}. Confirma?`;
+function mensagemOferta(o, gms = o.gms ? aguardando(o).map((g) => g.gm) : []) {
+  return mensagemHE(gms.length === 1 ? gms[0] : null, [o]);
+}
+// copia sem aviso próprio, para quem já mostra o seu
+function copiarQuieto(txt) {
+  if (!navigator.clipboard?.writeText) { copiarTexto(txt); return; }
+  try { navigator.clipboard.writeText(txt).catch(() => {}); } catch { /* segue */ }
 }
 function copiarTexto(txt) {
   const ok = () => toast("Mensagem copiada. É só colar no WhatsApp.");
@@ -4157,8 +4169,11 @@ document.addEventListener("click", (e) => {
     case "ed-copiar": case "ed-ofertar": {
       const { posto, turno } = ed.ctx, [vi, vf] = ed.ctx.ini != null ? [ed.ctx.ini, ed.ctx.fim] : intervaloVaga(posto, turno), nat = ed.ctx.nat || "he";
       const fake = { posto, de: ui.dia, ini: fmtHm(vi), fim: fmtHm(vf), nat };
-      if (el.dataset.act === "ed-copiar") { copiarTexto(mensagemOferta(fake)); return; }
-      const gms = [...ed.oferta]; fecharEditor(); ofertar(posto, ui.dia, vi, vf, gms, nat); return;
+      const gms = [...(ed.oferta || [])], txt = mensagemOferta(fake, gms);
+      if (el.dataset.act === "ed-copiar") { copiarTexto(txt); return; }
+      fecharEditor(); copiarQuieto(txt);
+      if (ofertar(posto, ui.dia, vi, vf, gms, nat)) toast(`Mensagem copiada e ${gms.length === 1 ? nomeGm(gms[0]) + " marcado" : gms.length + " GMs marcados"} como aguardando resposta. É só colar no WhatsApp.`, true);
+      return;
     }
     case "oferta-abrir": { const o = data.ocorrencias.find((x) => x.id === el.dataset.id); if (o) menuOferta(o, el); return; }
     case "of-resp": fecharMenu(); responderOferta(el.dataset.id, el.dataset.gm, el.dataset.e, el.dataset.fn || ""); return;
@@ -4172,7 +4187,7 @@ document.addEventListener("click", (e) => {
       return;
     }
     case "pend-oferecer": { fecharMenu(); const x = el.dataset; ofertar(x.posto, x.dia, x.ini, x.fim, [x.gm], x.nat || "he"); return; }
-    case "pend-copiar": { fecharMenu(); const x = el.dataset; copiarTexto(mensagemOferta({ posto: x.posto, de: x.dia, ini: x.ini, fim: x.fim, nat: "he" })); return; }
+    case "pend-copiar": { fecharMenu(); const x = el.dataset; copiarTexto(mensagemOferta({ posto: x.posto, de: x.dia, ini: x.ini, fim: x.fim, nat: x.nat || "he" }, x.gm ? [x.gm] : [])); return; }
     case "ed-semgm": { const { posto, turno } = ed.ctx; fecharEditor(); deixarSemGm(posto, [turno], ui.dia); return; }
     case "pend-semgm": fecharMenu(); deixarSemGm(el.dataset.posto, el.dataset.turnos.split(","), el.dataset.dia); return;
     case "ed-nat": ed.ctx.nat = el.dataset.nat; ed.sel = 0; atualizarLista(); $("#ed-in").focus(); return;
@@ -4608,9 +4623,8 @@ document.addEventListener("click", (e) => {
     case "acesso-salvar": case "acesso-remover": salvarAcesso(el.dataset.perfil, el.dataset.act === "acesso-remover"); return;
     case "mn-usar-vtr": { const p = postoPorId(el.dataset.posto), pref = el.dataset.pref, nome = `${p.tipo === "moto" ? "MT" : "VTR"} ${pref}`, atual = calcularDia(data, ui.dia).ajustesPosto.get(p.id)?.prefixo; fecharMenu();
       mudar(`${nome} no lugar da ${p.nome} em ${ddmm(ui.dia)}`, () => { if (atual) atual.nome = nome; else data.ocorrencias.push({ id: novoId(), tipo: "PREFIXO", posto: p.id, de: ui.dia, ate: ui.dia, nome }); }); return; }
-    case "pend-copiar-of": { fecharMenu(); const x = el.dataset, txt = mensagemOferta({ posto: x.posto, de: x.dia, ini: x.ini, fim: x.fim, nat: x.nat || "he" });
-      try { navigator.clipboard?.writeText(txt).catch(() => {}); } catch { /* segue */ }
-      if (!navigator.clipboard?.writeText) copiarTexto(txt);
+    case "pend-copiar-of": { fecharMenu(); const x = el.dataset, txt = mensagemOferta({ posto: x.posto, de: x.dia, ini: x.ini, fim: x.fim, nat: x.nat || "he" }, [x.gm]);
+      copiarQuieto(txt);
       if (ofertar(x.posto, x.dia, x.ini, x.fim, [x.gm], x.nat || "he")) toast(`Mensagem copiada e ${nomeGm(x.gm)} marcado como aguardando resposta. É só colar no WhatsApp.`, true);
       return; }
     case "fr-reservar": abrirPop("reservavtr", document.querySelector(`[data-act="fr-menu"][data-fr="${CSS.escape(el.dataset.fr)}"]`) || el, { fr: el.dataset.fr }); return;
