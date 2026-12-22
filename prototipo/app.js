@@ -175,7 +175,14 @@ function alinharFolha() {
   });
 }
 if (typeof window !== "undefined") { window.addEventListener("beforeprint", () => ui.view === "folha" && alinharFolha()); window.addEventListener("resize", () => ui.view === "folha" && alinharFolha()); }
+// No Quadro (modo folha) o campo "Lançar" fica na barra da data; nas outras telas ele mora no topo e abre com "/"
+function moverLancar(paraBarra) {
+  const c = document.querySelector(".cmd"), dest = paraBarra ? document.querySelector("#formula.com-cmd") : null, topo = document.querySelector("header.app .ferr");
+  if (!c || !topo || (paraBarra && !dest)) return;
+  if (dest) dest.prepend(c); else if (!c.closest("header.app")) topo.before(c);
+}
 function render() {
+  const cmdFoco = document.activeElement?.id === "cmd"; moverLancar(false);
   document.querySelectorAll("[data-nav]").forEach((a) => a.setAttribute("aria-current", a.dataset.nav === ui.view ? "page" : "false"));
   if (SERVIDOR && (!ui.pronto || ui.vazio)) { $("#main").innerHTML = telaServidor(); $("#drawer").hidden = true; $("#veu").hidden = true; return; }
   if (!podeView(ui.view)) { ui.view = P().views[0]; ui.drawer = null; history.replaceState(null, "", "#" + ui.view); }
@@ -204,6 +211,7 @@ function render() {
   document.body.dataset.view = ui.view;
   document.body.classList.toggle("modo-folha", modoFolha());
   desenharPlanilha();
+  moverLancar(true); if (cmdFoco) $("#cmd").focus();
   const esc0 = $("#marca-escudo"); if (esc0 && data.config?.brasoes?.esq && !esc0.querySelector("img")) esc0.innerHTML = `<img src="${data.config.brasoes.esq}" alt="">`;
   const hdr = document.querySelector("header.app"); if (hdr) document.documentElement.style.setProperty("--hdr", hdr.offsetHeight + "px");
   if (modoFolha()) ajustarCongelar();
@@ -410,7 +418,7 @@ function vQuadro() {
     <div class="equipes">
       ${[...eqDia, ...eqNoite].map((e) => `<button class="eq ${equipe(e).periodo}" data-act="pop-insp" data-equipe="${e}" title="Clique para trocar o inspetor"><b>${esc(rotuloEquipe(equipe(e)))}</b> ${cd.inspetores.get(e) === "" ? `<span class="sem-insp">sem inspetor</span>` : esc(cd.inspetores.get(e) || equipe(e).inspetor || "")}</button>`).join("")}
     </div>
-    ${modoFolha() ? `<div class="formula" id="formula" aria-live="polite"><span class="fx">fx</span><span id="formula-txt">Clique numa célula para ver os detalhes · digite um nome para escalar · botão direito para mais opções</span></div>` : ""}
+    ${modoFolha() ? `<div class="formula ${soVer() ? "" : "com-cmd"}" id="formula"><span id="formula-txt" aria-live="polite">${soVer() ? "Clique numa célula para ver os detalhes" : ""}</span></div>` : ""}
   </div>
   <div class="faixa">
     <span class="${furosTotal ? "ruim" : "bom"}"><b>${furosTotal}</b> ${furosTotal === 1 ? "vaga descoberta" : "vagas descobertas"}</span>
@@ -1438,28 +1446,34 @@ function vPendencias() {
     ${painelDoDia(sel, modo)}
   </div>
   <div class="pn-baixo">${painelFolgas(m)}${painelHE(m)}</div>
-  <details class="painel pn-mapa" id="pn-mapa" ${ui.mapaAberto ? "open" : ""}><summary>Ver posto por posto, nos 7 dias a partir de ${ddmm(ui.dia)}</summary>${ui.mapaAberto ? mapaSemana() : ""}</details>`;
+  <details class="painel pn-mapa" id="pn-mapa" ${ui.mapaAberto ? "open" : ""}><summary>Ver a escala da semana inteira, com os furos de cada dia</summary>${ui.mapaAberto ? mapaSemana() : ""}</details>`;
 }
+// Mini escala: a folha da semana inteira numa tela só, com os nomes de dia e de noite e cada furo em vermelho
 function mapaSemana() {
-  const dias = Array.from({ length: 7 }, (_, i) => somaDias(ui.dia, i)), porDia = dias.map((d) => ({ d, cd: calcularDia(data, d) }));
-  const postos = data.postos.filter((p) => p.ativo !== false && !p.so && !p.de && p.vagas && Object.values(p.vagas).some(Boolean));
+  const dias = Array.from({ length: 7 }, (_, i) => somaDias(ui.dia, i)), porDia = dias.map((d) => ({ d, cd: calcularDia(data, d), pan: panoramaDia(d) })), soFuros = !!ui.mapaFuros;
+  const postos = data.postos.filter((p) => (p.ativo !== false && !p.so && !p.de && (p.rondas || (p.vagas && Object.values(p.vagas).some(Boolean)))) || porDia.some(({ cd }) => cd.furos.some((x) => x.posto === p.id)));
+  const furosDe = (cd, p, ts) => cd.furos.filter((x) => x.posto === p.id && ts.includes(x.turno)), quantos = (fs) => (fs.length ? Math.max(...fs.map((x) => x.faltam)) : 0);
+  const fSel = (fs) => { const a = TURNOS.find((t) => t.id === fs[0].turno), b = TURNOS.find((t) => t.id === fs.at(-1).turno); return `${fmtHm(a.ini)} às ${fmtHm(b.fim)}`; };
+  const celula = (p, { d, cd }, [per, ts]) => {
+    const onde = `${p.nome} · ${SEMANA[diaSemana(d)].toLowerCase()} ${ddmm(d)} ${per === "dia" ? "de dia" : "à noite"}`, fs = furosDe(cd, p, ts), n = quantos(fs), lim = ts.map((t) => TURNOS.find((x) => x.id === t));
+    if (cd.fa.some((o) => o.posto === p.id)) return `<td class="${per} me-fa" title="${esc(onde)}: fora de atividade">FA</td>`;
+    const des = cd.designacoes.filter((x) => x.posto === p.id && x.gm && sobrepoe(x.ini, x.fim, lim[0].ini, lim[1].fim) >= Math.min(180, x.fim - x.ini)), gms = new Map();
+    for (const x of des) { const g = gms.get(x.gm) || { he: true, h: [] }; if (x.nat !== "he" || x.fixa) g.he = false; g.h.push(`${fmtHm(x.ini)}–${fmtHm(x.fim)}`); gms.set(x.gm, g); }
+    const nomes = [...gms].map(([g, x]) => `<span class="me-gm ${x.he ? "he" : ""}" title="${esc(nomeGm(g))} ${x.h.join(" + ")}${x.he ? " · hora extra" : ""}">${esc(nomeGm(g))}</span>`).join("");
+    const furo = n ? `<button class="me-furo" data-act="pend-abrir" data-dia="${d}" data-posto="${p.id}" data-turno="${fs[0].turno}" title="${esc(onde)}: ${n === 1 ? "falta 1 GM" : `faltam ${n} GMs`}, das ${fSel(fs)}. Clique para resolver" aria-label="${esc(onde)}: ${n === 1 ? "falta 1" : `faltam ${n}`}">${n === 1 ? "FALTA 1" : `FALTAM ${n}`}</button>` : "";
+    return `<td class="${per} ${n ? "tem-furo" : ""}">${nomes}${furo}${!nomes && !n && p.rondas ? `<span class="me-rondas" title="VTR/rondas frequentes">RONDAS</span>` : ""}</td>`;
+  };
   const linhas = data.secoes.map((s) => {
-    const ps = postos.filter((p) => p.secao === s.id);
+    const ps = postos.filter((p) => p.secao === s.id && (!soFuros || porDia.some(({ cd }) => cd.furos.some((x) => x.posto === p.id))));
     if (!ps.length) return "";
-    return `<tr class="secao"><th colspan="${1 + dias.length * 2}">${esc(s.nome)}</th></tr>` + ps.map((p) => `<tr><th scope="row">${esc(p.nome)}</th>${porDia.map(({ d, cd }) => PERIODOS.map(([per, ts]) => {
-      const precisa = ts.some((t) => p.vagas[t]) && !(p.dias && !p.dias.includes(diaSemana(d)));
-      if (!precisa) return `<td class="m-na ${per}"></td>`;
-      if (cd.fa.some((o) => o.posto === p.id)) return `<td class="m-fa ${per}" title="Fora de atividade">FA</td>`;
-      const f = cd.furos.filter((x) => x.posto === p.id && ts.includes(x.turno));
-      if (!f.length) return `<td class="m-ok ${per}" title="${esc(p.nome)} · ${per} ${ddmm(d)} · coberto"><span aria-label="coberto">●</span></td>`;
-      const n = Math.max(...f.map((x) => x.faltam));
-      return `<td class="m-furo ${per}"><button data-act="pend-abrir" data-dia="${d}" data-posto="${p.id}" data-turno="${f[0].turno}" title="${esc(p.nome)} · ${per} ${ddmm(d)} · falta ${n}">${n}</button></td>`;
-    }).join("")).join("")}</tr>`).join("");
+    return `<tr class="me-sec"><th scope="rowgroup">${esc(s.nome)}</th>${porDia.map(({ cd }) => { const n = ps.reduce((t, p) => t + PERIODOS.reduce((u, [, ts]) => u + quantos(furosDe(cd, p, ts)), 0), 0); return `<td colspan="2" class="${n ? "falta" : ""}">${n ? faltamTxt(n).toLowerCase() : ""}</td>`; }).join("")}</tr>`
+      + ps.map((p) => `<tr><th scope="row" title="${esc(p.nome)}">${esc(p.nome)}</th>${porDia.map((x) => PERIODOS.map((per) => celula(p, x, per)).join("")).join("")}</tr>`).join("");
   }).join("");
-
-  return `<p class="dica">● = tem gente. Número vermelho = quantos faltam; clique para resolver. D = dia, N = noite.</p>
-    <div class="tabela-wrap mapa-wrap"><table class="mapa"><thead><tr><th></th>${dias.map((d) => `<th colspan="2" class="${d === ui.dia ? "hoje" : ""}">${SEMANA[diaSemana(d)].slice(0, 3)} ${ddmm(d)}</th>`).join("")}</tr>
-      <tr><th></th>${dias.map(() => `<th class="sub dia">D</th><th class="sub noite">N</th>`).join("")}</tr></thead><tbody>${linhas}</tbody></table></div>`;
+  return `<div class="me-barra"><div class="datas"><button class="ic" data-act="dia" data-n="-7" aria-label="7 dias antes">‹</button><b>${ddmm(dias[0])} a ${ddmm(dias[6])}</b><button class="ic" data-act="dia" data-n="7" aria-label="7 dias depois">›</button></div>
+      ${seletor("mapa-furos", [["", "Todos os postos"], ["1", "Só onde falta gente"]], soFuros ? "1" : "", "Quais postos mostrar")}
+      <span class="me-leg"><i class="me-furo">FALTA 1</i> clique para resolver <i class="me-gm he">NOME</i> hora extra</span></div>
+    <div class="tabela-wrap me-wrap"><table class="mini-esc"><colgroup><col class="c-p">${"<col><col>".repeat(7)}</colgroup><thead><tr><th rowspan="2">POSTO</th>${porDia.map(({ d, pan }) => `<th colspan="2" class="me-dia n${nivelDia(pan)} ${d === hojeBase() ? "hoje" : ""}"><button data-act="ir-dia" data-dia="${d}" title="Abrir o quadro de ${ddmm(d)}">${SEMANA[diaSemana(d)].slice(0, 3).toUpperCase()} ${ddmm(d)}<small>${pan.falta ? faltamTxt(pan.falta).toLowerCase() : "✓ completo"}</small></button></th>`).join("")}</tr>
+      <tr>${dias.map(() => `<th class="dia">DIA</th><th class="noite">NOITE</th>`).join("")}</tr></thead><tbody>${linhas || `<tr><td colspan="15" class="me-vazio">✓ Nenhum posto com furo nestes 7 dias.</td></tr>`}</tbody></table></div>`;
 }
 
 // ---------- AJUSTES ----------
@@ -1573,7 +1587,7 @@ function lancarComando() {
   const o = { id: novoId(), tipo: r.tipo, de: r.de };
   for (const k of ["gm", "substituto", "ate", "ini", "fim", "posto", "req"]) if (r[k]) o[k] = r[k];
   mudar(`Lançado: ${TIPOS[r.tipo]}${o.gm ? " · " + nomeGm(o.gm) : ""} · ${ddmm(o.de)}${o.ate && o.ate !== o.de ? " a " + ddmm(o.ate) : ""}`, () => data.ocorrencias.push(o));
-  inp.value = ""; previaComando("");
+  inp.value = ""; previaComando(""); $("#cmd-prev").hidden = true; // pronto para o próximo, sem tapar a escala
 }
 
 // ---------- PREENCHER SOZINHO ----------
@@ -2431,7 +2445,7 @@ function textoFormula(el) {
     return [cab, nomeGm(d.gm), `${fmtHm(d.ini)}–${fmtHm(d.fim)}`, d.funcao, nat, d.remanejado ? "remanejado" : "", d.req ? `REQ ${d.req}` : "", d.obs].filter(Boolean).join(" · "); }
   return `${cab} · ${td.dataset.av || "vazio"} · digite um nome para escalar`;
 }
-function atualizarFormula(el) { const f = $("#formula-txt"); if (!modoFolha()) return; realcarCelula(el); if (!f) return; const t = textoFormula(el); if (t) f.textContent = t; }
+function atualizarFormula(el) { const f = $("#formula-txt"); if (!modoFolha()) return; realcarCelula(el); if (!f) return; const t = textoFormula(el); if (t) { f.textContent = t; f.title = t; } }
 // linha e coluna da célula selecionada ficam realçadas, como no Excel
 function realcarCelula(el) {
   const td = el.closest?.("table.quadro td[data-turno], table.quadro td[data-pposto]"); if (!td) return;
@@ -4537,6 +4551,7 @@ document.addEventListener("click", (e) => {
     case "pend-he": fecharMenu(); mudar(`${el.dataset.nat === "bh" ? "BH+" : "HE"}: ${nomeGm(el.dataset.gm)} ${el.dataset.ini}–${el.dataset.fim} em ${postoPorId(el.dataset.posto).nome} (${ddmm(el.dataset.dia)})`, () => data.ocorrencias.push({ id: novoId(), tipo: el.dataset.nat === "bh" ? "BH_MAIS" : "HE", gm: el.dataset.gm, de: el.dataset.dia, ini: el.dataset.ini, fim: el.dataset.fim, posto: el.dataset.posto, req: el.dataset.req || "", ...(el.dataset.fn ? { funcao: el.dataset.fn } : {}) })); break;
     case "pn-dia": { ui.dia = el.dataset.dia; ui.mes = mesDe(ui.dia); ui.plano = null; if (el.dataset.modo) ui.pnModo = el.dataset.modo; render();
       const pn = $(".pn-dia"); if (pn) { if (!semAnim()) pn.animate([{ opacity: 0.2, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: "ease-out" }); const r = pn.getBoundingClientRect(); if (r.top < 0 || r.top > innerHeight * 0.6) pn.scrollIntoView({ behavior: semAnim() ? "auto" : "smooth", block: "start" }); } return; }
+    case "mapa-furos": ui.mapaFuros = el.dataset.m; render(); return;
     case "mes-modo": ui.mesModo = el.dataset.m; render(); return;
     case "fr-menu": { const r = el.getBoundingClientRect(), fr = el.dataset.fr; abrirMenu([{ t: "Reservar para um período…", act: "fr-reservar", d: { fr } }, { sep: true }, { t: "Excluir esta viatura…", act: "fr-del", d: { fr } }], r.left, r.bottom + 2, el, {}); return; }
     case "pn-modo": ui.pnModo = el.dataset.m; ui.plano = null; render(); return;
@@ -4769,7 +4784,7 @@ document.addEventListener("change", (e) => {
   else if (id === "fi-semhe") { const g = gmPorId(ui.gm); g.naoFazHE = e.target.checked; data._versao++; salvar(); render(); toast(g.naoFazHE ? `${g.nome} não aparece mais nas sugestões de HE` : `${g.nome} volta às sugestões de HE`); }
 });
 document.addEventListener("input", (e) => {
-  if (e.target.id === "cmd") { previaComando(e.target.value); return; }
+  if (e.target.id === "cmd") { $("#cmd-prev").hidden = false; previaComando(e.target.value); return; }
   if (["p-ini", "p-fim", "c-req"].includes(e.target.id)) { previaHora(); return; }
   if (e.target.id === "p-busca") { const q = norm(e.target.value.trim()); document.querySelectorAll("#p-lista li").forEach((li, i) => { li.hidden = q ? !li.dataset.nome.includes(q) : i >= 6; }); return; }
   const map = { "f-busca": ".sug li", "m-busca": "table.mes tbody tr", "lf-busca": "table.lanc tbody tr" };

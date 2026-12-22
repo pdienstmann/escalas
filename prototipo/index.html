@@ -536,20 +536,17 @@ table.hist-ev td.num { white-space: nowrap; color: var(--muted); }
 
 /* semana */
 .cols-pend { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: .9rem; align-items: start; }
-.mapa-wrap { border: 0; }
-table.mapa { font-family: var(--f-grid); font-size: .8rem; border-collapse: separate; border-spacing: 2px; width: auto; }
-table.mapa thead th { font-size: .72rem; color: var(--muted); font-weight: 600; text-align: center; white-space: nowrap; padding: 0 .15rem; }
-table.mapa thead th.hoje { color: var(--accent); }
-table.mapa thead th.sub { font-size: .62rem; }
-table.mapa tbody th { text-align: left; font-weight: 600; white-space: nowrap; padding-right: .5rem; max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
-table.mapa tr.secao th { font-size: .66rem; letter-spacing: .1em; color: var(--accent); padding-top: .5rem; }
-table.mapa td { width: 1.5rem; height: 1.4rem; text-align: center; border-radius: 4px; padding: 0; }
-table.mapa td.dia { } table.mapa td.noite { }
-td.m-na { background: transparent; }
-td.m-ok { background: var(--accent-soft); color: var(--ok); font-size: .55rem; }
-td.m-fa { background: var(--line); color: var(--muted); font-size: .6rem; font-weight: 700; }
-td.m-furo button { width: 100%; height: 100%; border: 0; border-radius: 4px; background: var(--furo); color: var(--surface); font: 700 .75rem var(--f-num); cursor: pointer; }
-td.m-furo button:hover { outline: 2px solid var(--ink); }
+/* mini escala da semana: mesma cara da folha, em tamanho menor (sempre clara, como a folha) */
+.me-barra { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: .5rem 0; } .me-barra .datas b { min-width: 7.5rem; text-align: center; } .me-leg { display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: var(--muted); } .me-leg i { font-style: normal; } .me-leg .me-gm { margin-left: .7rem; padding: 0 .4rem; } .me-leg .me-furo { width: auto; cursor: default; }
+details.pn-mapa { display: block; min-width: 0; } .me-wrap { max-height: 78vh; overflow: auto; border-radius: 0; border: 1px solid #8c8c8c; background: #fff; }
+table.mini-esc { width: 100%; min-width: 1080px; table-layout: fixed; border-collapse: separate; border-spacing: 0; font: 700 10px/1.25 Arial, Helvetica, sans-serif; color: #111; background: #fff; } .mini-esc col.c-p { width: 132px; }
+.mini-esc th, .mini-esc td { border-right: 1px solid #c4c9d0; border-bottom: 1px solid #c4c9d0; padding: 1px 2px; text-align: center; vertical-align: middle; height: 17px; } .mini-esc td.noite { background: #f2f3f5; border-right: 2px solid #5a6472; }
+.mini-esc thead th { position: sticky; top: 0; z-index: 3; background: #bcd6f3; border-color: #8c8c8c; } .mini-esc thead tr:nth-child(2) th { top: 33px; height: 15px; font-size: 9px; background: #dbe8f8; } .mini-esc thead tr:nth-child(2) th.noite { border-right: 2px solid #5a6472; } .mini-esc thead tr:first-child th { height: 32px; } .mini-esc th.me-dia { border-right: 2px solid #5a6472; padding: 0; }
+.mini-esc .me-dia button { width: 100%; height: 100%; border: 0; background: none; font: 700 12px Arial, sans-serif; color: #111; cursor: pointer; } .mini-esc .me-dia small { display: block; font-size: 11px; color: #125a26; } .mini-esc .me-dia.n1 { background: #ffefb0; } .mini-esc .me-dia.n1 small { color: #7a4b00; } .mini-esc .me-dia.n2 { background: #f9b9be; } .mini-esc .me-dia.n2 small { color: #7d0711; } .mini-esc .me-dia.n0 { background: #dcf3e2; } .mini-esc .me-dia.hoje button { text-decoration: underline; text-underline-offset: 2px; }
+.mini-esc tbody th, .mini-esc thead th:first-child:not(.me-dia):not(.dia) { position: sticky; left: 0; z-index: 2; background: #fff; border-right: 2px solid #5a6472; overflow: hidden; text-overflow: ellipsis; } .mini-esc thead th[rowspan] { z-index: 4 !important; background: #bcd6f3 !important; }
+.mini-esc tr.me-sec > * { background: #bcd6f3 !important; color: #1f3d66; } .mini-esc tr.me-sec td { border-right: 2px solid #5a6472; } .mini-esc tr.me-sec td.falta { color: #b00000; background: #f6d4d4 !important; }
+.me-gm { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .me-gm.he { background: #93c47d; color: #111; border-radius: 2px; } .me-rondas { display: block; background: #ff0; font-size: 9px; } .mini-esc td.me-fa { color: #fff; background: #555; } .mini-esc td.tem-furo { background: #ffe9ea; }
+.me-furo { display: block; width: 100%; border: 0; border-radius: 3px; background: #d0121f; color: #fff; font: 700 10px/1.5 Arial, sans-serif; padding: 0 .3rem; cursor: pointer; white-space: nowrap; } button.me-furo:hover { background: #8f0b15; } .me-vazio { padding: 1rem !important; font-size: 13px; color: #125a26; }
 .fila { gap: .8rem; }
 .pdia header { display: flex; align-items: baseline; gap: .5rem; border-bottom: 1px solid var(--line-strong); padding-bottom: .25rem; }
 .pdia header h3 { font: 500 .95rem var(--f-grid); text-transform: capitalize; letter-spacing: 0; color: var(--ink); }
@@ -875,7 +872,11 @@ body[data-view="quadro"] main > .barra:first-child, body[data-view="folha"] main
 .zoom-seg { display: inline-flex; align-items: center; gap: .2rem; border: 1px solid var(--line-strong); border-radius: 7px; padding: 0 .2rem; background: var(--surface); font-size: .8rem; }
 .zoom-seg button { border: 0; background: none; font-size: 1.05rem; width: 1.7rem; cursor: pointer; } .zoom-seg span { min-width: 2.6rem; text-align: center; }
 .formula { flex: 1 1 100%; display: flex; align-items: center; gap: .5rem; border: 1px solid #c8c8c8; background: #fff; color: #111; border-radius: 4px; padding: .2rem .5rem; font: 13px Arial, Helvetica, sans-serif; min-height: 28px; }
-.formula .fx { font: italic 700 13px Georgia, serif; color: #217346; border-right: 1px solid #ddd; padding-right: .5rem; }
+.formula.com-cmd { padding: 0 .5rem 0 0; gap: .7rem; } .formula.com-cmd:focus-within { border-color: #217346; box-shadow: 0 0 0 2px rgba(33,115,70,.25); }
+.formula .cmd { flex: 1 1 60%; max-width: none; gap: 0; order: 0; } .formula .cmd-rot { background: #217346; color: #fff; align-self: stretch; display: flex; align-items: center; padding: 0 .7rem; border-radius: 3px 0 0 3px; letter-spacing: 0; text-transform: none; font-size: .88rem; }
+.formula .cmd input { border: 0; background: none; color: #111; font: 15px Arial, Helvetica, sans-serif; padding: .4rem .6rem; outline: none; } .formula .cmd kbd { display: none; } .formula .cmd-prev { color: var(--ink); right: auto; width: min(100%, 720px); min-width: min(90vw, 420px); font-family: var(--f-ui); }
+.formula.com-cmd #formula-txt { flex: 0 1 auto; max-width: 45%; color: #555; border-left: 1px solid #ddd; padding-left: .7rem; } .formula.com-cmd #formula-txt:empty { display: none; }
+@media (max-width: 760px) { .formula.com-cmd #formula-txt { display: none; } }
 #formula-txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 body.modo-folha main { gap: .5rem; }
@@ -1179,8 +1180,6 @@ table.quadro tr.secao.grupo th { border-left-color: var(--gold); }
 .sem-insp { background: var(--furo-forte); color: #fff; padding: 0 .35rem; border-radius: 3px; }
 /* Mês e horas: quem passa do teto */
 table.mes td.alerta { color: var(--furo); font-weight: 700; background: var(--furo-bg); }
-/* mapa da semana */
-.mapa td.m-furo button { background: var(--furo-forte); color: #fff; font-weight: 800; }
 /* botões primários um pouco mais vivos */
 .btn.pri { background: var(--accent); border-color: var(--accent); }
 .btn.pri:hover { filter: brightness(1.1); }
@@ -1243,7 +1242,7 @@ body[data-view="padroes"] table.quadro.padrao td.dia { background: #fbf9ff; } bo
   </nav>
   <div class="cmd">
     <label for="cmd" class="cmd-rot">Lançar</label>
-    <input id="cmd" type="text" autocomplete="off" spellcheck="false" placeholder="folga kraemer 28/11 · he couto hoje 19-01 vtr 1317" aria-describedby="cmd-prev">
+    <input id="cmd" type="text" autocomplete="off" spellcheck="false" placeholder="Escreva o que quer lançar. Ex.: folga silva 28/11" aria-describedby="cmd-prev">
     <kbd>/</kbd>
     <div id="cmd-prev" class="cmd-prev" hidden></div>
   </div>

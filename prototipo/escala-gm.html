@@ -543,20 +543,17 @@ table.hist-ev td.num { white-space: nowrap; color: var(--muted); }
 
 /* semana */
 .cols-pend { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: .9rem; align-items: start; }
-.mapa-wrap { border: 0; }
-table.mapa { font-family: var(--f-grid); font-size: .8rem; border-collapse: separate; border-spacing: 2px; width: auto; }
-table.mapa thead th { font-size: .72rem; color: var(--muted); font-weight: 600; text-align: center; white-space: nowrap; padding: 0 .15rem; }
-table.mapa thead th.hoje { color: var(--accent); }
-table.mapa thead th.sub { font-size: .62rem; }
-table.mapa tbody th { text-align: left; font-weight: 600; white-space: nowrap; padding-right: .5rem; max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
-table.mapa tr.secao th { font-size: .66rem; letter-spacing: .1em; color: var(--accent); padding-top: .5rem; }
-table.mapa td { width: 1.5rem; height: 1.4rem; text-align: center; border-radius: 4px; padding: 0; }
-table.mapa td.dia { } table.mapa td.noite { }
-td.m-na { background: transparent; }
-td.m-ok { background: var(--accent-soft); color: var(--ok); font-size: .55rem; }
-td.m-fa { background: var(--line); color: var(--muted); font-size: .6rem; font-weight: 700; }
-td.m-furo button { width: 100%; height: 100%; border: 0; border-radius: 4px; background: var(--furo); color: var(--surface); font: 700 .75rem var(--f-num); cursor: pointer; }
-td.m-furo button:hover { outline: 2px solid var(--ink); }
+/* mini escala da semana: mesma cara da folha, em tamanho menor (sempre clara, como a folha) */
+.me-barra { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: .5rem 0; } .me-barra .datas b { min-width: 7.5rem; text-align: center; } .me-leg { display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: var(--muted); } .me-leg i { font-style: normal; } .me-leg .me-gm { margin-left: .7rem; padding: 0 .4rem; } .me-leg .me-furo { width: auto; cursor: default; }
+details.pn-mapa { display: block; min-width: 0; } .me-wrap { max-height: 78vh; overflow: auto; border-radius: 0; border: 1px solid #8c8c8c; background: #fff; }
+table.mini-esc { width: 100%; min-width: 1080px; table-layout: fixed; border-collapse: separate; border-spacing: 0; font: 700 10px/1.25 Arial, Helvetica, sans-serif; color: #111; background: #fff; } .mini-esc col.c-p { width: 132px; }
+.mini-esc th, .mini-esc td { border-right: 1px solid #c4c9d0; border-bottom: 1px solid #c4c9d0; padding: 1px 2px; text-align: center; vertical-align: middle; height: 17px; } .mini-esc td.noite { background: #f2f3f5; border-right: 2px solid #5a6472; }
+.mini-esc thead th { position: sticky; top: 0; z-index: 3; background: #bcd6f3; border-color: #8c8c8c; } .mini-esc thead tr:nth-child(2) th { top: 33px; height: 15px; font-size: 9px; background: #dbe8f8; } .mini-esc thead tr:nth-child(2) th.noite { border-right: 2px solid #5a6472; } .mini-esc thead tr:first-child th { height: 32px; } .mini-esc th.me-dia { border-right: 2px solid #5a6472; padding: 0; }
+.mini-esc .me-dia button { width: 100%; height: 100%; border: 0; background: none; font: 700 12px Arial, sans-serif; color: #111; cursor: pointer; } .mini-esc .me-dia small { display: block; font-size: 11px; color: #125a26; } .mini-esc .me-dia.n1 { background: #ffefb0; } .mini-esc .me-dia.n1 small { color: #7a4b00; } .mini-esc .me-dia.n2 { background: #f9b9be; } .mini-esc .me-dia.n2 small { color: #7d0711; } .mini-esc .me-dia.n0 { background: #dcf3e2; } .mini-esc .me-dia.hoje button { text-decoration: underline; text-underline-offset: 2px; }
+.mini-esc tbody th, .mini-esc thead th:first-child:not(.me-dia):not(.dia) { position: sticky; left: 0; z-index: 2; background: #fff; border-right: 2px solid #5a6472; overflow: hidden; text-overflow: ellipsis; } .mini-esc thead th[rowspan] { z-index: 4 !important; background: #bcd6f3 !important; }
+.mini-esc tr.me-sec > * { background: #bcd6f3 !important; color: #1f3d66; } .mini-esc tr.me-sec td { border-right: 2px solid #5a6472; } .mini-esc tr.me-sec td.falta { color: #b00000; background: #f6d4d4 !important; }
+.me-gm { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .me-gm.he { background: #93c47d; color: #111; border-radius: 2px; } .me-rondas { display: block; background: #ff0; font-size: 9px; } .mini-esc td.me-fa { color: #fff; background: #555; } .mini-esc td.tem-furo { background: #ffe9ea; }
+.me-furo { display: block; width: 100%; border: 0; border-radius: 3px; background: #d0121f; color: #fff; font: 700 10px/1.5 Arial, sans-serif; padding: 0 .3rem; cursor: pointer; white-space: nowrap; } button.me-furo:hover { background: #8f0b15; } .me-vazio { padding: 1rem !important; font-size: 13px; color: #125a26; }
 .fila { gap: .8rem; }
 .pdia header { display: flex; align-items: baseline; gap: .5rem; border-bottom: 1px solid var(--line-strong); padding-bottom: .25rem; }
 .pdia header h3 { font: 500 .95rem var(--f-grid); text-transform: capitalize; letter-spacing: 0; color: var(--ink); }
@@ -882,7 +879,11 @@ body[data-view="quadro"] main > .barra:first-child, body[data-view="folha"] main
 .zoom-seg { display: inline-flex; align-items: center; gap: .2rem; border: 1px solid var(--line-strong); border-radius: 7px; padding: 0 .2rem; background: var(--surface); font-size: .8rem; }
 .zoom-seg button { border: 0; background: none; font-size: 1.05rem; width: 1.7rem; cursor: pointer; } .zoom-seg span { min-width: 2.6rem; text-align: center; }
 .formula { flex: 1 1 100%; display: flex; align-items: center; gap: .5rem; border: 1px solid #c8c8c8; background: #fff; color: #111; border-radius: 4px; padding: .2rem .5rem; font: 13px Arial, Helvetica, sans-serif; min-height: 28px; }
-.formula .fx { font: italic 700 13px Georgia, serif; color: #217346; border-right: 1px solid #ddd; padding-right: .5rem; }
+.formula.com-cmd { padding: 0 .5rem 0 0; gap: .7rem; } .formula.com-cmd:focus-within { border-color: #217346; box-shadow: 0 0 0 2px rgba(33,115,70,.25); }
+.formula .cmd { flex: 1 1 60%; max-width: none; gap: 0; order: 0; } .formula .cmd-rot { background: #217346; color: #fff; align-self: stretch; display: flex; align-items: center; padding: 0 .7rem; border-radius: 3px 0 0 3px; letter-spacing: 0; text-transform: none; font-size: .88rem; }
+.formula .cmd input { border: 0; background: none; color: #111; font: 15px Arial, Helvetica, sans-serif; padding: .4rem .6rem; outline: none; } .formula .cmd kbd { display: none; } .formula .cmd-prev { color: var(--ink); right: auto; width: min(100%, 720px); min-width: min(90vw, 420px); font-family: var(--f-ui); }
+.formula.com-cmd #formula-txt { flex: 0 1 auto; max-width: 45%; color: #555; border-left: 1px solid #ddd; padding-left: .7rem; } .formula.com-cmd #formula-txt:empty { display: none; }
+@media (max-width: 760px) { .formula.com-cmd #formula-txt { display: none; } }
 #formula-txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 body.modo-folha main { gap: .5rem; }
@@ -1186,8 +1187,6 @@ table.quadro tr.secao.grupo th { border-left-color: var(--gold); }
 .sem-insp { background: var(--furo-forte); color: #fff; padding: 0 .35rem; border-radius: 3px; }
 /* Mês e horas: quem passa do teto */
 table.mes td.alerta { color: var(--furo); font-weight: 700; background: var(--furo-bg); }
-/* mapa da semana */
-.mapa td.m-furo button { background: var(--furo-forte); color: #fff; font-weight: 800; }
 /* botões primários um pouco mais vivos */
 .btn.pri { background: var(--accent); border-color: var(--accent); }
 .btn.pri:hover { filter: brightness(1.1); }
@@ -1250,7 +1249,7 @@ body[data-view="padroes"] table.quadro.padrao td.dia { background: #fbf9ff; } bo
   </nav>
   <div class="cmd">
     <label for="cmd" class="cmd-rot">Lançar</label>
-    <input id="cmd" type="text" autocomplete="off" spellcheck="false" placeholder="folga kraemer 28/11 · he couto hoje 19-01 vtr 1317" aria-describedby="cmd-prev">
+    <input id="cmd" type="text" autocomplete="off" spellcheck="false" placeholder="Escreva o que quer lançar. Ex.: folga silva 28/11" aria-describedby="cmd-prev">
     <kbd>/</kbd>
     <div id="cmd-prev" class="cmd-prev" hidden></div>
   </div>
@@ -2510,7 +2509,14 @@ function alinharFolha() {
   });
 }
 if (typeof window !== "undefined") { window.addEventListener("beforeprint", () => ui.view === "folha" && alinharFolha()); window.addEventListener("resize", () => ui.view === "folha" && alinharFolha()); }
+// No Quadro (modo folha) o campo "Lançar" fica na barra da data; nas outras telas ele mora no topo e abre com "/"
+function moverLancar(paraBarra) {
+  const c = document.querySelector(".cmd"), dest = paraBarra ? document.querySelector("#formula.com-cmd") : null, topo = document.querySelector("header.app .ferr");
+  if (!c || !topo || (paraBarra && !dest)) return;
+  if (dest) dest.prepend(c); else if (!c.closest("header.app")) topo.before(c);
+}
 function render() {
+  const cmdFoco = document.activeElement?.id === "cmd"; moverLancar(false);
   document.querySelectorAll("[data-nav]").forEach((a) => a.setAttribute("aria-current", a.dataset.nav === ui.view ? "page" : "false"));
   if (SERVIDOR && (!ui.pronto || ui.vazio)) { $("#main").innerHTML = telaServidor(); $("#drawer").hidden = true; $("#veu").hidden = true; return; }
   if (!podeView(ui.view)) { ui.view = P().views[0]; ui.drawer = null; history.replaceState(null, "", "#" + ui.view); }
@@ -2539,6 +2545,7 @@ function render() {
   document.body.dataset.view = ui.view;
   document.body.classList.toggle("modo-folha", modoFolha());
   desenharPlanilha();
+  moverLancar(true); if (cmdFoco) $("#cmd").focus();
   const esc0 = $("#marca-escudo"); if (esc0 && data.config?.brasoes?.esq && !esc0.querySelector("img")) esc0.innerHTML = `<img src="${data.config.brasoes.esq}" alt="">`;
   const hdr = document.querySelector("header.app"); if (hdr) document.documentElement.style.setProperty("--hdr", hdr.offsetHeight + "px");
   if (modoFolha()) ajustarCongelar();
@@ -2745,7 +2752,7 @@ function vQuadro() {
     <div class="equipes">
       ${[...eqDia, ...eqNoite].map((e) => `<button class="eq ${equipe(e).periodo}" data-act="pop-insp" data-equipe="${e}" title="Clique para trocar o inspetor"><b>${esc(rotuloEquipe(equipe(e)))}</b> ${cd.inspetores.get(e) === "" ? `<span class="sem-insp">sem inspetor</span>` : esc(cd.inspetores.get(e) || equipe(e).inspetor || "")}</button>`).join("")}
     </div>
-    ${modoFolha() ? `<div class="formula" id="formula" aria-live="polite"><span class="fx">fx</span><span id="formula-txt">Clique numa célula para ver os detalhes · digite um nome para escalar · botão direito para mais opções</span></div>` : ""}
+    ${modoFolha() ? `<div class="formula ${soVer() ? "" : "com-cmd"}" id="formula"><span id="formula-txt" aria-live="polite">${soVer() ? "Clique numa célula para ver os detalhes" : ""}</span></div>` : ""}
   </div>
   <div class="faixa">
     <span class="${furosTotal ? "ruim" : "bom"}"><b>${furosTotal}</b> ${furosTotal === 1 ? "vaga descoberta" : "vagas descobertas"}</span>
@@ -3773,28 +3780,34 @@ function vPendencias() {
     ${painelDoDia(sel, modo)}
   </div>
   <div class="pn-baixo">${painelFolgas(m)}${painelHE(m)}</div>
-  <details class="painel pn-mapa" id="pn-mapa" ${ui.mapaAberto ? "open" : ""}><summary>Ver posto por posto, nos 7 dias a partir de ${ddmm(ui.dia)}</summary>${ui.mapaAberto ? mapaSemana() : ""}</details>`;
+  <details class="painel pn-mapa" id="pn-mapa" ${ui.mapaAberto ? "open" : ""}><summary>Ver a escala da semana inteira, com os furos de cada dia</summary>${ui.mapaAberto ? mapaSemana() : ""}</details>`;
 }
+// Mini escala: a folha da semana inteira numa tela só, com os nomes de dia e de noite e cada furo em vermelho
 function mapaSemana() {
-  const dias = Array.from({ length: 7 }, (_, i) => somaDias(ui.dia, i)), porDia = dias.map((d) => ({ d, cd: calcularDia(data, d) }));
-  const postos = data.postos.filter((p) => p.ativo !== false && !p.so && !p.de && p.vagas && Object.values(p.vagas).some(Boolean));
+  const dias = Array.from({ length: 7 }, (_, i) => somaDias(ui.dia, i)), porDia = dias.map((d) => ({ d, cd: calcularDia(data, d), pan: panoramaDia(d) })), soFuros = !!ui.mapaFuros;
+  const postos = data.postos.filter((p) => (p.ativo !== false && !p.so && !p.de && (p.rondas || (p.vagas && Object.values(p.vagas).some(Boolean)))) || porDia.some(({ cd }) => cd.furos.some((x) => x.posto === p.id)));
+  const furosDe = (cd, p, ts) => cd.furos.filter((x) => x.posto === p.id && ts.includes(x.turno)), quantos = (fs) => (fs.length ? Math.max(...fs.map((x) => x.faltam)) : 0);
+  const fSel = (fs) => { const a = TURNOS.find((t) => t.id === fs[0].turno), b = TURNOS.find((t) => t.id === fs.at(-1).turno); return `${fmtHm(a.ini)} às ${fmtHm(b.fim)}`; };
+  const celula = (p, { d, cd }, [per, ts]) => {
+    const onde = `${p.nome} · ${SEMANA[diaSemana(d)].toLowerCase()} ${ddmm(d)} ${per === "dia" ? "de dia" : "à noite"}`, fs = furosDe(cd, p, ts), n = quantos(fs), lim = ts.map((t) => TURNOS.find((x) => x.id === t));
+    if (cd.fa.some((o) => o.posto === p.id)) return `<td class="${per} me-fa" title="${esc(onde)}: fora de atividade">FA</td>`;
+    const des = cd.designacoes.filter((x) => x.posto === p.id && x.gm && sobrepoe(x.ini, x.fim, lim[0].ini, lim[1].fim) >= Math.min(180, x.fim - x.ini)), gms = new Map();
+    for (const x of des) { const g = gms.get(x.gm) || { he: true, h: [] }; if (x.nat !== "he" || x.fixa) g.he = false; g.h.push(`${fmtHm(x.ini)}–${fmtHm(x.fim)}`); gms.set(x.gm, g); }
+    const nomes = [...gms].map(([g, x]) => `<span class="me-gm ${x.he ? "he" : ""}" title="${esc(nomeGm(g))} ${x.h.join(" + ")}${x.he ? " · hora extra" : ""}">${esc(nomeGm(g))}</span>`).join("");
+    const furo = n ? `<button class="me-furo" data-act="pend-abrir" data-dia="${d}" data-posto="${p.id}" data-turno="${fs[0].turno}" title="${esc(onde)}: ${n === 1 ? "falta 1 GM" : `faltam ${n} GMs`}, das ${fSel(fs)}. Clique para resolver" aria-label="${esc(onde)}: ${n === 1 ? "falta 1" : `faltam ${n}`}">${n === 1 ? "FALTA 1" : `FALTAM ${n}`}</button>` : "";
+    return `<td class="${per} ${n ? "tem-furo" : ""}">${nomes}${furo}${!nomes && !n && p.rondas ? `<span class="me-rondas" title="VTR/rondas frequentes">RONDAS</span>` : ""}</td>`;
+  };
   const linhas = data.secoes.map((s) => {
-    const ps = postos.filter((p) => p.secao === s.id);
+    const ps = postos.filter((p) => p.secao === s.id && (!soFuros || porDia.some(({ cd }) => cd.furos.some((x) => x.posto === p.id))));
     if (!ps.length) return "";
-    return `<tr class="secao"><th colspan="${1 + dias.length * 2}">${esc(s.nome)}</th></tr>` + ps.map((p) => `<tr><th scope="row">${esc(p.nome)}</th>${porDia.map(({ d, cd }) => PERIODOS.map(([per, ts]) => {
-      const precisa = ts.some((t) => p.vagas[t]) && !(p.dias && !p.dias.includes(diaSemana(d)));
-      if (!precisa) return `<td class="m-na ${per}"></td>`;
-      if (cd.fa.some((o) => o.posto === p.id)) return `<td class="m-fa ${per}" title="Fora de atividade">FA</td>`;
-      const f = cd.furos.filter((x) => x.posto === p.id && ts.includes(x.turno));
-      if (!f.length) return `<td class="m-ok ${per}" title="${esc(p.nome)} · ${per} ${ddmm(d)} · coberto"><span aria-label="coberto">●</span></td>`;
-      const n = Math.max(...f.map((x) => x.faltam));
-      return `<td class="m-furo ${per}"><button data-act="pend-abrir" data-dia="${d}" data-posto="${p.id}" data-turno="${f[0].turno}" title="${esc(p.nome)} · ${per} ${ddmm(d)} · falta ${n}">${n}</button></td>`;
-    }).join("")).join("")}</tr>`).join("");
+    return `<tr class="me-sec"><th scope="rowgroup">${esc(s.nome)}</th>${porDia.map(({ cd }) => { const n = ps.reduce((t, p) => t + PERIODOS.reduce((u, [, ts]) => u + quantos(furosDe(cd, p, ts)), 0), 0); return `<td colspan="2" class="${n ? "falta" : ""}">${n ? faltamTxt(n).toLowerCase() : ""}</td>`; }).join("")}</tr>`
+      + ps.map((p) => `<tr><th scope="row" title="${esc(p.nome)}">${esc(p.nome)}</th>${porDia.map((x) => PERIODOS.map((per) => celula(p, x, per)).join("")).join("")}</tr>`).join("");
   }).join("");
-
-  return `<p class="dica">● = tem gente. Número vermelho = quantos faltam; clique para resolver. D = dia, N = noite.</p>
-    <div class="tabela-wrap mapa-wrap"><table class="mapa"><thead><tr><th></th>${dias.map((d) => `<th colspan="2" class="${d === ui.dia ? "hoje" : ""}">${SEMANA[diaSemana(d)].slice(0, 3)} ${ddmm(d)}</th>`).join("")}</tr>
-      <tr><th></th>${dias.map(() => `<th class="sub dia">D</th><th class="sub noite">N</th>`).join("")}</tr></thead><tbody>${linhas}</tbody></table></div>`;
+  return `<div class="me-barra"><div class="datas"><button class="ic" data-act="dia" data-n="-7" aria-label="7 dias antes">‹</button><b>${ddmm(dias[0])} a ${ddmm(dias[6])}</b><button class="ic" data-act="dia" data-n="7" aria-label="7 dias depois">›</button></div>
+      ${seletor("mapa-furos", [["", "Todos os postos"], ["1", "Só onde falta gente"]], soFuros ? "1" : "", "Quais postos mostrar")}
+      <span class="me-leg"><i class="me-furo">FALTA 1</i> clique para resolver <i class="me-gm he">NOME</i> hora extra</span></div>
+    <div class="tabela-wrap me-wrap"><table class="mini-esc"><colgroup><col class="c-p">${"<col><col>".repeat(7)}</colgroup><thead><tr><th rowspan="2">POSTO</th>${porDia.map(({ d, pan }) => `<th colspan="2" class="me-dia n${nivelDia(pan)} ${d === hojeBase() ? "hoje" : ""}"><button data-act="ir-dia" data-dia="${d}" title="Abrir o quadro de ${ddmm(d)}">${SEMANA[diaSemana(d)].slice(0, 3).toUpperCase()} ${ddmm(d)}<small>${pan.falta ? faltamTxt(pan.falta).toLowerCase() : "✓ completo"}</small></button></th>`).join("")}</tr>
+      <tr>${dias.map(() => `<th class="dia">DIA</th><th class="noite">NOITE</th>`).join("")}</tr></thead><tbody>${linhas || `<tr><td colspan="15" class="me-vazio">✓ Nenhum posto com furo nestes 7 dias.</td></tr>`}</tbody></table></div>`;
 }
 
 // ---------- AJUSTES ----------
@@ -3908,7 +3921,7 @@ function lancarComando() {
   const o = { id: novoId(), tipo: r.tipo, de: r.de };
   for (const k of ["gm", "substituto", "ate", "ini", "fim", "posto", "req"]) if (r[k]) o[k] = r[k];
   mudar(`Lançado: ${TIPOS[r.tipo]}${o.gm ? " · " + nomeGm(o.gm) : ""} · ${ddmm(o.de)}${o.ate && o.ate !== o.de ? " a " + ddmm(o.ate) : ""}`, () => data.ocorrencias.push(o));
-  inp.value = ""; previaComando("");
+  inp.value = ""; previaComando(""); $("#cmd-prev").hidden = true; // pronto para o próximo, sem tapar a escala
 }
 
 // ---------- PREENCHER SOZINHO ----------
@@ -4766,7 +4779,7 @@ function textoFormula(el) {
     return [cab, nomeGm(d.gm), `${fmtHm(d.ini)}–${fmtHm(d.fim)}`, d.funcao, nat, d.remanejado ? "remanejado" : "", d.req ? `REQ ${d.req}` : "", d.obs].filter(Boolean).join(" · "); }
   return `${cab} · ${td.dataset.av || "vazio"} · digite um nome para escalar`;
 }
-function atualizarFormula(el) { const f = $("#formula-txt"); if (!modoFolha()) return; realcarCelula(el); if (!f) return; const t = textoFormula(el); if (t) f.textContent = t; }
+function atualizarFormula(el) { const f = $("#formula-txt"); if (!modoFolha()) return; realcarCelula(el); if (!f) return; const t = textoFormula(el); if (t) { f.textContent = t; f.title = t; } }
 // linha e coluna da célula selecionada ficam realçadas, como no Excel
 function realcarCelula(el) {
   const td = el.closest?.("table.quadro td[data-turno], table.quadro td[data-pposto]"); if (!td) return;
@@ -6872,6 +6885,7 @@ document.addEventListener("click", (e) => {
     case "pend-he": fecharMenu(); mudar(`${el.dataset.nat === "bh" ? "BH+" : "HE"}: ${nomeGm(el.dataset.gm)} ${el.dataset.ini}–${el.dataset.fim} em ${postoPorId(el.dataset.posto).nome} (${ddmm(el.dataset.dia)})`, () => data.ocorrencias.push({ id: novoId(), tipo: el.dataset.nat === "bh" ? "BH_MAIS" : "HE", gm: el.dataset.gm, de: el.dataset.dia, ini: el.dataset.ini, fim: el.dataset.fim, posto: el.dataset.posto, req: el.dataset.req || "", ...(el.dataset.fn ? { funcao: el.dataset.fn } : {}) })); break;
     case "pn-dia": { ui.dia = el.dataset.dia; ui.mes = mesDe(ui.dia); ui.plano = null; if (el.dataset.modo) ui.pnModo = el.dataset.modo; render();
       const pn = $(".pn-dia"); if (pn) { if (!semAnim()) pn.animate([{ opacity: 0.2, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], { duration: 200, easing: "ease-out" }); const r = pn.getBoundingClientRect(); if (r.top < 0 || r.top > innerHeight * 0.6) pn.scrollIntoView({ behavior: semAnim() ? "auto" : "smooth", block: "start" }); } return; }
+    case "mapa-furos": ui.mapaFuros = el.dataset.m; render(); return;
     case "mes-modo": ui.mesModo = el.dataset.m; render(); return;
     case "fr-menu": { const r = el.getBoundingClientRect(), fr = el.dataset.fr; abrirMenu([{ t: "Reservar para um período…", act: "fr-reservar", d: { fr } }, { sep: true }, { t: "Excluir esta viatura…", act: "fr-del", d: { fr } }], r.left, r.bottom + 2, el, {}); return; }
     case "pn-modo": ui.pnModo = el.dataset.m; ui.plano = null; render(); return;
@@ -7104,7 +7118,7 @@ document.addEventListener("change", (e) => {
   else if (id === "fi-semhe") { const g = gmPorId(ui.gm); g.naoFazHE = e.target.checked; data._versao++; salvar(); render(); toast(g.naoFazHE ? `${g.nome} não aparece mais nas sugestões de HE` : `${g.nome} volta às sugestões de HE`); }
 });
 document.addEventListener("input", (e) => {
-  if (e.target.id === "cmd") { previaComando(e.target.value); return; }
+  if (e.target.id === "cmd") { $("#cmd-prev").hidden = false; previaComando(e.target.value); return; }
   if (["p-ini", "p-fim", "c-req"].includes(e.target.id)) { previaHora(); return; }
   if (e.target.id === "p-busca") { const q = norm(e.target.value.trim()); document.querySelectorAll("#p-lista li").forEach((li, i) => { li.hidden = q ? !li.dataset.nome.includes(q) : i >= 6; }); return; }
   const map = { "f-busca": ".sug li", "m-busca": "table.mes tbody tr", "lf-busca": "table.lanc tbody tr" };
