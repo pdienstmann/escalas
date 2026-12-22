@@ -221,7 +221,7 @@ function caberNomes(els) {
 // No Quadro cada GM ocupa o quadradinho inteiro: a altura que sobra na célula é dividida entre eles
 function preencherCelulas() {
   const tb = $("table.quadro:not(.padrao)"); if (!tb || !document.body.classList.contains("modo-folha")) return;
-  caberNomes(tb.querySelectorAll(".chip .nm"));
+  caberNomes(tb.querySelectorAll(".chip .nm, .ver-pn"));
   const tds = [...tb.querySelectorAll("td[data-turno]")].map((td) => [td, [...td.children].filter((x) => x.matches(".chip, .rondas"))]).filter(([, l]) => l.length);
   for (const [, l] of tds) for (const x of l) x.style.minHeight = "";
   tds.map(([td, l]) => { const cs = [...td.children].filter((x) => x.offsetHeight && getComputedStyle(x).position !== "absolute"), livre = td.clientHeight - cs.reduce((n, x) => n + x.offsetHeight, 0); return cs.length === l.length && livre > 0 ? l.map((x) => x.offsetHeight + livre / l.length) : []; })
@@ -298,6 +298,8 @@ function render() {
   $("#veu").hidden = !ui.drawer;
   $("#btn-desfazer").disabled = !desfazer.length;
   if (SERVIDOR && ui.view === "ajustes") { carregarHistorico(); carregarAcessos(); }
+  document.body.dataset.view = ui.view;
+  document.body.classList.toggle("modo-folha", modoFolha());
   if (ui.view === "folha") ajustarFolha(); else if (["quadro", "ver"].includes(ui.view)) preencherCelulas();
   if (!soVer()) document.querySelectorAll("table.quadro .secao-btn[data-secao], table.quadro .posto-btn[data-posto]").forEach((x) => { // alça para arrastar e reordenar
     if (x.previousElementSibling?.classList.contains("alca")) return;
@@ -305,8 +307,6 @@ function render() {
     a.title = "Segure e arraste para mudar a ordem"; if (x.dataset.secao) a.dataset.secao = x.dataset.secao; else a.dataset.posto = x.dataset.posto;
     x.before(a);
   });
-  document.body.dataset.view = ui.view;
-  document.body.classList.toggle("modo-folha", modoFolha());
   desenharPlanilha();
   moverLancar(true); if (cmdFoco) $("#cmd").focus();
   const esc0 = $("#marca-escudo"); if (esc0 && data.config?.brasoes?.esq && !esc0.querySelector("img")) esc0.innerHTML = `<img src="${data.config.brasoes.esq}" alt="">`;
