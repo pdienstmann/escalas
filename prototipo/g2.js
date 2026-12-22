@@ -3,16 +3,16 @@
 import { calcularDia, fmtHm } from "./engine.js";
 
 export const G2_MATERIAIS = ["Câmera", "HT", "Spark", "Chaves", "Talonário"];
-export const G2_AREAS = ["CENTRO", "CANUDOS", "SANTO AFONSO", "BOA SAÚDE", "LOMBA GRANDE"];
+export const G2_AREAS = ["CENTRO", "CANUDOS", "SANTO AFONSO", "BOA SAÚDE", "LOMBA GRANDE", "SÃO JORGE", "KEPHAS"];
 export const G2_PODE = { // o que cada setor faz na lista
-  escalante: ["marcar", "tirar", "mat", "vtr", "chegou", "falta", "usando", "enviar", "dispensar", "area", "sempre"],
-  sala: ["marcar", "tirar", "mat", "vtr", "chegou", "falta", "usando", "enviar", "dispensar", "area", "sempre"],
+  escalante: ["marcar", "tirar", "mat", "vtr", "chegou", "falta", "usando", "enviar", "dispensar", "area", "varea", "nunca", "sempre"],
+  sala: ["marcar", "tirar", "mat", "vtr", "chegou", "falta", "usando", "enviar", "dispensar", "area", "varea", "nunca", "sempre"],
   reserva: ["marcar", "tirar", "mat", "chegou", "falta", "sempre"],
   inspetor: ["marcar", "tirar", "mat"],
   gm: ["marcar", "tirar"],
 };
 const g2Norm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
-const G2_TOKENS = { CENTRO: /\bCENTRO\b/, CANUDOS: /CANUDOS/, "SANTO AFONSO": /S(AN)?TO\.? ?AFON|S\. ?AFONSO/, "BOA SAÚDE": /BOA SAUDE|B\. ?SAUDE/, "LOMBA GRANDE": /LOMBA/ };
+const G2_TOKENS = { CENTRO: /\bCENTRO\b/, CANUDOS: /CANUDOS/, "SANTO AFONSO": /S(AN)?TO\.? ?AFON|S\. ?AFONSO/, "BOA SAÚDE": /BOA SAUDE|B\. ?SAUDE/, "LOMBA GRANDE": /LOMBA/, "SÃO JORGE": /S(AO|\.)? ?JORGE/, KEPHAS: /KEPHAS/ };
 export const g2AreasDoTexto = (t) => { const x = g2Norm(t); return G2_AREAS.filter((a) => G2_TOKENS[a].test(x)); };
 export const g2Id = (dia, posto, fim) => `${dia}|${posto}|${fim}`;
 export const g2EhVtr = (p) => p?.tipo === "vtr" || p?.tipo === "moto";
@@ -39,18 +39,24 @@ export function g2Viaturas(data, dia, linhas = {}) {
   const cd = calcularDia(data, dia), nome = new Map(data.gms.map((g) => [g.id, g.nome]));
   return data.postos.filter(g2EhVtr).map((p) => {
     const ds = cd.designacoes.filter((d) => d.posto === p.id), u = linhas[`v|${dia}|${p.id}`]?.usando || {}, fa = cd.fa.find((o) => o.posto === p.id), sub = g2Sub(p, cd);
-    return { id: p.id, tipo: p.tipo, escala: g2NomePosto(p, cd), nome: u.nome || g2NomePosto(p, cd).replace(/^(NOITE|DIA) /, ""), sub, areas: g2AreasDoTexto(sub), fa: fa ? (fa.tipo === "FA" ? "em FA" : "fora do serviço") : "",
+    return { id: p.id, tipo: p.tipo, escala: g2NomePosto(p, cd), nome: u.nome || g2NomePosto(p, cd).replace(/^(NOITE|DIA) /, ""), sub, areas: sub === (p.sub ?? "") && linhas.cfg?.varea?.[p.id] ? linhas.cfg.varea[p.id] : g2AreasDoTexto(sub), // área trocada no dia vale pelo texto do dia
+      fa: fa ? (fa.tipo === "FA" ? "em FA" : "fora do serviço") : "",
       ini: ds.length ? Math.min(...ds.map((d) => d.ini)) : null, fim: ds.length ? Math.max(...ds.map((d) => d.fim)) : null, ds,
-      gente: (h) => u.gente || [...new Map(ds.filter((d) => h == null || (d.ini <= h && d.fim >= h)).map((d) => [d.gm, d.funcao])).entries()].map(([g, f]) => `${nome.get(g) || "?"}${f === "Motorista" ? " (motorista)" : ""}`).join(" e ") };
+      gente: (h) => u.gente || [...new Map(ds.filter((d) => h == null || (d.ini <= h && d.fim >= h && !(d.fim === h && ds.some((x) => x.ini === h)))) // na rendição, vale quem está entrando
+       .map((d) => [d.gm, d.funcao])).entries()].map(([g, f]) => `${nome.get(g) || "?"}${f === "Motorista" ? " (motorista)" : ""}`).join(" e ") };
   });
 }
-export const g2EmServico = (v, h) => v.ds.some((d) => d.ini <= h + 30 && d.fim >= h - 30);
-export const g2Area = (linhas, p) => { const a = linhas.cfg?.area?.[p.id]; return a != null ? a : g2AreasDoTexto(p.nome)[0] || ""; };
+// só recolhe quem está em serviço na hora em que o posto encerra: não pode ter saído antes nem entrar depois
+export const g2EmServico = (v, h) => v.ds.some((d) => d.ini <= h && d.fim >= h);
+export const g2SaiDaRua = (v, h) => Math.max(-1, ...v.ds.filter((d) => d.ini <= h && d.fim >= h).map((d) => d.fim)); // até quando ela segue na rua
+export const g2AreasPosto = (linhas, p) => { const a = linhas.cfg?.area?.[p.id]; return Array.isArray(a) ? a : a != null ? [a].filter(Boolean) : g2AreasDoTexto(p.nome); };
+export const g2Nunca = (linhas, posto) => !!linhas.cfg?.nunca?.includes(posto);
 // sugestão de viatura: a área do posto pesa mais; depois quem costuma buscar ali; depois quem tem menos paradas
 export function g2Sugerir(data, dia, linhas, posto, fim, vtrs = g2Viaturas(data, dia, linhas)) {
   const p = data.postos.find((x) => x.id === posto); if (!p) return null;
-  const area = g2Area(linhas, p), hab = linhas.cfg?.hab?.[posto] || {}, carga = (id) => Object.values(linhas).filter((i) => i?.posto && i.dia === dia && i.vtr === id && i.fim === fim && i.estado === "pedido").length;
-  const l = vtrs.filter((v) => v.tipo === "vtr" && !v.fa && g2EmServico(v, fim)).map((v) => ({ v, n: (area && v.areas.includes(area) ? 10 + (/ESCOLA/.test(g2Norm(v.sub)) ? 0 : 2) : 0) + Math.min(6, hab[v.id] || 0) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n || carga(a.v.id) - carga(b.v.id));
+  const areas = g2AreasPosto(linhas, p), hab = linhas.cfg?.hab?.[posto] || {}, carga = (id) => Object.values(linhas).filter((i) => i?.posto && i.dia === dia && i.vtr === id && i.fim === fim && i.estado === "pedido").length;
+  const l = vtrs.filter((v) => v.tipo === "vtr" && !v.fa && g2EmServico(v, fim)).map((v) => { const a = areas.findIndex((x) => v.areas.includes(x)), h = Math.min(6, hab[v.id] || 0); return { v, a, n: a < 0 && !h ? 0 : (a >= 0 ? 10 : 0) + h + (/ESCOLA/.test(g2Norm(v.sub)) ? 0 : 2) + (g2SaiDaRua(v, fim) >= fim + 30 ? 3 : 0) }; }) // com folga para levar até a reserva pesa mais do que quem encerra na mesma hora
+    .filter((x) => x.n > 0).sort((a, b) => b.n - a.n || carga(a.v.id) - carga(b.v.id) || a.a - b.a);
   return l[0]?.v || null;
 }
 export const g2Itens = (linhas, dia) => Object.values(linhas).filter((i) => i?.posto && i.dia === dia && i.estado !== "cancelado").sort((a, b) => a.fim - b.fim);
@@ -89,7 +95,7 @@ export function g2Lembretes(data, dia, linhas, agora, saidas = g2Saidas(data, di
   if (agora == null) return [];
   const its = g2Itens(linhas, dia), disp = linhas[`d|${dia}`]?.horas || [];
   return [...new Set([...saidas.map((s) => s.fim), ...its.map((i) => i.fim)])].sort((a, b) => a - b).filter((h) => h - agora <= 180 && h - agora >= -90).map((h) => {
-    const g = its.filter((i) => i.fim === h), ab = g.filter((i) => i.estado === "pedido"), sair = saidas.filter((s) => s.fim === h && !s.rende.length && !g.some((i) => i.id === s.id));
+    const g = its.filter((i) => i.fim === h), ab = g.filter((i) => i.estado === "pedido"), sair = saidas.filter((s) => s.fim === h && !s.rende.length && !g2Nunca(linhas, s.posto) && !g.some((i) => i.id === s.id));
     const semVtr = ab.filter((i) => !i.vtr).length, semMsg = ab.filter((i) => i.vtr && !linhas[`v|${dia}|${i.vtr}`]?.envio?.itens.some((x) => x.id === i.id)).length;
     return { h, falta: h - agora, pedidos: g.length, semVtr, semMsg, sair: sair.length, marcar: !g.length && sair.length > 0 && h > agora && !disp.includes(h) };
   }).filter((x) => x.semVtr || x.semMsg || x.marcar);
@@ -129,7 +135,8 @@ export function g2Aplicar(linhas, op, { quem, setor, quando }) {
     return [k, "cfg", ...v.envio.itens.map((x) => x.id).filter((id) => linhas[id])];
   }
   if (op.a === "dispensar") { if (!diaOk(op.dia)) throw new Error("Dia inválido."); const k = `d|${op.dia}`, h = Number(op.fim), l = new Set(linhas[k]?.horas || []); op.sim === false ? l.delete(h) : l.add(h); linhas[k] = { dia: op.dia, horas: [...l] }; return [k]; }
-  if (op.a === "area") { (cfg().area ||= {})[txt(op.posto, 64)] = G2_AREAS.includes(op.area) ? op.area : ""; return ["cfg"]; }
+  if (op.a === "area" || op.a === "varea") { (cfg()[op.a] ||= {})[txt(op.posto, 64)] = (Array.isArray(op.areas) ? op.areas : []).filter((x, n, l) => G2_AREAS.includes(x) && l.indexOf(x) === n); return ["cfg"]; }
+  if (op.a === "nunca") { const s = new Set(cfg().nunca || []), p = txt(op.posto, 64); if (op.sim) { s.add(p); cfg().sempre = (cfg().sempre || []).filter((x) => x !== p); } else s.delete(p); cfg().nunca = [...s]; return ["cfg"]; }
   if (op.a === "sempre") { const s = new Set(cfg().sempre || []); op.sim ? s.add(txt(op.posto, 64)) : s.delete(op.posto); cfg().sempre = [...s]; return ["cfg"]; }
   const i = linhas[op.id]; if (!i?.posto || i.estado === "cancelado") throw new Error("Este pedido não existe mais. A lista foi atualizada.");
   if (op.a === "tirar") {
