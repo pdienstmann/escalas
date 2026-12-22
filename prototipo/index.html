@@ -838,6 +838,10 @@ body[data-view="quadro"] main > .barra:first-child, body[data-view="folha"] main
   body[data-view="quadro"] main > .barra:first-child .datas .ic { min-width: 38px; min-height: 36px; }
 }
 @media print { body main > .barra:first-child { position: static; box-shadow: none; } }
+/* viatura com 1 GM só: aviso na célula; "deixar com 1" libera só naquele dia */
+.deixar-um, .um-ok { border: 1px solid #b9c0ca; background: #fff; color: #33404f; border-radius: 9px; font: 600 10.5px/1.4 Arial, sans-serif; padding: 0 .5rem; cursor: pointer; } .deixar-um:hover, button.um-ok:hover { border-color: #1b58b8; color: #1b58b8; } .um-ok { display: table; margin: 1px auto; border-style: dashed; color: #5a6472; }
+table.quadro td:has(> .deixar-um) { text-align: center; } body.modo-folha table.quadro button.furo.um-gm { display: inline-block; width: auto; background: #ffe08a; color: #7a1500; border-radius: 3px; padding: 1px 6px; margin: 1px 4px 1px 0; } body.modo-folha table.quadro button.furo.um-gm:hover { background: #ffd04d; } .so1 { color: #a33a00; } button.furo.um-gm::before { display: none !important; }
+@media print { .deixar-um, .um-ok { display: none; } }
 .sem-mot { display: inline-block; margin: .15rem 0 0 .2rem; font-size: .68rem; font-weight: 700; color: #8a5300; background: #fff1d6; border: 1px dashed #e0a33b; border-radius: 9px; padding: 0 .4rem; }
 @media print { .sem-mot { display: none; } }
 .tag-res { display: inline-flex; align-items: center; gap: .2rem; font-size: .72rem; background: #ede7fb; color: #4b2a8f; border: 1px solid #c9b8f0; border-radius: 9px; padding: 0 .1rem 0 .45rem; margin-right: .3rem; }

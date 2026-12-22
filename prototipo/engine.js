@@ -282,32 +282,40 @@ export function calcularDia(data, dia) {
     for (const t of TURNOS) if (segs.reduce((x, [a, b]) => x + sobrepoe(a, b, t.ini, t.fim), 0) >= 60) m[t.id] = (m[t.id] || 0) + 1;
     vagaSemanal.set(v.lotacao.posto, m);
   }
-  const furos = [];
-  for (const p of data.postos) {
-    const fimDeSemana = [0, 6].includes(diaSemana(dia));
-    const ajV = ajustesPosto.get(p.id)?.vagas, impl = !ajV && !p.rondas && !p.dias && fimDeSemana ? vagaSemanal.get(p.id) : null; // só no fim de semana: nos dias úteis o nº de GMs varia
-    if (fa.has(p.id) || !(ajV || p.vagas || impl)) continue;
-    if (p.dias && !p.dias.includes(diaSemana(dia))) continue;
-    // departamento de segunda a sexta só com GMs da semanal: o número de GMs varia de um dia para outro, sem furo
-    if (p.dias && p.tipo !== "vtr" && soSemanal.get(p.id)) continue;
-    for (const t of TURNOS) {
-      const vagas = Math.max((ajV?.vagas || p.vagas || {})[t.id] || 0, impl?.[t.id] || 0);
-      if (!vagas) continue;
-      // conta quem está no posto por pelo menos metade do turno (18h–06h não cobre o 13–19 por causa de 1h)
-      const minimo = Math.min(180, (t.fim - t.ini) / 2);
-      const somaGm = new Map(); // soma os pedaços do serviço de cada GM (07–12 + 12:30–15:30 + 15:30–18)
-      for (const d of des) if (d.posto === p.id || d.levouVtr === p.id) somaGm.set(d.gm, (somaGm.get(d.gm) || 0) + sobrepoe(d.ini, d.fim, t.ini, t.fim));
-      const ocupantes = new Set([...somaGm].filter(([, m]) => m >= minimo).map(([g]) => g));
-      if (ocupantes.size < vagas) furos.push({ posto: p.id, turno: t.id, faltam: vagas - ocupantes.size });
-    }
-  }
-
   const inspetores = new Map();
   for (const oc of ocs.filter((o) => o.tipo === "INSPETOR")) inspetores.set(oc.equipe, oc.nome);
   // escala mensal dos inspetores de serviço (dia e noite)
   const escInsp = data.inspetores?.[dia];
   if (escInsp) for (const e of data.equipes) if (e.periodo && e.periodo in escInsp && !inspetores.has(e.id)) inspetores.set(e.id, escInsp[e.periodo]); // "" = sem inspetor (afastado)
-  const res = { dia, inspetores, designacoes: des, afastados, furos, alertas, fa: [...fa.values()].filter((o) => o.tipo !== "INATIVO"), ajustesPosto,
+  const furos = [], vagasDia = new Map();
+  for (const p of data.postos) {
+    const fimDeSemana = [0, 6].includes(diaSemana(dia));
+    const ajV = ajustesPosto.get(p.id)?.vagas, impl = !ajV && !p.rondas && !p.dias && fimDeSemana ? vagaSemanal.get(p.id) : null; // só no fim de semana: nos dias úteis o nº de GMs varia
+    const aj = ajustesPosto.get(p.id), dupla = p.tipo === "vtr" && !ajV && !podeUmGm(p, aj?.prefixo?.nome || p.nome), comInsp = dupla && viaturaDoInspetor(p, aj?.area?.sub ?? p.sub);
+    if (fa.has(p.id) || !(ajV || p.vagas || impl || dupla)) continue;
+    if (p.dias && !p.dias.includes(diaSemana(dia))) continue;
+    // departamento de segunda a sexta só com GMs da semanal: o número de GMs varia de um dia para outro, sem furo
+    if (p.dias && p.tipo !== "vtr" && soSemanal.get(p.id)) continue;
+    for (const t of TURNOS) {
+      let vagas = Math.max((ajV?.vagas || p.vagas || {})[t.id] || 0, impl?.[t.id] || 0);
+      if (!vagas && !dupla) continue;
+      // conta quem está no posto por pelo menos metade do turno (18h–06h não cobre o 13–19 por causa de 1h)
+      const minimo = Math.min(180, (t.fim - t.ini) / 2);
+      const somaGm = new Map(); // soma os pedaços do serviço de cada GM (07–12 + 12:30–15:30 + 15:30–18)
+      for (const d of des) if (d.posto === p.id || d.levouVtr === p.id) somaGm.set(d.gm, (somaGm.get(d.gm) || 0) + sobrepoe(d.ini, d.fim, t.ini, t.fim));
+      const ocupantes = new Set([...somaGm].filter(([, m]) => m >= minimo).map(([g]) => g));
+      if (dupla && (vagas || ocupantes.size)) { // tem vaga ou já tem alguém: precisa da dupla
+        const per = t.id === "t2" || t.id === "t3" ? "dia" : "noite", insp = comInsp && data.equipes.some((q) => q.periodo === per && equipesHoje.includes(q.id) && inspetores.get(q.id) !== ""); // sem escala de inspetores lançada, supõe que há um
+        vagas = Math.max(vagas, insp ? 1 : 2);
+      }
+      if (p.tipo === "vtr" && !ajV && !dupla) vagas = Math.min(vagas, 1); // pode andar com 1: com um GM já está completa
+      if (!vagasDia.has(p.id)) vagasDia.set(p.id, {});
+      vagasDia.get(p.id)[t.id] = vagas;
+      if (ocupantes.size < vagas) furos.push({ posto: p.id, turno: t.id, faltam: vagas - ocupantes.size, tem: ocupantes.size });
+    }
+  }
+
+  const res = { dia, vagasDia, inspetores, designacoes: des, afastados, furos, alertas, fa: [...fa.values()].filter((o) => o.tipo !== "INATIVO"), ajustesPosto,
     disposicao: des.filter((d) => d.posto === null), equipes: equipesDoDia(data, dia) };
   void postoPorId;
   cacheDia.set(chave, res);
@@ -597,6 +605,10 @@ export function saldoBH(data, gmId, mes) {
 
 // ---------- pendências e preenchimento automático ----------
 const PERIODOS_P = [["dia", ["t2", "t3"]], ["noite", ["t4", "t1"]]];
+// Viatura anda sempre em dupla. Só as de logística (ônibus 524 e minivan 522), ou as marcadas em Padrões, podem sair com 1 GM.
+export function podeUmGm(p, nome = p.nome) { return p.umGm ?? /\b52[24]\b/.test(nome || ""); }
+// na viatura do inspetor de serviço, o inspetor (que aparece no topo da escala) é o segundo da dupla
+export const viaturaDoInspetor = (p, sub = p.sub) => /INSPETOR/i.test(sub || "");
 export function pendencias(data, dia) {
   const cd = calcularDia(data, dia);
   const out = [];
@@ -606,7 +618,7 @@ export function pendencias(data, dia) {
     const t0 = TURNOS.find((x) => x.id === fs[0].turno), t1 = TURNOS.find((x) => x.id === fs[fs.length - 1].turno);
     // posto de reforço (ex.: EJA 19–23) cobre só o horário do reforço
     const [ri, rf] = p.reforco ? intervalo(p.reforco.ini, p.reforco.fim) : [t0.ini, t1.fim];
-    out.push({ dia, posto: p.id, per, turnos: fs.map((f) => f.turno), faltam: Math.max(...fs.map((f) => f.faltam)), ini: ri, fim: rf });
+    out.push({ dia, posto: p.id, per, turnos: fs.map((f) => f.turno), faltam: Math.max(...fs.map((f) => f.faltam)), tem: Math.min(...fs.map((f) => f.tem)), ini: ri, fim: rf });
   }
   return out;
 }

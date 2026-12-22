@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { somaDias, limitarExtensao, calcularDia, livroMes, resumoMes, intervalo, sugerir, saldoBH, minutosNoturnos, planejarCobertura } from "./engine.js";
+import { limparCache, somaDias, limitarExtensao, calcularDia, livroMes, resumoMes, intervalo, sugerir, saldoBH, minutosNoturnos, planejarCobertura } from "./engine.js";
 import { criarExemplo } from "./seed.js";
 
 const base = () => ({
@@ -546,4 +546,22 @@ test("vaga de 12h de dia: quem é do turno da noite no mesmo posto não passa na
   const s = sugerir(data, d, "hosp", 420, 1140).he.filter((x) => !x.bloqueado);
   const iN = s.findIndex((x) => x.gm.id === "nn"), iMesmo = s.findIndex((x) => x.mesmoPeriodo);
   assert.ok(iMesmo >= 0 && iN > iMesmo, `mesmo turno (${iMesmo}) antes do GM da noite (${iN})`);
+});
+
+test("viatura sempre em dupla: 1 GM só abre falta, salvo logística, liberada no dia ou com o inspetor", () => {
+  const D = "2026-11-10", furo = (mexe) => {
+    const d = criarExemplo(), p = d.postos.find((x) => x.id === "v1317"); p.vagas = undefined; mexe?.(p, d);
+    const cd0 = calcularDia(d, D), gm = cd0.designacoes.find((x) => x.posto === "v1317").gm;
+    for (const x of cd0.designacoes.filter((y) => y.posto === "v1317" && y.gm !== gm)) d.ocorrencias.push({ id: "t" + x.gm, tipo: "ATESTADO", gm: x.gm, de: D, ate: D });
+    d._versao = (d._versao || 0) + 1; limparCache();
+    return calcularDia(d, D).furos.filter((f) => f.posto === "v1317" && f.turno === "t2");
+  };
+  assert.deepEqual(furo().map((f) => [f.faltam, f.tem]), [[1, 1]]);
+  assert.equal(furo((p) => { p.nome = "VTR 524"; }).length, 0);
+  assert.equal(furo((p) => { p.nome = "VTR 522"; p.umGm = false; }).length, 1);
+  assert.equal(furo((p) => { p.umGm = true; }).length, 0);
+  assert.equal(furo((p) => { p.umGm = true; p.vagas = { t2: 2, t3: 2 }; }).length, 0);
+  assert.equal(furo((p, d) => { d.ocorrencias.push({ id: "v", tipo: "VAGAS", posto: p.id, de: D, ate: D, vagas: { t2: 1, t3: 1 }, obs: "vaga dispensada" }); }).length, 0);
+  assert.equal(furo((p, d) => { p.sub = "B3 DIA · INSPETOR DE SERVIÇO"; d.inspetores = { [D]: { dia: "FULANO", noite: "" } }; }).length, 0);
+  assert.equal(furo((p, d) => { p.sub = "B3 DIA · INSPETOR DE SERVIÇO"; d.inspetores = { [D]: { dia: "", noite: "" } }; }).length, 1);
 });
