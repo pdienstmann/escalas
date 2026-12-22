@@ -29,3 +29,11 @@ CREATE TRIGGER IF NOT EXISTS eventos_sem_update BEFORE UPDATE ON eventos BEGIN S
 CREATE TRIGGER IF NOT EXISTS eventos_sem_delete BEFORE DELETE ON eventos BEGIN SELECT RAISE(ABORT, 'historico nao pode ser apagado'); END;
 -- senhas dos perfis (inspetor, logística, reserva): só o hash PBKDF2; o escalante define em Ajustes
 CREATE TABLE IF NOT EXISTS acessos (perfil TEXT PRIMARY KEY, hash TEXT NOT NULL, sal TEXT NOT NULL, atualizado TEXT NOT NULL, quem TEXT NOT NULL);
+-- histórico por célula do quadro (append-only, como os eventos)
+CREATE TABLE IF NOT EXISTS celulas_hist (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, revisao INTEGER NOT NULL, quando TEXT NOT NULL, quem TEXT NOT NULL,
+  dia TEXT NOT NULL, posto TEXT NOT NULL, turno TEXT NOT NULL, resumo TEXT NOT NULL, antes TEXT NOT NULL, depois TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS celulas_hist_cel ON celulas_hist (dia, posto, turno);
+CREATE TRIGGER IF NOT EXISTS celulas_hist_sem_update BEFORE UPDATE ON celulas_hist BEGIN SELECT RAISE(ABORT, 'historico nao pode ser alterado'); END;
+CREATE TRIGGER IF NOT EXISTS celulas_hist_sem_delete BEFORE DELETE ON celulas_hist BEGIN SELECT RAISE(ABORT, 'historico nao pode ser apagado'); END;

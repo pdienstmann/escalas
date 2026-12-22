@@ -175,6 +175,7 @@ async function lerSistemaFolgas(env, mes) {
 const GUARDA = "(SELECT valor FROM meta WHERE chave = 'revisao') = ?";
 async function aplicarComando(env, sessao, corpo) {
   const { revisao, cmd, resumo, ops } = corpo || {};
+  const celulas = Array.isArray(corpo?.celulas) ? corpo.celulas.slice(0, 200) : [];
   if (!Number.isInteger(revisao) || typeof cmd !== "string" || !/^[\w-]{6,64}$/.test(cmd) || !Array.isArray(ops) || ops.length > 2000) return json({ erro: "Comando inválido." }, 400);
   const pode = PERFIS[sessao.perfil]?.edita;
   if (pode !== "tudo" && !(pode === "frota" && ops.every((op) => op.t === "doc" && op.k === "frota"))) return json({ erro: "Seu acesso é só para visualizar." }, 403);
@@ -195,6 +196,13 @@ async function aplicarComando(env, sessao, corpo) {
   }
   st.push(db.prepare(`INSERT INTO eventos (quando, quem, resumo, revisao, alteracoes) SELECT ?, ?, ?, ?, ? WHERE ${GUARDA}`)
     .bind(quando, sessao.nome, String(resumo || "Alteração").slice(0, 300), atual.numero + 1, ops.length, novo));
+  // histórico por célula do quadro (quem mudou o quê, em cada posto/turno do dia)
+  const txt = (v, n) => String(v ?? "").slice(0, n);
+  for (const c of celulas) {
+    if (!c || !/^\d{4}-\d{2}-\d{2}$/.test(c.dia) || !/^t[1-4]$/.test(c.turno) || typeof c.posto !== "string") continue;
+    st.push(db.prepare(`INSERT INTO celulas_hist (revisao, quando, quem, dia, posto, turno, resumo, antes, depois) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${GUARDA}`)
+      .bind(atual.numero + 1, quando, sessao.nome, c.dia, txt(c.posto, 64), c.turno, txt(c.resumo || resumo, 300), txt(c.antes, 400), txt(c.depois, 400), novo));
+  }
   await db.batch(st);
   const depois = await lerRevisao(env);
   if (depois.bruto !== novo) return json({ erro: "conflito", revisao: depois.numero }, 409);
@@ -251,6 +259,12 @@ export default {
       if (url.pathname === "/api/acessos" && req.method === "POST") return await definirAcesso(env, sessao, await req.json());
       if (url.pathname === "/api/importar" && req.method === "POST") return await importar(env, sessao, (await req.json()).estado);
       if (url.pathname === "/api/folgas" && req.method === "GET") return await lerSistemaFolgas(env, url.searchParams.get("mes") || "");
+      if (url.pathname === "/api/historico-celula" && req.method === "GET") {
+        const q = url.searchParams, dia = q.get("dia") || "", posto = q.get("posto") || "", turno = q.get("turno") || "";
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dia) || !/^t[1-4]$/.test(turno)) return json({ erro: "Célula inválida." }, 400);
+        const r = await env.DB.prepare("SELECT quando, quem, resumo, antes, depois FROM celulas_hist WHERE dia = ? AND posto = ? AND turno = ? ORDER BY id DESC LIMIT 40").bind(dia, posto, turno).all();
+        return json({ itens: r.results });
+      }
       if (url.pathname === "/api/eventos" && req.method === "GET") {
         const r = await env.DB.prepare("SELECT quando, quem, resumo, revisao, alteracoes FROM eventos ORDER BY id DESC LIMIT 60").all();
         return json({ eventos: r.results });

@@ -854,6 +854,19 @@ body[data-view="quadro"] main > .barra:first-child, body[data-view="folha"] main
 .pend-acoes .btn.mini { font-size: .78rem; padding: .2rem .7rem; width: auto; flex: none; display: inline-flex; }
 .pend-acoes .sem-gm { color: var(--muted); }
 
+/* histórico da célula */
+.hist-cel { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; max-height: 340px; overflow: auto; }
+.hist-cel li { border: 1px solid var(--line); border-radius: 8px; padding: .45rem .6rem; background: var(--surface); }
+.hc-cab { display: flex; justify-content: space-between; gap: .5rem; font-size: .88rem; }
+.hc-res { margin: .15rem 0; font-size: .85rem; }
+.hc-dif { margin: 0; font-size: .8rem; color: var(--muted); } .hc-dif .antes { text-decoration: line-through; } .hc-dif .depois { color: var(--ink, #111); font-weight: 600; }
+/* mensagens da escala para os GMs (finalizar) */
+.fin-msgs { margin: .8rem 0; border: 1px solid var(--line); border-radius: 8px; padding: .5rem .7rem; background: #f4faf5; }
+.fin-msgs summary { cursor: pointer; font-weight: 600; }
+.fin-msgs ul { list-style: none; margin: .4rem 0; padding: 0; display: grid; gap: .35rem; max-height: 320px; overflow: auto; }
+.fin-msgs li > button { flex: none; } .fin-msgs li { display: flex; justify-content: space-between; align-items: flex-start; gap: .6rem; border-bottom: 1px solid var(--line); padding-bottom: .35rem; }
+.fin-msgs pre { margin: .1rem 0 0; font-family: inherit; font-size: .8rem; line-height: 1.35; white-space: pre-wrap; color: var(--muted); }
+
 /* ================= MODO FOLHA (visual da folha impressa, com as funções do sistema) ================= */
 .modo-seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 7px; overflow: hidden; }
 .modo-seg button { border: 0; background: var(--surface); padding: .3rem .75rem; font-weight: 600; font-size: .85rem; color: var(--muted); cursor: pointer; }
@@ -2237,12 +2250,55 @@ function mudar(msg, fn) {
   if (typeof soVer === "function" && soVer() && !editaFrota()) { toast("Seu acesso é só para visualizar a escala."); return; }
   desfazer.push(JSON.stringify({ o: data.ocorrencias, p: data.postos, s: data.secoes, g: data.gms, r: data.requerimentos || {}, e: data.equipes, c: data.controle || [], i: data.inspetores || {}, f: data.frota || [], fs: data.folgasSync || {} }));
   if (desfazer.length > 30) desfazer.shift();
+  const hist = fotoHistorico();
   fn();
   data._versao = (data._versao || 0) + 1;
   if (SERVIDOR) srv.resumos.push(msg);
+  registrarHistorico(msg, hist);
   salvar();
   render();
   toast(msg, true);
+}
+// ---------- histórico por célula ----------
+// Antes de cada mudança no quadro, guarda como estava cada célula do dia; depois, registra as que mudaram.
+const HIST_LOCAL = "escala-hist-celulas";
+function fotoHistorico() {
+  if (typeof ui === "undefined" || ui.view !== "quadro" || !data?.postos) return null;
+  return { dia: ui.dia, cel: assinaturaDia(calcularDia(data, ui.dia)) };
+}
+function textoAssinatura(v) {
+  return v ? v.split(",").map((x) => { const [g, h] = x.split("@"); const [a, b] = h.split("-").map(Number); return `${nomeGm(g)} ${fmtHm(a)}–${fmtHm(b)}`; }).join(", ") : "vazia";
+}
+function registrarHistorico(msg, foto) {
+  if (!foto) return;
+  const depois = assinaturaDia(calcularDia(data, foto.dia)), ks = new Set([...Object.keys(foto.cel), ...Object.keys(depois)]);
+  const cels = [...ks].filter((k) => (foto.cel[k] || "") !== (depois[k] || "")).slice(0, 60)
+    .map((k) => { const [posto, turno] = k.split("|"); return { dia: foto.dia, posto, turno, resumo: msg, antes: textoAssinatura(foto.cel[k]), depois: textoAssinatura(depois[k]) }; });
+  if (!cels.length) return;
+  if (SERVIDOR) { srv.celulas.push(...cels); return; }
+  try { const h = JSON.parse(localStorage.getItem(HIST_LOCAL) || "[]"); const quando = new Date().toISOString();
+    localStorage.setItem(HIST_LOCAL, JSON.stringify([...h, ...cels.map((c) => ({ ...c, quando, quem: "você" }))].slice(-500))); } catch { /* sem armazenamento */ }
+}
+async function historicoCelula(dia, posto, turno) {
+  if (SERVIDOR) { const { status, corpo } = await api(`/api/historico-celula?dia=${dia}&posto=${encodeURIComponent(posto)}&turno=${turno}`); if (status !== 200) throw new Error(corpo.erro || "erro"); return corpo.itens; }
+  try { return JSON.parse(localStorage.getItem(HIST_LOCAL) || "[]").filter((c) => c.dia === dia && c.posto === posto && c.turno === turno).reverse(); } catch { return []; }
+}
+function popHistCel(s) {
+  const p = postoPorId(s.posto), t = TURNOS.find((x) => x.id === s.turno);
+  return `${cabPop(`Histórico · ${esc(p ? nomeNoDia(p, calcularDia(data, s.dia)) : "")}`, `${t.nome.toLowerCase()} (${fmtHm(t.ini)}–${fmtHm(t.fim)}) · ${SEMANA[diaSemana(s.dia)].toLowerCase()} ${ddmm(s.dia)}`)}<div class="pop-corpo">
+    <div id="hc-lista">${s.itens ? listaHistCel(s.itens) : `<p class="dica">Carregando…</p>`}</div>
+    <p class="dica">Mostra quem mudou esta célula, do mais recente para o mais antigo. Vale para as mudanças feitas no Quadro do dia a partir de 22/12/2026.</p></div>`;
+}
+function listaHistCel(itens) {
+  if (!itens.length) return `<p class="meta">Nenhuma mudança registrada nesta célula.</p>`;
+  return `<ol class="hist-cel">${itens.map((h) => { const q = new Date(h.quando);
+    return `<li><div class="hc-cab"><b>${esc(h.quem)}</b><span class="meta">${ddmm(q.toISOString().slice(0, 10))} ${q.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span></div>
+      <p class="hc-res">${esc(h.resumo)}</p><p class="hc-dif"><span class="antes">${esc(h.antes)}</span> → <span class="depois">${esc(h.depois)}</span></p></li>`; }).join("")}</ol>`;
+}
+async function abrirHistCel(alvo, dia, posto, turno) {
+  abrirPop("histcel", alvo, { dia, posto, turno });
+  try { const itens = await historicoCelula(dia, posto, turno); if (ui.pop?.modo === "histcel" && ui.pop.posto === posto && ui.pop.turno === turno) { ui.pop.itens = itens; desenharPop(); } }
+  catch { const el = $("#hc-lista"); if (el) el.innerHTML = `<p class="dica">Não consegui carregar o histórico.</p>`; }
 }
 const novoId = () => "u" + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
 
@@ -2643,6 +2699,28 @@ function alteracoesDoDia(dia) {
   const insp = data.inspetores?.[dia] ? Object.keys(data.inspetores[dia]).filter((k) => ["dia", "noite"].includes(k)) : [];
   return { ocs, extras, insp };
 }
+// ---------- mensagem da escala para o GM ----------
+// Quem tem algo diferente do normal no dia: hora extra, BH+, troca, remanejamento, horário mudado ou viatura/área trocada.
+function gmsComMudanca(dia) {
+  const cd = calcularDia(data, dia), aj = (p) => cd.ajustesPosto.get(p) || {};
+  const ids = new Set(cd.designacoes.filter((d) => d.posto && (((d.nat === "he" || d.nat === "bh") && !d.fixa) || d.nat === "troca" || d.remanejado || d.alterado || aj(d.posto).prefixo || aj(d.posto).area)).map((d) => d.gm));
+  return [...ids].sort((a, b) => nomeGm(a).localeCompare(nomeGm(b)));
+}
+function mensagemGm(dia, gm) {
+  const cd = calcularDia(data, dia), ds = cd.designacoes.filter((d) => d.gm === gm && d.posto).sort((a, b) => a.ini - b.ini);
+  const nat = (d) => d.nat === "he" && !d.fixa ? `hora extra${d.req ? ` (REQ ${d.req})` : ""}` : d.nat === "bh" ? `banco de horas BH+${d.req ? ` (REQ ${d.req})` : ""}` : d.nat === "troca" ? `troca no lugar de ${nomeGm(d.titular)}` : d.remanejado ? "remanejado" : "";
+  const linhas = ds.map((d) => { const p = postoPorId(d.posto), sub = subNoDia(p, cd);
+    return `• ${nomeNoDia(p, cd)}${sub ? ` (${sub})` : ""} · ${fmtHm(d.ini)}–${fmtHm(d.fim)}${d.funcao ? ` · ${d.funcao.toLowerCase()}` : ""}${nat(d) ? ` · ${nat(d)}` : ""}`; });
+  return `Escala de ${SEMANA[diaSemana(dia)].toLowerCase()} ${ddmm(dia)} — ${nomeGm(gm)}:\n${linhas.join("\n") || "• sem serviço neste dia"}`;
+}
+function blocoMensagensGms(dias) {
+  const itens = dias.flatMap((dia) => gmsComMudanca(dia).map((gm) => ({ dia, gm })));
+  if (!itens.length) return "";
+  return `<details class="fin-msgs"><summary>📲 Avisar os GMs com mudança na escala (${itens.length})</summary>
+    <p class="meta">Quem tem hora extra, BH+, troca, remanejamento, horário mudado ou viatura/área trocada. Copie e cole no WhatsApp de cada um.</p>
+    <ul>${itens.map(({ dia, gm }) => `<li><div><b>${esc(nomeGm(gm))}</b>${dias.length > 1 ? ` <span class="meta">${ddmm(dia)}</span>` : ""}<pre>${esc(mensagemGm(dia, gm).split("\n").slice(1).join("\n"))}</pre></div><button class="btn mini" data-act="msg-gm" data-dia="${dia}" data-gm="${gm}">Copiar</button></li>`).join("")}</ul>
+    <button class="btn" data-act="msg-gm-todas" data-dias="${dias.join(",")}">Copiar todas de uma vez</button></details>`;
+}
 function drawerResetDia(d) {
   const { ocs, extras } = alteracoesDoDia(ui.dia), fora = new Set(d.fora || []);
   const linha = (id, txt) => `<li><label class="fin-he"><input type="checkbox" data-rst="${id}" ${fora.has(id) ? "" : "checked"}><span>${txt}</span></label></li>`;
@@ -2676,6 +2754,7 @@ function drawerFinalizar(d) {
       ${outras.length ? `<p class="grupo">Horas extras lançadas na escala</p><ul class="fin-lista">${outras.map(linha).join("")}</ul>` : `<p class="meta">Nenhuma hora extra lançada${dias.length > 1 ? "" : " neste dia"}.</p>`}
       ${fixas.length ? `<details class="fin-fixas"><summary>HE fixa da escala semanal · ${fixas.length} GM${fixas.length === 1 ? "" : "s"} · ${fmtHoras(fixas.reduce((t, h) => t + h.min, 0))} (entra automaticamente)</summary><ul class="fin-lista">${fixas.map(linha).join("")}</ul></details>` : ""}`;
     }).join("")}
+    ${blocoMensagensGms(dias)}
     <button class="btn pri largo" data-act="fin-ok" id="fin-ok">Finalizar e lançar ${fmtHoras(marcadas.reduce((t, h) => t + h.min, 0))} no controle</button>
     ${todas.length - marcadas.length ? `<p class="meta">${todas.length - marcadas.length} desmarcada${todas.length - marcadas.length === 1 ? "" : "s"}: não entra${todas.length - marcadas.length === 1 ? "" : "m"} no controle.</p>` : ""}
   </div>`;
@@ -3678,7 +3757,7 @@ function posicionarPop() {
 function fecharPop() { ui.pop = null; const p = $("#pop"); if (p) { p.hidden = true; p.innerHTML = ""; } }
 function desenharPop() {
   const p = $("#pop"), s = ui.pop;
-  p.innerHTML = { hora: popCard, card: popCard, tirar: popTirar, insp: popInsp, gm: popGm, add: popGm, motivo: popMotivo, posto: popPosto, secao: popSecao, novo: popNovo, buscagm: popBuscaGm, reservavtr: popReservaVtr }[s.modo](s);
+  p.innerHTML = { histcel: popHistCel, hora: popCard, card: popCard, tirar: popTirar, insp: popInsp, gm: popGm, add: popGm, motivo: popMotivo, posto: popPosto, secao: popSecao, novo: popNovo, buscagm: popBuscaGm, reservavtr: popReservaVtr }[s.modo](s);
   p.hidden = false;
   const W = Math.min(s.modo === "posto" || s.modo === "secao" || s.modo === "novo" || s.modo === "buscagm" ? 460 : 380, innerWidth - 24);
   p.style.width = W + "px";
@@ -4160,7 +4239,7 @@ function limitarDia() {
 const LIVRES = new Set(["folha-dia", "dia", "ir-hoje", "imprimir", "letra", "busca-gm", "bg-escolher", "bg-limpar", "bg-mostrar", "pop-fechar", "so-furos", "mn-proxy", "mn-nova-aba", "mn-busca-gm", "ed-nada", "ver-todos", "lemb-todos", "perfil-sair", "fechar"]);
 function bloqueadoParaPerfil(a) { return soVer() && !LIVRES.has(a) && !(editaFrota() && (a.startsWith("fr-") || a.startsWith("rv-") || a === "desfazer")); }
 const DOCS_SYNC = ["postos", "secoes", "equipes", "config", "requerimentos", "inspetores", "frota", "folgasSync"];
-const srv = { revisao: 0, foto: null, enviando: false, pendente: false, resumos: [], estado: "ok" };
+const srv = { revisao: 0, foto: null, enviando: false, pendente: false, resumos: [], celulas: [], estado: "ok" };
 function fotografar(d) {
   return {
     gms: new Map(d.gms.map((g) => [g.id, JSON.stringify(g)])),
@@ -4204,12 +4283,12 @@ async function sincronizar() {
   if (!ops.length) { mostrarSync("ok"); return; }
   srv.enviando = true; srv.pendente = false;
   mostrarSync("salvando");
-  const resumo = srv.resumos.splice(0).join(" · ") || "Alteração";
+  const resumo = srv.resumos.splice(0).join(" · ") || "Alteração", celulas = srv.celulas.splice(0);
   const cmd = "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   try {
     let res;
     for (let tentativa = 0; tentativa < 3; tentativa++) {
-      try { res = await api("/api/comandos", { method: "POST", body: JSON.stringify({ revisao: srv.revisao, cmd, resumo, ops }) }); break; }
+      try { res = await api("/api/comandos", { method: "POST", body: JSON.stringify({ revisao: srv.revisao, cmd, resumo, ops, celulas }) }); break; }
       catch (e) { if (e.message === "sessao" || tentativa === 2) throw e; await new Promise((ok) => setTimeout(ok, 1500 * (tentativa + 1))); }
     }
     if (res.status === 409) {
@@ -4224,7 +4303,7 @@ async function sincronizar() {
     }
   } catch (e) {
     if (e.message === "sessao") return;
-    srv.resumos.unshift(resumo);
+    srv.resumos.unshift(resumo); srv.celulas.unshift(...celulas);
     mostrarSync("erro");
     setTimeout(() => { srv.enviando = false; sincronizar(); }, 4000);
     return;
@@ -4358,6 +4437,8 @@ function itensGm(d, turnoId) {
     { t: "Copiar", act: "mn-copiar", atalho: "Ctrl+C" },
     { sep: true },
     { t: "Ver ficha do GM", act: "mn-ficha" },
+    { t: "Ver histórico desta célula…", act: "mn-hist" },
+    { t: "📲 Copiar a escala do dia dele (WhatsApp)", act: "mn-msg-escala" },
     ...(req ? [{ t: `Ver tudo do REQ ${req}`, act: "mn-req", d: { req } }] : []),
     ...itensGerais(),
   ];
@@ -4425,6 +4506,7 @@ function itensCelula(posto, turno) {
     ...(ui.copiado ? [{ sep: true }, { t: `Colar ${nomeGm(ui.copiado.gm)} aqui`, act: "mn-colar", atalho: "Ctrl+V" }] : []),
     ...(cd.furos.length ? [{ sep: true }, { t: "Preencher furos do dia sozinho", act: "auto", d: { dias: "1" } }] : []),
     { sep: true },
+    { t: "Ver histórico desta célula…", act: "mn-hist", d: { posto, turno } },
     ...itensPosto(p).slice(0, 2),
     ...itensGerais(),
   ];
@@ -5752,6 +5834,11 @@ document.addEventListener("click", (e) => {
     case "mn-drawer": { const d = ui.menu.des; fecharMenu(); ui.drawer = { tipo: "gm", gm: d.gm, acao: el.dataset.acao }; render(); if (el.dataset.acao === "lotacao") previaHorarioFixo(); return; }
     case "mn-ficha": { const d = ui.menu.des; fecharMenu(); ui.gm = d.gm; ui.mes = mesDe(ui.dia); ui.view = "ficha"; ui.drawer = null; location.hash = "ficha"; render(); window.scrollTo(0, 0); return; }
     case "mn-req": { const r = el.dataset.req; fecharMenu(); ui.filtroLanc.req = r; ui.view = "lancamentos"; location.hash = "lancamentos"; render(); return; }
+    case "msg-gm": copiarTexto(mensagemGm(el.dataset.dia, el.dataset.gm)); return;
+    case "msg-gm-todas": copiarTexto(el.dataset.dias.split(",").flatMap((dia) => gmsComMudanca(dia).map((gm) => mensagemGm(dia, gm))).join("\n\n")); return;
+    case "mn-msg-escala": { const d = ui.menu.des; fecharMenu(); if (d) copiarTexto(mensagemGm(ui.dia, d.gm)); return; }
+    case "mn-hist": { const alvo = ui.menu.alvo, td = alvo?.closest?.("td[data-turno]"), posto = el.dataset.posto || td?.dataset.posto, turno = el.dataset.turno || td?.dataset.turno; fecharMenu();
+      if (!posto || !turno) { toast("Abra o histórico pelo botão direito numa célula do quadro."); return; } abrirHistCel(alvo, ui.dia, posto, turno); return; }
     case "mn-posto": { const alvo = ui.menu.alvo, posto = ui.menu.posto; fecharMenu(); abrirPop("posto", alvo, { posto, aba: el.dataset.aba }); return; }
     case "mn-fechar": { const p = postoPorId(ui.menu.posto), tipo = el.dataset.tipo, oculto = !!el.dataset.oculto; fecharMenu(); mudar(`${p.nome} ${tipo === "FA" ? "em manutenção" : "fechado"} neste dia${oculto ? " e oculto da escala e da folha" : ""}. Quem estava lá foi para À disposição.`, () => data.ocorrencias.push({ id: novoId(), tipo, posto: p.id, de: ui.dia, ate: ui.dia, ...(oculto ? { oculto: true } : {}) })); return; }
     case "mn-ocultar": case "posto-ocultar": { const oc = data.ocorrencias.find((o) => o.id === el.dataset.oc), p = postoPorId(oc?.posto); fecharMenu(); fecharPop(); if (!oc) return;
@@ -6527,7 +6614,7 @@ document.addEventListener("click", (e) => {
       return;
     }
     case "desfazer": if (SERVIDOR && desfazer.length) srv.resumos.push("Desfez a última alteração");
-      if (desfazer.length) { const u = JSON.parse(desfazer.pop()); data.ocorrencias = u.o; data.postos = u.p; data.secoes = u.s; data.gms = u.g; data.requerimentos = u.r; data.equipes = u.e; data.controle = u.c || []; data.inspetores = u.i || {}; data.frota = u.f || []; data.folgasSync = u.fs || {}; data._versao++; ui.plano = null; salvar(); render(); toast("Última alteração desfeita"); } break;
+      if (desfazer.length) { const hist = fotoHistorico(); const u = JSON.parse(desfazer.pop()); data.ocorrencias = u.o; data.postos = u.p; data.secoes = u.s; data.gms = u.g; data.requerimentos = u.r; data.equipes = u.e; data.controle = u.c || []; data.inspetores = u.i || {}; data.frota = u.f || []; data.folgasSync = u.fs || {}; data._versao++; ui.plano = null; registrarHistorico("Desfez a última alteração", hist); salvar(); render(); toast("Última alteração desfeita"); } break;
     case "imprimir": window.print(); break;
     case "restaurar": ui.confirmar = "restaurar"; $("#restaurar").outerHTML = `<button id="restaurar" class="btn perigo" data-act="restaurar-ok">Apagar meus lançamentos e restaurar</button>`; return;
     case "restaurar-ok": try { localStorage.removeItem(CHAVE); } catch { /* ignora */ } data = criarExemplo(); desfazer.length = 0; $("#restaurar").outerHTML = `<button id="restaurar" class="link" data-act="restaurar">Restaurar exemplo</button>`; render(); toast("Dados de exemplo restaurados"); break;

@@ -847,6 +847,19 @@ body[data-view="quadro"] main > .barra:first-child, body[data-view="folha"] main
 .pend-acoes .btn.mini { font-size: .78rem; padding: .2rem .7rem; width: auto; flex: none; display: inline-flex; }
 .pend-acoes .sem-gm { color: var(--muted); }
 
+/* histórico da célula */
+.hist-cel { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; max-height: 340px; overflow: auto; }
+.hist-cel li { border: 1px solid var(--line); border-radius: 8px; padding: .45rem .6rem; background: var(--surface); }
+.hc-cab { display: flex; justify-content: space-between; gap: .5rem; font-size: .88rem; }
+.hc-res { margin: .15rem 0; font-size: .85rem; }
+.hc-dif { margin: 0; font-size: .8rem; color: var(--muted); } .hc-dif .antes { text-decoration: line-through; } .hc-dif .depois { color: var(--ink, #111); font-weight: 600; }
+/* mensagens da escala para os GMs (finalizar) */
+.fin-msgs { margin: .8rem 0; border: 1px solid var(--line); border-radius: 8px; padding: .5rem .7rem; background: #f4faf5; }
+.fin-msgs summary { cursor: pointer; font-weight: 600; }
+.fin-msgs ul { list-style: none; margin: .4rem 0; padding: 0; display: grid; gap: .35rem; max-height: 320px; overflow: auto; }
+.fin-msgs li > button { flex: none; } .fin-msgs li { display: flex; justify-content: space-between; align-items: flex-start; gap: .6rem; border-bottom: 1px solid var(--line); padding-bottom: .35rem; }
+.fin-msgs pre { margin: .1rem 0 0; font-family: inherit; font-size: .8rem; line-height: 1.35; white-space: pre-wrap; color: var(--muted); }
+
 /* ================= MODO FOLHA (visual da folha impressa, com as funções do sistema) ================= */
 .modo-seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 7px; overflow: hidden; }
 .modo-seg button { border: 0; background: var(--surface); padding: .3rem .75rem; font-weight: 600; font-size: .85rem; color: var(--muted); cursor: pointer; }
