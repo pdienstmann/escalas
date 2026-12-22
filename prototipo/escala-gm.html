@@ -4025,11 +4025,11 @@ const G2_CHAVE = "escala-gm-g2";
 async function g2Carregar(forcar) {
   const dia = g2Dia();
   if (!SERVIDOR) { if (!g2.carregado) { try { g2.linhas = JSON.parse(localStorage.getItem(G2_CHAVE) || "{}"); } catch { /* sem armazenamento */ } g2.carregado = true; g2.dia = dia; g2.chave = "exemplo"; g2Redesenhar(); } g2.dia = dia; return; }
-  if (g2.lendo || (!forcar && g2.dia === dia && g2.carregado)) return; g2.lendo = true;
+  if (g2.lendo || (!forcar && ((g2.dia === dia && g2.carregado) || g2.erro))) return; g2.lendo = true;
   try { const novo = g2.dia !== dia, { status, corpo } = await api(`/api/g2?dia=${dia}&v=${novo ? "" : encodeURIComponent(g2.v)}`); if (status !== 200) throw new Error(corpo.erro || "Não consegui abrir a lista de G2.");
-    g2.erro = ""; if (!corpo.igual) { const antes = !novo && g2.carregado ? new Set(g2Itens(g2.linhas, dia).filter((i) => i.por.some((x) => x.gm)).map((i) => i.id)) : null; Object.assign(g2, { dia, v: corpo.v, linhas: corpo.linhas, chave: corpo.chave ?? g2.chave, carregado: true });
+    const falhou = g2.erro; g2.erro = ""; if (falhou && corpo.igual) g2Redesenhar(); if (!corpo.igual) { const antes = !novo && g2.carregado ? new Set(g2Itens(g2.linhas, dia).filter((i) => i.por.some((x) => x.gm)).map((i) => i.id)) : null; Object.assign(g2, { dia, v: corpo.v, linhas: corpo.linhas, chave: corpo.chave ?? g2.chave, carregado: true });
       const chegou = antes ? g2Itens(g2.linhas, dia).filter((i) => i.estado === "pedido" && i.por.some((x) => x.gm) && !antes.has(i.id)) : []; g2Redesenhar();
-      if (chegou.length && g2Pode("vtr")) toast(`G2 pedida: ${chegou.map((i) => `${nomeGm(i.por.find((x) => x.gm).gm)} · ${postoPorId(i.posto)?.nome || ""}, ${fmtHm(i.fim)}`).join(" | ")}`); } } catch (e) { g2.erro = e.message; g2Redesenhar(); } finally { g2.lendo = false; if (g2.dia !== g2Dia() && !g2.erro) g2Carregar(true); }
+      if (chegou.length && g2Pode("vtr")) toast(`G2 pedida: ${chegou.map((i) => `${nomeGm(i.por.find((x) => x.gm).gm)} · ${postoPorId(i.posto)?.nome || ""}, ${fmtHm(i.fim)}`).join(" | ")}`); } } catch (e) { g2.erro = `${e.message} Tentando de novo…`; g2Redesenhar(); clearTimeout(g2.volta); g2.volta = setTimeout(() => { if (["g2", "ver"].includes(ui.view)) g2Carregar(true); }, 5000); } finally { g2.lendo = false; if (g2.dia !== g2Dia() && !g2.erro) g2Carregar(true); }
 }
 function g2Redesenhar() { if (!["g2", "ver"].includes(ui.view)) return; const a = document.activeElement; if (ui.pop || ui.menu || (a?.matches?.("#main input, #main select") && a.id !== "ver-q")) { ui.g2Depois = true; return; } const y = scrollY, q = a?.id === "ver-q" ? a.selectionStart : null; render(); if (q != null) { $("#ver-q")?.focus(); $("#ver-q")?.setSelectionRange(q, q); } scrollTo(0, y); }
 if (typeof document !== "undefined") {
