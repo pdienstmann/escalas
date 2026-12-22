@@ -1652,7 +1652,10 @@ function panoramaDia(d) {
   const cd = calcularDia(data, d), pend = pendenciasDoDia(d), falta = pend.reduce((t, x) => t + x.faltam, 0);
   const fora = cd.afastados.filter((a) => a.tipo !== "TROCA"), he = new Map();
   for (const x of cd.designacoes) if (x.nat === "he" && x.gm) he.set(x.gm, (he.get(x.gm) || 0) + x.fim - x.ini);
-  const r = { d, pend, falta, fora, he, heMin: [...he.values()].reduce((a, b) => a + b, 0) };
+  // previsão: quanto daria de HE se cada vaga aberta fosse chamada em hora extra (dia que já passou não tem mais o que chamar)
+  const minVaga = (x) => (x.posto.reforco ? (x.fim - x.ini) * x.faltam : cd.furos.filter((f) => f.posto === x.posto.id && x.turnos.includes(f.turno)).reduce((t, f) => { const u = TURNOS.find((k) => k.id === f.turno); return t + (u.fim - u.ini) * f.faltam; }, 0));
+  const vagasHE = d < hojeBase() ? [] : pend.map((x) => ({ x, min: minVaga(x) })), vagaMin = vagasHE.reduce((t, v) => t + v.min, 0);
+  const r = { d, pend, falta, fora, he, heMin: [...he.values()].reduce((a, b) => a + b, 0), vagasHE, vagaMin };
   cachePan.m.set(d, r); return r;
 }
 // Carga de um dia = vagas abertas + vagas que já foram cobertas com HE (12h = 1 vaga). Assim, ir resolvendo a escala não muda a régua.
@@ -1683,17 +1686,18 @@ const situacaoTxt = ({ chamar, espera }) => [chamar && `${chamar} para chamar`, 
 const PN_MODOS = [["falta", "Falta gente?"], ["fora", "Quem está fora"], ["he", "Horas extras"]];
 function calendarioMes(m, modo) {
   const dias = diasDoMes(m), hj = hojeBase(), pan = dias.map(panoramaDia);
-  const maxF = Math.max(1, ...pan.map((x) => x.fora.length)), maxH = Math.max(1, ...pan.map((x) => x.heMin));
+  const maxF = Math.max(1, ...pan.map((x) => x.fora.length)), totHE = (x) => x.heMin + x.vagaMin, maxH = Math.max(1, ...pan.map(totHE));
   const cel = (x) => {
     const passou = x.d < hj, varios = ui.pnVarios, st = modo === "falta" ? situacaoDia(x) : null, esp = st && !st.chamar && st.espera;
-    const nota = modo === "falta" ? (esp ? 9 : nivelDia(x)) : modo === "fora" ? Math.ceil((x.fora.length / maxF) * 3) : Math.ceil((x.heMin / maxH) * 3), mudo = passou && modo === "falta";
-    const val = modo === "falta" ? (esp ? st.espera : st.chamar) : modo === "fora" ? x.fora.length : fmtHoras(x.heMin), rot = modo === "falta" ? (esp ? "aguardando" : st.chamar ? "a chamar" : "completo") : modo === "fora" ? "fora" : "extras";
-    const fala = `${SEMANA[diaSemana(x.d)].toLowerCase()} ${ddmm(x.d)}: ${mudo ? "já passou" : modo === "falta" ? situacaoTxt(st) : modo === "fora" ? `${x.fora.length} fora da escala` : `${fmtHoras(x.heMin)} de hora extra`}`, marcado = varios ? varios.has(x.d) : x.d === ui.dia;
-    return `<button class="cal-d m-${modo} n${mudo ? "x" : nota} ${passou ? "passou" : ""} ${x.d === hj ? "hoje" : ""} ${marcado ? "sel" : ""}" data-act="${varios ? "pn-marca" : "mini-abrir"}" data-dia="${x.d}" aria-pressed="${marcado}" aria-label="${esc(fala)}" ${varios && passou ? "disabled" : ""}><span class="cal-n">${Number(x.d.slice(8))}${x.d === hj ? `<em>hoje</em>` : ""}</span>${mudo ? "" : `${modo === "falta" && !x.falta ? `<b class="cal-ok">✓</b>` : `<b>${val}</b>`}<small>${rot}</small>${modo === "falta" && x.falta ? `<small class="cal-c" aria-hidden="true">${esp ? "⏳" : "chamar"}</small>` : ""}`}</button>`;
+    const nota = modo === "falta" ? (esp ? 9 : nivelDia(x)) : modo === "fora" ? Math.ceil((x.fora.length / maxF) * 3) : Math.ceil((totHE(x) / maxH) * 3), mudo = passou && modo === "falta";
+    const val = modo === "falta" ? (esp ? st.espera : st.chamar) : modo === "fora" ? x.fora.length : fmtHoras(totHE(x)), rot = modo === "falta" ? (esp ? "aguardando" : st.chamar ? "a chamar" : "completo") : modo === "fora" ? "fora" : x.vagaMin ? `já ${fmtHoras(x.heMin)}` : "marcadas";
+    const fala = `${SEMANA[diaSemana(x.d)].toLowerCase()} ${ddmm(x.d)}: ${mudo ? "já passou" : modo === "falta" ? situacaoTxt(st) : modo === "fora" ? `${x.fora.length} fora da escala` : `${fmtHoras(x.heMin)} de hora extra marcadas${x.vagaMin ? `, mais ${fmtHoras(x.vagaMin)} se chamar todas as vagas: ${fmtHoras(totHE(x))}` : ""}`}`, marcado = varios ? varios.has(x.d) : x.d === ui.dia;
+    return `<button class="cal-d m-${modo} n${mudo ? "x" : nota} ${passou ? "passou" : ""} ${x.d === hj ? "hoje" : ""} ${marcado ? "sel" : ""}" data-act="${varios ? "pn-marca" : "mini-abrir"}" data-dia="${x.d}" aria-pressed="${marcado}" aria-label="${esc(fala)}" ${modo === "he" ? `style="--k:${Math.round((totHE(x) / maxH) * 100)}%" title="${esc(fala)}"` : ""} ${varios && passou ? "disabled" : ""}><span class="cal-n">${Number(x.d.slice(8))}${x.d === hj ? `<em>hoje</em>` : ""}</span>${mudo ? "" : `${modo === "falta" && !x.falta ? `<b class="cal-ok">✓</b>` : `<b class="${modo === "he" && val.length > 4 ? "lg" : ""}">${val}</b>`}<small class="${modo === "he" ? "cal-m" : ""}">${rot}</small>${modo === "he" && x.vagaMin ? `<small class="cal-v" data-c="+${fmtHoras(x.vagaMin)}">+${fmtHoras(x.vagaMin)} vagas</small>` : ""}${modo === "falta" && x.falta ? `<small class="cal-c" aria-hidden="true">${esp ? "⏳" : "chamar"}</small>` : ""}`}</button>`;
   };
-  const leg = { falta: [["n0", "completo"], ["n1", "falta chamar"], ["n9", "só aguardando resposta"], ["n2", reguaDias().corte ? `<span title="O sistema soma as vagas abertas e as cobertas com hora extra de cada dia e compara ${reguaDias().n} dias. Os 20% mais difíceis são críticos.">dia crítico: ${reguaDias().corte} vagas ou mais</span>` : "dia crítico: falta bem mais que o normal"]], fora: [["n1", "pouca gente fora"], ["n3", "muita gente fora"]], he: [["n1", "poucas horas"], ["n3", "muitas horas"]] }[modo];
+  const leg = { falta: [["n0", "completo"], ["n1", "falta chamar"], ["n9", "só aguardando resposta"], ["n2", reguaDias().corte ? `<span title="O sistema soma as vagas abertas e as cobertas com hora extra de cada dia e compara ${reguaDias().n} dias. Os 20% mais difíceis são críticos.">dia crítico: ${reguaDias().corte} vagas ou mais</span>` : "dia crítico: falta bem mais que o normal"]], fora: [["n1", "pouca gente fora"], ["n3", "muita gente fora"]], he: [["n1", "poucas horas"], ["n3", "muitas horas"], ["nv", "<span class=\"cal-ex\"><b>já</b> = marcadas · <b class=\"v\">+ vagas</b> = se chamar todos os furos em HE</span>"]] }[modo];
+  const rest = pan.filter((x) => x.d >= hj), sm = (k) => rest.reduce((t, x) => t + x[k], 0), prev = modo === "he" && rest.length ? `<p class="cal-prev">${rest.length < pan.length ? "De hoje até o fim do mês" : "No mês"}: <b>${fmtHoras(sm("heMin"))}</b> marcadas${sm("vagaMin") ? ` + <b>${fmtHoras(sm("vagaMin"))}</b> em vagas abertas = <b class="t">${fmtHoras(sm("heMin") + sm("vagaMin"))}</b> se todas forem chamadas em HE` : ". Nenhuma vaga aberta"}</p>` : "";
   return `<div class="cal-mes" role="group" aria-label="Calendário de ${nomeMes(m)}">${["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((d) => `<span class="cal-s">${d}</span>`).join("")}${"<span></span>".repeat(diaSemana(dias[0]))}${pan.map(cel).join("")}</div>
-    <p class="cal-leg">${leg.map(([c, t]) => `<span><i class="cal-d m-${modo} ${c}"></i>${t}</span>`).join("")}</p>`;
+    <p class="cal-leg">${leg.map(([c, t]) => `<span><i class="cal-d m-${modo} ${c}"></i>${t}</span>`).join("")}</p>${prev}`;
 }
 function painelDoDia(x, modo) {
   const quando = `${x.d === hojeBase() ? "Hoje, " : ""}${SEMANA[diaSemana(x.d)].toLowerCase()} ${ddmm(x.d)}`, nomes = (l, extra = () => "") => l.map((g) => `<button class="link" data-act="abrir-ficha" data-gm="${g}">${esc(nomeGm(g))}</button>${extra(g)}`).join("");
@@ -1703,8 +1707,8 @@ function painelDoDia(x, modo) {
     frase = x.fora.length ? `${x.fora.length} ${plural(x.fora.length, "GM fora da escala", "GMs fora da escala")}` : "Ninguém fora da escala";
     corpo = [...por].sort((a, b) => b[1].length - a[1].length).map(([t, l]) => `<div class="pn-grupo"><h4>${esc(TIPOS[t] || t)} <span class="n">${l.length}</span></h4><div class="pn-nomes">${nomes(l.sort((a, b) => nomeGm(a).localeCompare(nomeGm(b))))}</div></div>`).join("");
   } else if (modo === "he") {
-    frase = x.heMin ? `${fmtHoras(x.heMin)} de hora extra` : "Sem hora extra";
-    corpo = x.he.size ? `<div class="pn-he">${[...x.he].sort((a, b) => b[1] - a[1]).map(([g, h]) => `<button class="pn-hl" data-act="abrir-ficha" data-gm="${g}"><b>${esc(nomeGm(g))}</b><span>${fmtHoras(h)} neste dia</span>${medidorHE(minHE(g, x.d))}</button>`).join("")}</div>` : "";
+    frase = x.vagaMin ? `${fmtHoras(x.heMin + x.vagaMin)} previstas` : x.heMin ? `${fmtHoras(x.heMin)} de hora extra` : "Sem hora extra";
+    corpo = `${x.vagaMin ? `<div class="pn-prev"><p><b>${fmtHoras(x.heMin)}</b> já marcadas + <b>${fmtHoras(x.vagaMin)}</b> se todas as vagas forem chamadas em hora extra</p><ul>${[...x.vagasHE].sort((a, b) => b.min - a.min).map(({ x: v, min }) => `<li><span>${esc(v.posto.nome)} <small>${v.per === "dia" ? "dia" : "noite"}, ${fmtHm(v.ini)}–${fmtHm(v.fim)}${v.faltam > 1 ? ` · ${v.faltam} GMs` : ""}</small></span><b>+${fmtHoras(min)}</b></li>`).join("")}</ul></div>` : ""}${x.vagaMin && x.he.size ? `<h4 class="pn-jm">Já marcadas</h4>` : ""}` + (x.he.size ? `<div class="pn-he">${[...x.he].sort((a, b) => b[1] - a[1]).map(([g, h]) => `<button class="pn-hl" data-act="abrir-ficha" data-gm="${g}"><b>${esc(nomeGm(g))}</b><span>${fmtHoras(h)} neste dia</span>${medidorHE(minHE(g, x.d))}</button>`).join("")}</div>` : "");
   } else {
     const passou = x.d < hojeBase();
     frase = passou ? "Este dia já passou" : situacaoTxt(situacaoDia(x));
@@ -2684,7 +2688,7 @@ const PERFIS = {
   inspetor: { nome: "Inspetor de serviço", views: ["ver", "g2", "folha"], edita: "", passado: 15, modo: "posto" },
   sala: { nome: "Sala de operações", views: ["ver", "g2", "folha"], edita: "", passado: 15, modo: "posto" },
   logistica: { nome: "Logística", views: ["frota", "ver", "folha"], edita: "frota", passado: 15, modo: "vtr" },
-  reserva: { nome: "Reserva de armamento", views: ["ver", "g2", "folha"], edita: "", passado: 15, modo: "hora" },
+  reserva: { nome: "Reserva de armamento", views: ["ver", "g2", "folha"], edita: "", passado: 15, modo: "posto" },
 };
 const lerPref = (k, def) => { try { return localStorage.getItem(k) || def; } catch { return def; } };
 const gravarPref = (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignora */ } };
@@ -2934,7 +2938,7 @@ async function iniciarServidor() {
 // Acessos: uma senha por perfil, definida pelo escalante. A senha nunca volta para a tela (o servidor guarda só o hash).
 function painelAcessos() {
   const ver = Object.entries(PERFIS).filter(([k]) => k !== "escalante");
-  const q = "a escala finalizada: 15 dias para trás e tudo o que já houver em diante", desc = { inspetor: `vê ${q}`, sala: `vê ${q}`, logistica: `edita as viaturas (QAP/FA) e vê ${q}`, reserva: `vê ${q}; abre por horário de entrada` };
+  const q = "a escala finalizada: 15 dias para trás e tudo o que já houver em diante", desc = { inspetor: `vê ${q}`, sala: `vê ${q}`, logistica: `edita as viaturas (QAP/FA) e vê ${q}`, reserva: `vê ${q}` };
   return `<section class="painel ajustes"><h2>Acessos</h2>
     <p class="dica">Cada setor entra com o próprio nome e a senha do setor. Quem entra por um setor <b>não consegue mudar a escala</b>${SERVIDOR ? "" : " (na versão do servidor)"}. Trocar a senha de um setor desconecta quem estava usando a antiga.</p>
     <table class="lanc acessos"><tbody>${ver.map(([k, v]) => `<tr><td><b>${esc(v.nome)}</b><br><span class="meta">${desc[k]}</span></td>
