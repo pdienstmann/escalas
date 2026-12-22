@@ -1301,13 +1301,24 @@ function medidorHE(min) {
   return `<span class="med ${cls}" title="Hora extra no mês: ${fmtHoras(min)} de ${data.config.tetoHE}h"><i><u style="width:${Math.min(100, Math.round((min / teto) * 100))}%"></u></i>${fmtHoras(min)} de ${data.config.tetoHE}h extras${min >= teto ? " · passou" : ""}</span>`;
 }
 // Vagas do dia escolhido: uma sugestão por vaga (sem repetir GM); as outras pessoas ficam em "Ver outras pessoas"
+// Quem já recebeu uma oferta e ainda não respondeu não é sugerido para outra vaga no mesmo horário
+const esperando = (gm, dia, a, b) => ofertasAbertas(dia).some((o) => aguardando(o).some((g) => g.gm === gm) && sobrepoe(...intervalo(o.ini, o.fim), a, b) > 0);
+function planoSemOfertados(dias) {
+  const plano = planejarCobertura(data, dias), usados = new Set(plano.filter((x) => x.gm).map((x) => `${x.dia}|${x.gm}`));
+  return plano.map((x) => {
+    if (x.tipo !== "HE" || !esperando(x.gm, x.dia, x.ini, x.fim)) return x;
+    const s = sugerir(data, x.dia, x.posto, x.ini, x.fim).he.find((y) => !y.bloqueado && !usados.has(`${x.dia}|${y.gm.id}`) && !esperando(y.gm.id, x.dia, x.ini, x.fim) && horarioProposto(data, x.dia, y.gm.id, x.posto, x.ini, x.fim).join() === `${x.ini},${x.fim}`);
+    if (!s) return { ...x, tipo: null, gm: null };
+    usados.add(`${x.dia}|${s.gm.id}`); return { ...x, gm: s.gm.id };
+  });
+}
 function vagasDoDia(d, pend) {
-  const plano = juntarPlano(planejarCobertura(data, [d])), usados = new Set(plano.filter((x) => x.gm).map((x) => x.gm));
+  const plano = juntarPlano(planoSemOfertados([d])), usados = new Set(plano.filter((x) => x.gm).map((x) => x.gm));
   const LIM = 5, todas = ui.pnTodas === d, lista = todas ? pend : pend.slice(0, LIM);
   return `<section class="pdia"><ul>${lista.map((x) => {
     const meus = plano.filter((y) => y.posto === x.posto.id && sobrepoe(y.ini, y.fim, x.ini, x.fim) > 0);
     const { remanejar, he } = sugerir(data, d, x.posto.id, x.ini, x.fim);
-    const chave = `${d}|${x.posto.id}|${x.ini}`, aberto = (ui.pendMais ||= new Set()).has(chave), extras = he.filter((s) => !s.bloqueado && !usados.has(s.gm.id)).slice(0, 10);
+    const chave = `${d}|${x.posto.id}|${x.ini}`, aberto = (ui.pendMais ||= new Set()).has(chave), extras = he.filter((s) => !s.bloqueado && !usados.has(s.gm.id) && !esperando(s.gm.id, d, x.ini, x.fim)).slice(0, 10);
     const btn = (gm, ini, fim, via, motivo, principal) => via === "rem"
       ? `<button class="btn rem ${principal ? "" : "alt"}" data-act="pend-pergunta" data-via="rem" data-dia="${d}" data-posto="${x.posto.id}" data-gm="${gm}"><span class="sg"><b>${esc(nomeGm(gm))}</b><small>${esc(motivo)}</small></span><span class="sg-ir">Remanejar</span></button>`
       : `<button class="btn hebtn ${principal ? "" : "alt"}" data-act="pend-pergunta" data-via="he" data-dia="${d}" data-posto="${x.posto.id}" data-gm="${gm}" data-ini="${fmtHm(ini)}" data-fim="${fmtHm(fim)}"><span class="sg"><b>${esc(nomeGm(gm))}</b>${ini !== x.ini || fim !== x.fim ? `<span class="hr">${fmtHm(ini)}–${fmtHm(fim)}</span>` : ""}<small>${esc(motivo)}</small></span>${medidorHE(minHE(gm, d))}${principal ? `<span class="sg-ir">Chamar</span>` : ""}</button>`;
@@ -4510,7 +4521,7 @@ document.addEventListener("click", (e) => {
       return;
     }
     case "pop-hora-reset": { const d = ui.pop.des; fecharPop(); mudar(`${nomeGm(d.gm)} voltou ao horário normal`, () => { data.ocorrencias = data.ocorrencias.filter((o) => o.id !== d.ajuste); }); return; }
-    case "auto": { const n = Number(el.dataset.dias); ui.plano = planejarCobertura(data, Array.from({ length: n }, (_, i) => somaDias(ui.dia, i))).map((x) => ({ ...x, ok: !!x.tipo })); render(); break; }
+    case "auto": { const n = Number(el.dataset.dias); ui.plano = planoSemOfertados(Array.from({ length: n }, (_, i) => somaDias(ui.dia, i))).map((x) => ({ ...x, ok: !!x.tipo })); render(); break; }
     case "plano-cancelar": ui.plano = null; render(); break;
     case "plano-aplicar": {
       const itens = ui.plano.filter((x) => x.ok && x.tipo);
