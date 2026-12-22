@@ -1453,22 +1453,24 @@ body.modo-folha table.quadro.ver-t tr.secao th { position: static; text-align: c
 @media (max-width: 760px) { .ver-papel .ver-frota col:first-child { width: 29% !important; } }
 body.modo-folha table.quadro.ver-t th.posto .ver-pn { font-size: calc(1em * var(--nm, 1)); overflow-wrap: normal; word-break: normal; }
 /* G2: retirada de materiais */
-.g2 { max-width: 1240px; margin: 0 auto; display: grid; gap: .8rem; padding: .3rem 0 1.5rem; font-family: var(--f-ui); color: var(--ink); } .g2 > * { min-width: 0; } .g2 h2, .g2 h3, .g2 p { margin: 0; } .g2-seg { width: fit-content; max-width: 100%; } .g2 small { font-size: .82rem; }
+.g2-tela { max-width: 1240px; margin: 0 auto; display: grid; gap: .8rem; padding: .3rem 0 1.5rem; font-family: var(--f-ui); color: var(--ink); } .g2-tela > * { min-width: 0; } .g2-tela h2, .g2-tela h3, .g2-tela p { margin: 0; } .g2-seg { width: fit-content; max-width: 100%; } .g2-tela small { font-size: .82rem; }
 .g2-lem { display: grid; gap: .4rem; } .g2-lem > div { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .9rem; background: #fff3c9; color: #4b3800; border: 1px solid #e5c65a; border-radius: 8px; padding: .5rem .8rem; } .g2-lem > div.urg { background: #fde0e0; border-color: #d96a6a; color: #7c0f16; } .g2-lem b { font-size: 1.05rem; } .g2-lem .g2-t { font-weight: 700; } .g2-lem .g2-bt { margin-left: auto; } .g2-bt { display: flex; flex-wrap: wrap; gap: .4rem; }
 .g2-acao { display: flex; flex-wrap: wrap; gap: .4rem .9rem; align-items: center; color: var(--muted); } .g2-dica { color: var(--muted); } .g2-erro { background: #fde0e0; color: #7c0f16; padding: .6rem .8rem; border-radius: 8px; } .g2-vazio { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 2rem 1rem; display: grid; gap: .7rem; justify-items: center; text-align: center; }
 table.g2t { width: 100%; border-collapse: collapse; table-layout: fixed; background: #fff; color: #111; } .g2t th, .g2t td { border: 1px solid #9aa4b0; padding: .4rem .5rem; vertical-align: middle; text-align: left; } .g2t thead th { background: #bcd6f5; font: 700 .78rem Arial, sans-serif; text-align: center; } .g2t tr.sec th { background: #dce8f8; color: #14407f; text-align: center; font: 700 .95rem Arial, sans-serif; } .g2t tr.sec small { margin-left: .8rem; font-weight: 400; color: #333; } .g2t tbody th { font: 700 .95rem Arial, sans-serif; overflow-wrap: break-word; } .g2t tbody tr:not(.sec) th small { display: block; font-weight: 400; color: #333; } .g2t tr.feito th, .g2t tr.feito td { background: #eef6ea; } .g2t select { width: 100%; min-height: 36px; font: inherit; font-size: .9rem; border: 1px solid #aab6c4; border-radius: 6px; background: #fff; color: #111; }
-.g2 .g2-al { display: block; color: #b3141d !important; font-weight: 700 !important; } .g2-f { color: #b3141d; } .g2 .g2-r { color: #7a5a00 !important; } .g2-p { display: block; font-size: .82rem; } .g2-mats { display: flex; flex-wrap: wrap; gap: .25rem; } .g2-mats button { border: 1px solid #aab6c4; border-radius: 6px; background: #fff; color: #55606e; font: .84rem var(--f-ui); padding: .25rem .5rem; min-height: 30px; cursor: pointer; } .g2-mats .on { background: #e2f3dc; border-color: #2e7d32; color: #174c1b; font-weight: 700; } .g2-mats .falta { background: #b3141d; border-color: #b3141d; color: #fff; font-weight: 700; text-decoration: line-through; } .g2-mats button:disabled { cursor: default; }
+.g2-tela .g2-al { display: block; color: #b3141d !important; font-weight: 700 !important; } .g2-f { color: #b3141d; } .g2-tela .g2-r { color: #7a5a00 !important; } .g2-p { display: block; font-size: .82rem; } .g2-mats { display: flex; flex-wrap: wrap; gap: .25rem; } .g2-mats button { border: 1px solid #aab6c4; border-radius: 6px; background: #fff; color: #55606e; font: .84rem var(--f-ui); padding: .25rem .5rem; min-height: 30px; cursor: pointer; } .g2-mats .on { background: #e2f3dc; border-color: #2e7d32; color: #174c1b; font-weight: 700; } .g2-mats .falta { background: #b3141d; border-color: #b3141d; color: #fff; font-weight: 700; text-decoration: line-through; } .g2-mats button:disabled { cursor: default; }
 .g2-sug { display: block; margin-top: .3rem; border: 1px dashed #1b58b8; background: #eef5ff; color: #14407f; border-radius: 6px; font: 600 .85rem var(--f-ui); padding: .3rem .5rem; min-height: 32px; cursor: pointer; width: 100%; } .g2-s { display: inline-block; border-radius: 5px; background: #fff0b8; color: #5a4300; font: 700 .78rem var(--f-ui); padding: .2rem .5rem; } .g2-s.ok { background: #2e7d32; color: #fff; } .g2-s.env { background: #1b58b8; color: #fff; } .g2-s.novo, .g2-s.falta { background: #b3141d; color: #fff; } .g2-sit > * { margin: .12rem .25rem .12rem 0; vertical-align: middle; } .g2t .ic { min-width: 34px; min-height: 34px; }
 .g2-h { font-size: 1.05rem; } .g2-vs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: .8rem; align-items: start; } .g2-v { background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; display: grid; gap: .5rem; padding-bottom: .7rem; } .g2-v > * { margin: 0 .8rem !important; } .g2-v > header { margin: 0 !important; padding: .5rem .8rem; background: #dce8f8; color: #10233f; display: flex; flex-wrap: wrap; gap: .2rem .6rem; align-items: baseline; } .g2-v > header b { font-size: 1.1rem; } .g2-v > header small { color: #a5231f; font-weight: 600; } .g2-v > header .g2-s { margin-left: auto; } .g2-v.mudou { border: 2px solid #b3141d; } .g2-v ol { list-style: none; padding: 0; display: grid; gap: .15rem; } .g2-dif { background: #fde8e8; color: #7c0f16; border-radius: 6px; padding: .4rem .6rem .4rem 1.5rem; } .g2-us { display: grid; gap: .5rem; background: var(--bg); padding: .6rem; border-radius: 6px; } .g2-us label { display: grid; gap: .2rem; font-weight: 600; } .g2-us select, .g2-us input, .g2-link input { font: inherit; width: 100%; min-height: 40px; padding: .3rem .5rem; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink); }
 .g2-link, .g2-div { background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px; padding: .8rem; display: grid; gap: .5rem; } .g2-div { border-left: 5px solid #b3141d; } .g2-div > div { display: flex; flex-wrap: wrap; gap: .3rem .9rem; align-items: center; }
 .g2-hs h3 { background: #dce8f8; color: #14407f; font: 700 .95rem Arial, sans-serif; text-align: center; padding: .35rem; border: 1px solid #9aa4b0; } .g2-gr { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 1px; background: #c3ccd6; border: 1px solid #9aa4b0; border-top: 0; } .g2-m { display: flex; background: #fff; color: #111; } .g2-m.on { background: #e2f3dc; } .g2-m.cont:not(.on) { background: #eceff3; } .g2-m.cont:not(.on) .g2-mk { color: #5a6472; } .g2-mk { flex: 1; min-width: 0; display: flex; gap: .6rem; align-items: center; border: 0; background: none; color: inherit; text-align: left; font: .95rem Arial, sans-serif; padding: .45rem .6rem; min-height: 52px; cursor: pointer; } .g2-mk i { flex: none; width: 24px; height: 24px; border: 2px solid #7f8b99; border-radius: 5px; font: 700 16px/20px Arial; text-align: center; background: #fff; } .g2-m.on i { background: #2e7d32; border-color: #2e7d32; color: #fff; } .g2-mk small { display: block; } .g2-est { flex: none; width: 46px; border: 0; background: none; font-size: 1.35rem; color: #8a94a1; cursor: pointer; } .g2-est.on { color: #b97900; }
 .g2-ar { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); gap: .3rem .8rem; } .g2-ar label { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: .5rem; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .3rem .6rem; font-size: .92rem; } .g2-ar .sem { background: #fff8e0; color: #3d2e00; } .g2-ar select { font: inherit; min-height: 36px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); color: var(--ink); }
-@media (max-width: 760px) { .g2-seg { width: 100%; } .g2-seg button { white-space: normal; } .g2-lem .g2-bt { margin-left: 0; width: 100%; } table.g2t, .g2t tbody, .g2t tr, .g2t th, .g2t td { display: block; } .g2t thead, .g2t colgroup { display: none; } .g2t tr:not(.sec) { border: 1px solid #9aa4b0; border-top: 0; padding: .5rem .6rem; background: #fff; } .g2t tr.feito { background: #eef6ea; } .g2t tr:not(.sec) > * { border: 0; padding: .2rem 0; } .g2t td::before { content: attr(data-t); display: block; font-size: .78rem; color: #55606e; } .g2t td[data-t="Pediu"] { display: flex; gap: .6rem; } .g2t td[data-t="Pediu"]::before { display: inline; } .g2-mats button { min-height: 40px; padding: .3rem .65rem; } .g2t select, .g2-sug { min-height: 44px; font-size: 16px; } .g2-ar label { grid-template-columns: minmax(0, 1fr) 140px; } .g2 .btn { min-height: 42px; } .g2t .ic { min-width: 42px; min-height: 42px; float: right; } }
+@media (max-width: 760px) { .g2-seg { width: 100%; } .g2-seg button { white-space: normal; } .g2-lem .g2-bt { margin-left: 0; width: 100%; } table.g2t, .g2t tbody, .g2t tr, .g2t th, .g2t td { display: block; } .g2t thead, .g2t colgroup { display: none; } .g2t tr:not(.sec) { border: 1px solid #9aa4b0; border-top: 0; padding: .5rem .6rem; background: #fff; } .g2t tr.feito { background: #eef6ea; } .g2t tr:not(.sec) > * { border: 0; padding: .2rem 0; } .g2t td::before { content: attr(data-t); display: block; font-size: .78rem; color: #55606e; } .g2t td[data-t="Pediu"] { display: flex; gap: .6rem; } .g2t td[data-t="Pediu"]::before { display: inline; } .g2-mats button { min-height: 40px; padding: .3rem .65rem; } .g2t select, .g2-sug { min-height: 44px; font-size: 16px; } .g2-ar label { grid-template-columns: minmax(0, 1fr) 140px; } .g2-tela .btn { min-height: 42px; } .g2t .ic { min-width: 42px; min-height: 42px; float: right; } }
 /* calendário de horas extras: marcadas + previsão das vagas */
 button.cal-d.m-he.m-he { background: color-mix(in srgb, #7dbb60 var(--k, 0%), #f0f8ea); color: #15300a; } .cal-d.m-he .cal-m { font-weight: 500; } .cal-d.m-he small { white-space: nowrap; } .cal-leg .cal-ex { display: inline; } .cal-leg i.nv { display: none; } .cal-leg .v { color: #8a1a1f; } .cal-d.m-he .cal-v { font-weight: 700; color: #8a1a1f; background: rgba(255,255,255,.72); border-radius: 4px; padding: 0 .35rem; margin-top: 2px; } .cal-d.m-he { grid-template-rows: auto 1fr auto auto; }
 .cal-prev { margin: .5rem 0 0; } .cal-prev .t { font-size: 1.1rem; } .pn-prev { background: #fff7e0; color: #3d2e00; border: 1px solid #ead08a; border-radius: 8px; padding: .6rem .8rem; } .pn-prev p { margin: 0 0 .4rem; } .pn-prev ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: .1rem 1.4rem; max-height: 260px; overflow: auto; } .pn-prev li { display: flex; justify-content: space-between; gap: .6rem; border-bottom: 1px solid #ead9a8; padding: .2rem 0; } .pn-prev li b { white-space: nowrap; color: #8a1a1f; } .pn-jm { margin: .8rem 0 .3rem; }
 @media (max-width: 600px) { .cal-d.m-he b { font-size: .84rem; } .cal-d.m-he b.cal-lg { font-size: 0; } .cal-d.m-he b.cal-lg::before { content: attr(data-c); font-size: .84rem; } .cal-d.m-he { padding: .2rem .1rem; justify-items: center; } .cal-d.m-he .cal-m { display: none; } .cal-d.m-he .cal-v { padding: 0 .1rem; font-size: 0; } .cal-d.m-he .cal-v::before { content: attr(data-c); font-size: .66rem; } }
 .g2-ar > div { display: grid; gap: .35rem; align-content: start; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .6rem; } .g2-ar > .sem { background: #fff8e0; color: #3d2e00; } .g2-ar > .nao { background: #e9edf1; color: #55606e; } .g2-ar .g2-nn { border-style: dashed; } .g2-ar .g2-nn.on { background: #55606e; border-color: #55606e; color: #fff; }
+.cta-como { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin: .1rem 0 .55rem; } .cta-como > span { font-weight: 600; font-size: .86rem; } .conta-b { display: flex; flex: 1; min-width: 230px; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; } .conta-b button { flex: 1; border: 0; border-left: 1px solid var(--line); background: var(--surface); color: inherit; padding: .42rem .5rem; font: inherit; font-size: .86rem; cursor: pointer; white-space: nowrap; } .conta-b button:first-child { border-left: 0; } .conta-b .on { background: #1f4e9c; color: #fff; font-weight: 700; } .conta-b .he.on { background: #93c47d; color: #102a06; } .conta-b .bh.on { background: #ffd966; color: #3a2b00; } .ed-lista-box .cta-como { padding: .5rem .7rem .1rem; margin: 0 0 .3rem; }
+@media (max-width: 760px) { .conta-b button { min-height: 44px; } }
 </style>
 
 <header class="app">
@@ -1534,6 +1536,7 @@ const AFASTAMENTOS = {
 };
 // Afastamentos de um dia só (valem apenas se o GM estaria de serviço)
 const DE_UM_DIA = ["FOLGA", "FALTA", "BH_COMP"];
+const FOLGA_TRABALHA = ["FOLGA", "BH_COMP"]; // nesses dias a pessoa pode, se quiser, trabalhar de hora extra ou banco de horas
 // textos que versões antigas gravavam sozinhas no remanejamento (não são observação do escalante)
 const OBS_AUTO_REMANEJ = new Set(["Remanejado", "Da reserva técnica", "Arrastado no quadro"]);
 // O que cada requerimento significa (cadastro de REQ)
@@ -1749,7 +1752,9 @@ function calcularDia(data, dia) {
     if (oc.de !== dia) continue;
     const [ini, fim] = intervalo(oc.ini, oc.fim);
     des.push({ id: `o${oc.id}`, gm: oc.gm, posto: oc.posto, funcao: oc.funcao || "", ini, fim, nat: oc.tipo === "HE" ? "he" : "bh", req: oc.req || "", origem: oc.id });
-    if (afastadoHoje.has(oc.gm)) alertas.push({ nivel: "erro", texto: `${nomeDoMapa(gmPorId, oc.gm)} tem ${TIPOS[oc.tipo].toLowerCase()} mas está afastado (${TIPOS[afastadoHoje.get(oc.gm).tipo]}).` });
+    const af = afastadoHoje.get(oc.gm);
+    if (af && FOLGA_TRABALHA.includes(af.tipo)) { const a = afastados.find((x) => x.oc === af); if (a) a.trabalha = oc.tipo === "HE" || a.trabalha === "he" ? "he" : "bh"; } // folga usada e serviço extra no mesmo dia: pode
+    else if (af) alertas.push({ nivel: "erro", texto: `${nomeDoMapa(gmPorId, oc.gm)} tem ${TIPOS[oc.tipo].toLowerCase()} mas está afastado (${TIPOS[afastadoHoje.get(oc.gm).tipo]}).` });
   }
 
   // 6. Viatura fora de atividade: guarnição vai para "à disposição"
@@ -1929,7 +1934,8 @@ function sugerir(data, dia, postoId, ini, fim) {
   const hab = data.postos.find((x) => x.id === postoId)?.habilitacao || "";
   const daEscala = (d) => op && d.nat !== "he" && d.nat !== "bh" && d.posto && d.posto !== postoId && !secaoOperacao(data, d.posto);
   const remanejar = [], he = [];
-  const afastados = new Set(data.ocorrencias.filter((o) => (["FERIAS", "LICENCA", "ATESTADO", "CURSO"].includes(o.tipo) && ocorrenciaCobre(o, dia)) || (DE_UM_DIA.includes(o.tipo) && o.de === dia)).map((o) => o.gm));
+  const afastados = new Set(data.ocorrencias.filter((o) => (["FERIAS", "LICENCA", "ATESTADO", "CURSO"].includes(o.tipo) && ocorrenciaCobre(o, dia)) || (o.tipo === "FALTA" && o.de === dia)).map((o) => o.gm));
+  const folgaLancada = new Map(data.ocorrencias.filter((o) => FOLGA_TRABALHA.includes(o.tipo) && o.de === dia).map((o) => [o.gm, o.tipo]));
   const ontem = calcularDia(data, somaDias(dia, -1)).designacoes;
   const ontemNoite = ontem.filter((d) => d.fim - 1440 > ini && d.ini - 1440 < fim).map((d) => d.gm);
   for (const gm of data.gms) {
@@ -1976,10 +1982,12 @@ function sugerir(data, dia, postoId, ini, fim) {
     if (habilitado) notas.unshift(`habilitado: ${hab}`);
     if (total >= teto) notas.push("já passou do teto de HE");
     else if (total + (fim - ini) > teto) notas.push("vai passar do teto de HE");
+    if (folgaLancada.has(gm.id)) notas.unshift(folgaLancada.get(gm.id) === "FOLGA" ? "está de folga lançada neste dia" : "está compensando banco de horas neste dia");
     if (gm.naoFazHE) notas.push("não realiza HE");
-    he.push({ ...base, notas, bloqueado: !!gm.naoFazHE });
+    he.push({ ...base, folgaLancada: folgaLancada.has(gm.id), notas, bloqueado: !!gm.naoFazHE });
   }
-  he.sort(compararPrioridade((data.config?.tetoHE ?? 60) * 60));
+  const prio = compararPrioridade((data.config?.tetoHE ?? 60) * 60);
+  he.sort((a, b) => a.folgaLancada - b.folgaLancada || prio(a, b)); // quem pediu folga só no fim da lista
   remanejar.sort((a, b) => (b.habilitado ? 1 : 0) - (a.habilitado ? 1 : 0) || (a.daEscala ? 1 : 0) - (b.daEscala ? 1 : 0) || (a.origem === "À disposição" ? 0 : 1) - (b.origem === "À disposição" ? 0 : 1) || a.gm.nome.localeCompare(b.gm.nome));
   return { remanejar, he };
 }
@@ -3227,7 +3235,7 @@ function vQuadro() {
 
   // efetivo fora da escala
   const grupos = {};
-  for (const a of cd.afastados) (grupos[a.tipo] ||= []).push(a);
+  for (const a of cd.afastados) if (!a.trabalha) (grupos[a.tipo] ||= []).push(a);
   const disp = cd.disposicao.length ? `<section class="disposicao"><h3>À disposição <span class="n">${new Set(cd.disposicao.map((d) => d.gm)).size}</span></h3>
     <p class="dica">Sem posto neste dia (viatura parada ou posto fechado). Use "Cobrir" para mandá-los a um furo.</p><div class="chips">
     ${[...new Set(cd.disposicao.map((d) => d.gm))].map((id) => { const ds = cd.disposicao.filter((x) => x.gm === id), d = ds.find((x) => x.nat !== "he") || ds[0], he = ds.filter((x) => x.nat === "he").reduce((t, x) => t + x.fim - x.ini, 0);
@@ -4023,7 +4031,7 @@ const rodapeFolha = (t) => `<footer class="fl-pe"><span>${t}</span><span>${SEMAN
 // Quadro compacto de quem está fora: sempre os mesmos grupos, na mesma ordem, em nomes lado a lado
 const GRUPOS_FORA = [["FÉRIAS", ["FERIAS"]], ["ATESTADOS / LICENÇAS", ["ATESTADO", "LICENCA"]], ["CURSOS", ["CURSO"]], ["FOLGAS / FALTAS", ["FOLGA", "FALTA"]], ["BANCO DE HORAS", ["BH_COMP"]], ["TROCAS DE SERVIÇO", ["TROCA"]]];
 function afastadosFolha(cd) {
-  const nota = (a) => a.tipo === "TROCA" ? `por ${esc(nomeGm(a.oc.substituto))}` : [a.tipo === "FALTA" ? "falta" : a.tipo === "LICENCA" ? "licença" : "", a.oc.ate && a.oc.ate !== a.oc.de ? `${ddmm(a.oc.de)} a ${ddmm(a.oc.ate)}` : "", a.oc.req && !/^FOLGA-/.test(a.oc.req) ? `REQ ${esc(a.oc.req)}` : ""].filter(Boolean).join(" · ");
+  const nota = (a) => a.tipo === "TROCA" ? `por ${esc(nomeGm(a.oc.substituto))}` : [a.trabalha ? `trabalha ${a.trabalha === "he" ? "em HE" : "em BH+"}` : "", a.tipo === "FALTA" ? "falta" : a.tipo === "LICENCA" ? "licença" : "", a.oc.ate && a.oc.ate !== a.oc.de ? `${ddmm(a.oc.de)} a ${ddmm(a.oc.ate)}` : "", a.oc.req && !/^FOLGA-/.test(a.oc.req) ? `REQ ${esc(a.oc.req)}` : ""].filter(Boolean).join(" · ");
   const cel = (l) => `<td><div class="fl-gente">${l.map((a) => `<span><b>${esc(nomeGm(a.gm))}</b>${nota(a) ? ` <small>${nota(a)}</small>` : ""}</span>`).join("") || `<span class="nada">—</span>`}</div></td>`;
   const rs = reservadasNoDia(ui.dia);
   return `<table class="pt pt-fora"><colgroup><col style="width:18%"><col><col></colgroup><tr class="sec"><th>AFASTAMENTOS</th><th>DIURNO</th><th>NOTURNO</th></tr>
@@ -4075,7 +4083,7 @@ const G2_SETOR = { gm: "GM do posto", sala: "Sala", reserva: "Reserva", escalant
 function vG2() {
   ui.g2 ||= { modo: "pedidos" }; g2Carregar(); const dia = g2Dia(), h = hojeBase(), modo = ui.g2.modo, rel = dia === h ? "Hoje, " : dia === somaDias(h, -1) ? "Ontem, " : dia === somaDias(h, 1) ? "Amanhã, " : "", pronto = g2.carregado && g2.dia === dia;
   const n = pronto ? g2Itens(g2.linhas, dia).length : 0, bt = (v, t) => `<button data-act="g2-modo" data-v="${v}" class="${modo === v ? "on" : ""}" aria-pressed="${modo === v}">${t}</button>`;
-  return `<div class="g2"><div class="ver-cab"><div class="ver-tit"><h2>G2 · ${rel}${SEMANA[diaSemana(dia)].toLowerCase()} ${ddmm(dia)}</h2><div class="datas"><button class="ic" data-act="g2-dia" data-n="-1" aria-label="Dia anterior">‹</button><button class="btn" data-act="g2-dia" data-n="0">Hoje</button><button class="ic" data-act="g2-dia" data-n="1" aria-label="Próximo dia" ${dia >= somaDias(h, 1) ? "disabled" : ""}>›</button></div>${g2Pode("vtr") ? `<button class="btn" data-act="g2-link">Link para os GMs</button>` : ""}</div>
+  return `<div class="g2-tela"><div class="ver-cab"><div class="ver-tit"><h2>G2 · ${rel}${SEMANA[diaSemana(dia)].toLowerCase()} ${ddmm(dia)}</h2><div class="datas"><button class="ic" data-act="g2-dia" data-n="-1" aria-label="Dia anterior">‹</button><button class="btn" data-act="g2-dia" data-n="0">Hoje</button><button class="ic" data-act="g2-dia" data-n="1" aria-label="Próximo dia" ${dia >= somaDias(h, 1) ? "disabled" : ""}>›</button></div>${g2Pode("vtr") ? `<button class="btn" data-act="g2-link">Link para os GMs</button>` : ""}</div>
     ${pronto ? g2Faixa(true) : ""}<div class="ver-seg g2-seg" role="group" aria-label="O que mostrar">${bt("pedidos", `Pedidos${n ? ` (${n})` : ""}`)}${bt("marcar", "Marcar postos")}${g2Pode("area") ? bt("areas", "Áreas dos postos") : ""}</div></div>
     ${ui.g2.link ? g2Link() : ""}${g2.erro ? `<p class="g2-erro" role="alert">${esc(g2.erro)}</p>` : ""}${!pronto ? (g2.erro ? "" : `<p class="ver-vazio">Abrindo a lista…</p>`) : modo === "marcar" ? g2Marcar(dia) : modo === "areas" ? g2Areas() : g2Pedidos(dia)}</div>`;
 }
@@ -4246,7 +4254,7 @@ function vVer() {
       ${g2Faixa()}<div class="ver-filtros"><input type="search" id="ver-q" value="${esc(ui.verQ || "")}" placeholder="Buscar GM, posto ou viatura" aria-label="Buscar GM, posto ou viatura" autocomplete="off">
       <div class="ver-seg" role="group" aria-label="Como mostrar">${bt("ver-modo", "posto", modo, "Escala")}${bt("ver-modo", "vtr", modo, "Viaturas")}${bt("ver-modo", "hora", modo, "Por horário")}</div>
       <div class="ver-seg" role="group" aria-label="Período">${cel ? "" : bt("ver-per", "", per, "Dia todo")}${agora != null ? bt("ver-per", "agora", per, `<i class="ver-pt"></i>Agora`) : ""}${bt("ver-per", "dia", per, "Dia")}${bt("ver-per", "noite", per, "Noite")}</div></div>
-      <p class="ver-num">${agora != null ? `<span><i class="ver-pt"></i><b>${nAgora}</b> em serviço agora</span>` : ""}<span><b>${conta(() => true)}</b> escalados no dia</span><span><b>${vt}</b> ${vt === 1 ? "viatura" : "viaturas"} ${agora != null ? "na rua agora" : "no dia"}</span><span><b>${conta((d) => d.nat === "he")}</b> em hora extra</span><span><b>${new Set(cd.afastados.map((a) => a.gm)).size}</b> fora</span></p></div>
+      <p class="ver-num">${agora != null ? `<span><i class="ver-pt"></i><b>${nAgora}</b> em serviço agora</span>` : ""}<span><b>${conta(() => true)}</b> escalados no dia</span><span><b>${vt}</b> ${vt === 1 ? "viatura" : "viaturas"} ${agora != null ? "na rua agora" : "no dia"}</span><span><b>${conta((d) => d.nat === "he")}</b> em hora extra</span><span><b>${new Set(cd.afastados.filter((a) => !a.trabalha).map((a) => a.gm)).size}</b> fora</span></p></div>
     <div class="folha-zoom" style="zoom:${zoomFolha()};--z:${zoomFolha()};--letra:${letraFolha()}"><article class="papel papel-ed ver-papel">${cabecalhoFolha(cd, false)}
       ${avisosDoDia(ui.dia).filter((o) => o.folha).map((o) => `<p class="pt-aviso"><b>OBSERVAÇÃO:</b> ${esc(o.texto).replace(/\n/g, "<br>")}</p>`).join("")}
       <div id="ver-corpo" class="tabela-wrap">${corpoVer()}</div>${afastadosFolha(cd)}</article></div></div>`;
@@ -4404,7 +4412,7 @@ function panoramaDia(d) {
   if (cachePan.v !== data._versao || cachePan.d !== data) cachePan = { v: data._versao, d: data, m: new Map() };
   if (cachePan.m.has(d)) return cachePan.m.get(d);
   const cd = calcularDia(data, d), pend = pendenciasDoDia(d), falta = pend.reduce((t, x) => t + x.faltam, 0);
-  const fora = cd.afastados.filter((a) => a.tipo !== "TROCA"), he = new Map();
+  const fora = cd.afastados.filter((a) => a.tipo !== "TROCA" && !a.trabalha), he = new Map();
   for (const x of cd.designacoes) if (x.nat === "he" && x.gm) he.set(x.gm, (he.get(x.gm) || 0) + x.fim - x.ini);
   // previsão: quanto daria de HE se cada vaga aberta fosse chamada em hora extra (dia que já passou não tem mais o que chamar)
   const minVaga = (x) => (x.posto.reforco ? (x.fim - x.ini) * x.faltam : cd.furos.filter((f) => f.posto === x.posto.id && x.turnos.includes(f.turno)).reduce((t, f) => { const u = TURNOS.find((k) => k.id === f.turno); return t + (u.fim - u.ini) * f.faltam; }, 0));
@@ -4874,7 +4882,7 @@ function mudancasDoDia(dia) {
   por("Inspetor", [...tipo("INSPETOR").map((o) => descreveOc(o)), ...insp.map((k) => `${k === "dia" ? "De dia" : "À noite"}: <b>${esc(data.inspetores[dia][k] || "sem inspetor")}</b>`)], (x) => x);
   por("Hora extra fixa suspensa", tipo("SEM_HE_REC"), (o) => n(o.gm));
   por("Parados neste dia", data.ocorrencias.filter((o) => (o.tipo === "FA" || o.tipo === "FECHADO") && o.posto && o.de <= dia && (o.ate || o.de) >= dia), (o) => `${posto(o.posto)} · ${o.tipo === "FA" ? "em FA" : "fechado"}`);
-  const fora = new Map(); for (const a of cd.afastados) if (a.tipo !== "TROCA") (fora.get(a.tipo) || fora.set(a.tipo, []).get(a.tipo)).push(a.gm);
+  const fora = new Map(); for (const a of cd.afastados) if (a.tipo !== "TROCA" && !a.trabalha) (fora.get(a.tipo) || fora.set(a.tipo, []).get(a.tipo)).push(a.gm);
   return { grupos: G, total: G.reduce((t, g) => t + g.l.length, 0), fora };
 }
 // Depois de finalizada: quem entrou, saiu ou mudou de horário em cada posto, comparando com a "foto" guardada
@@ -4989,7 +4997,7 @@ function vInteira(cd) {
     const linhas = ps.map((p) => `<div class="int-l"><button class="posto-btn int-p" data-act="pop-posto" data-posto="${p.id}" title="${esc(nomeNoDia(p, cd))}${subNoDia(p, cd) ? ` · ${esc(subNoDia(p, cd))}` : ""}">${esc(nomeNoDia(p, cd).replace(/^NOITE /, ""))}</button>${fa.has(p.id) ? `<div class="int-cel int-fa" data-posto="${p.id}" data-turno="t2">${fa.get(p.id).tipo === "FA" ? "EM FA" : "FECHADO"}</div>` : PERIODOS.map((x) => cel(p, x)).join("")}</div>`);
     h += `<div class="int-ini"><div class="int-s ${s.operacao ? "op" : ""}"><b>${esc(s.nome)}</b><span>DIA</span><span>NOITE</span></div>${linhas[0]}</div>${linhas.slice(1).join("")}`;
   }
-  const grupos = {}; for (const a of cd.afastados) (grupos[a.tipo] ||= []).push(a.gm);
+  const grupos = {}; for (const a of cd.afastados) if (!a.trabalha) (grupos[a.tipo] ||= []).push(a.gm);
   const fora = Object.entries(grupos).map(([k, l]) => `<p class="int-fora"><b>${k === "TROCA" ? "Trocas" : esc(TIPOS[k] || k)} (${l.length}):</b> ${l.map(nomeGm).sort((a, b) => a.localeCompare(b)).map(esc).join(", ")}</p>`);
   if (fora.length) h += `<div class="int-ini"><div class="int-s fora"><b>FORA DA ESCALA</b></div>${fora[0]}</div>${fora.slice(1).join("")}`;
   const insp = PERIODOS.map(([per, , t]) => { const n = cd.equipes.map(equipe).filter((e) => e.periodo === per).map((e) => (cd.inspetores.has(e.id) ? cd.inspetores.get(e.id) : e.inspetor)).filter(Boolean).join(", "); return `<span>Inspetor ${per === "dia" ? "de dia" : "da noite"}: <b>${esc(n || "sem inspetor")}</b></span>`; }).join("");
@@ -5222,7 +5230,7 @@ function cartaoBuscaGm(g) {
   const sv = soVer(), ofertas = sv ? [] : ofertasAbertas(dia).filter((o) => aguardando(o).some((x) => x.gm === g.id));
   const nomeAf = (t) => sv && ["ATESTADO", "LICENCA"].includes(t) ? "Afastado" : TIPOS[t] || t;
   const situ = g.ativo === false ? `<span class="tag furo">desativado</span>`
-    : des.length ? des.map((d) => `<div class="bg-onde"><b>${esc(d.posto ? postoPorId(d.posto)?.nome : "À disposição")}</b> <span class="hr">${fmtHm(d.ini)}–${fmtHm(d.fim)}</span>${d.nat === "he" && !d.fixa ? ` <span class="tag he">HE</span>` : d.nat === "bh" ? ` <span class="tag bh">BH+</span>` : d.fixa ? ` <span class="tag he">HE fixa</span>` : ""}${d.remanejado ? ` <span class="tag rem">remanejado</span>` : ""}${d.funcao ? ` <small class="meta">${esc(d.funcao)}</small>` : ""}</div>`).join("")
+    : des.length ? des.map((d) => `<div class="bg-onde"><b>${esc(d.posto ? postoPorId(d.posto)?.nome : "À disposição")}</b> <span class="hr">${fmtHm(d.ini)}–${fmtHm(d.fim)}</span>${d.nat === "he" && !d.fixa ? ` <span class="tag he">HE</span>` : d.nat === "bh" ? ` <span class="tag bh">BH+</span>` : d.fixa ? ` <span class="tag he">HE fixa</span>` : ""}${d.remanejado ? ` <span class="tag rem">remanejado</span>` : ""}${d.funcao ? ` <small class="meta">${esc(d.funcao)}</small>` : ""}</div>`).join("") + (af?.trabalha ? `<p class="dica">${esc(TIPOS[af.tipo])} lançada neste dia: trabalha por fora.</p>` : "")
     : af ? `<div class="bg-onde fora"><b>${esc(nomeAf(af.tipo))}</b>${af.oc?.ate && af.oc.ate !== af.oc.de ? ` até ${ddmm(af.oc.ate)}` : ""}${af.tipo === "TROCA" ? ` · coberto por ${esc(nomeGm(af.oc.substituto))}` : ""}</div>`
     : longo ? `<div class="bg-onde fora"><b>${esc(nomeAf(longo.tipo))}</b> até ${ddmm(longo.ate || longo.de)}</div>`
     : `<div class="bg-onde fora">Não trabalha neste dia${prox ? ` · próximo serviço: <b>${prox}</b>` : ""}</div>`;
@@ -5377,7 +5385,7 @@ function popCard(s) {
   const papel = d.fixa ? "HE fixa da escala semanal" : ehHeLancada(d) ? (d.nat === "bh" ? "Banco de horas (crédito)" : "Hora extra") : d.nat === "troca" ? `Troca: no lugar de ${nomeGm(d.titular)}` : d.remanejado ? "Remanejado" : d.posto === null ? "À disposição" : "";
   const sent = sentidoReq(v.req);
   return `${cabPop(esc(g.nome), `${esc(postoPorId(d.posto)?.nome || "À disposição")}${d.funcao ? " · " + esc(d.funcao) : ""}${papel ? " · " + esc(papel) : ""}`)}
-  <div class="pop-corpo">
+  <div class="pop-corpo">${contaComo(d)}
     <div class="campo"><span class="rot">Horário</span>
       <div class="linha grande"><label>Entra <input type="time" id="p-ini" value="${v.ini}"></label><label>Sai <input type="time" id="p-fim" value="${v.fim}"></label></div>
       <div class="presets">${PRESETS[per].slice(0, 3).map(([a, b]) => `<button class="opt" data-act="pop-preset" data-ini="${a}" data-fim="${b}">${a}–${b}</button>`).join("")}</div></div>
@@ -5470,7 +5478,7 @@ function numerosRodape() {
   if (ui.view === "padroes") return `<span class="sf-item">Padrões · modelo da escala</span>`;
   if (ui.view !== "quadro") return "";
   const cd = calcularDia(data, ui.dia), he = cd.designacoes.filter((d) => d.nat === "he").reduce((t, d) => t + d.fim - d.ini, 0);
-  return `    <span class="sf-item sf-num"><b>${fmtHoras(he)}</b> de HE</span><span class="sf-item sf-num"><b>${new Set(cd.designacoes.filter((d) => d.posto).map((d) => d.gm)).size}</b> escalados</span><span class="sf-item sf-num"><b>${cd.afastados.length}</b> fora</span>
+  return `    <span class="sf-item sf-num"><b>${fmtHoras(he)}</b> de HE</span><span class="sf-item sf-num"><b>${new Set(cd.designacoes.filter((d) => d.posto).map((d) => d.gm)).size}</b> escalados</span><span class="sf-item sf-num"><b>${cd.afastados.filter((a) => !a.trabalha).length}</b> fora</span>
     ${diaFinalizado(data, ui.dia) ? `<span class="sf-item sf-fin">✓ finalizada</span>` : ""}`;
 }
 const MENUS = [["escala", "Escala"], ["inserir", "Inserir"], ["exibir", "Exibir"], ["ferramentas", "Ferramentas"], ["ajuda", "Ajuda"]];
@@ -5753,12 +5761,47 @@ function itensDisposicao(d) {
     ...(data.ocorrencias.some((o) => o.tipo === "HORARIO" && o.gm === d.gm && o.de === ui.dia) ? [{ sep: true }, { t: "Desfazer a extensão de horário (tirar a HE)", act: "disp-sem-ext", d: { gm: d.gm } }] : []),
     { sep: true }, { t: "Onde está / situação…", act: "mn-busca-gm", d: { gm: d.gm } }, { t: "Ver ficha do GM", act: "abrir-ficha", d: { gm: d.gm } }];
 }
+// ---------- Como conta o serviço do dia: normal, hora extra ou banco de horas ----------
+// HE/BH+ num dia de serviço = a folga é usada nesse dia e a pessoa trabalha por fora, no mesmo posto e horário.
+// A folga criada aqui e os lançamentos dela levam a mesma marca (conv), para dar para voltar atrás.
+const convDe = (d) => (ehHeLancada(d) && data.ocorrencias.find((o) => o.id === d.origem)?.conv) || "";
+function opcoesConta(d) {
+  if (!d?.posto || d.nat === "troca" || d.recorrente || soVer()) return [];
+  const lanc = ehHeLancada(d), meus = calcularDia(data, ui.dia).designacoes.filter((x) => x.gm === d.gm);
+  if (!lanc && meus.some((x) => !ehHeLancada(x) && x.nat !== "troca" && !x.posto)) return []; // parte à disposição: primeiro vai para um posto
+  const at = lanc ? d.nat : "normal";
+  return [...(!lanc || convDe(d) ? [["normal", "Serviço normal"]] : []), ["he", "Hora extra"], ["bh", "Banco de horas (BH+)"]].map(([k, t]) => ({ k, t, on: k === at }));
+}
+function contaComo(d) {
+  const l = opcoesConta(d); if (!l.length) return "";
+  return `<div class="cta-como"><span>Conta como</span><div class="conta-b" role="group" aria-label="Como conta este serviço">${l.map((x) => `<button data-act="conta-como" data-nat="${x.k}" class="${x.k} ${x.on ? "on" : ""}" aria-pressed="${x.on}" tabindex="-1">${x.k === "bh" ? "BH+" : x.t}</button>`).join("")}</div></div>`;
+}
+function contarComo(d, nat) {
+  const op = opcoesConta(d).find((x) => x.k === nat); if (!op || op.on) return;
+  const nome = nomeGm(d.gm), rot = nat === "bh" ? "banco de horas (BH+)" : "hora extra", conv = convDe(d);
+  if (nat === "normal") { mudar(`${nome}: voltou a ser serviço normal (folga de ${ddmm(ui.dia)} retirada)`, () => { data.ocorrencias = data.ocorrencias.filter((o) => o.conv !== conv); }); return; }
+  if (ehHeLancada(d)) { mudar(`${nome}: agora é ${rot}`, () => { for (const o of data.ocorrencias) if (o.id === d.origem || (conv && o.conv === conv && !o.eraHE && o.tipo !== "FOLGA")) o.tipo = nat === "bh" ? "BH_MAIS" : "HE"; }); return; }
+  const partes = [];
+  for (const x of calcularDia(data, ui.dia).designacoes.filter((x) => x.gm === d.gm && x.nat !== "troca" && !ehHeLancada(x)).sort((a, b) => a.ini - b.ini)) {
+    const eraHE = x.nat === "he", u = partes.at(-1); // o que já era hora extra continua hora extra
+    if (u && u.fim === x.ini && u.posto === x.posto && u.eraHE === eraHE && u.funcao === (x.funcao || "")) u.fim = x.fim;
+    else partes.push({ ini: x.ini, fim: x.fim, posto: x.posto, funcao: x.funcao || "", eraHE, obs: x.obs || "" });
+  }
+  const min = partes.filter((x) => !x.eraHE).reduce((t, x) => t + x.fim - x.ini, 0);
+  mudar(`${nome}: folga em ${ddmm(ui.dia)} e ${fmtHoras(min)} de ${rot}`, () => {
+    const c = novoId();
+    data.ocorrencias.push({ id: novoId(), tipo: "FOLGA", gm: d.gm, de: ui.dia, conv: c });
+    for (const x of partes) data.ocorrencias.push({ id: novoId(), tipo: x.eraHE || nat === "he" ? "HE" : "BH_MAIS", gm: d.gm, de: ui.dia, ini: fmtHm(x.ini), fim: fmtHm(x.fim), posto: x.posto, req: "", conv: c, ...(x.eraHE ? { eraHE: true } : {}), ...(x.funcao ? { funcao: x.funcao } : {}), ...(x.obs ? { obs: x.obs } : {}) });
+  });
+}
+const itensConta = (d) => { const l = opcoesConta(d); return l.length ? [{ t: `Conta como: ${l.find((x) => x.on)?.t.toLowerCase()}`, sub: l.map((x) => ({ t: `${x.on ? "✓ " : ""}${x.t}`, act: "conta-como", d: { nat: x.k } })) }] : []; };
 function itensGm(d, turnoId) {
   if (d.posto === null) return itensDisposicao(d);
   const req = valoresCartao(d).req;
   return [
     { t: "Editar horário, REQ e observação…", act: "mn-card", padrao: true },
     { t: "Trocar o GM…", act: "mn-trocar" },
+    ...itensConta(d),
     ...(ehHeLancada(d) && emVtr(d.posto) ? [{ t: `Função na HE${d.funcao ? ` (${d.funcao.toLowerCase()})` : ""}`, sub: [["Motorista", "Motorista"], ["Patrulheiro", "Patrulheiro"], ["", "Sem função"]].map(([f, t]) => ({ t: `${d.funcao === f ? "✓ " : ""}${t}`, act: "mn-funcao-he", d: { f } })) }] : []),
     ...(ehHeLancada(d) || d.fixa || !emVtr(d.posto) ? [] : [{ t: `Função${d.funcao ? ` (${d.funcao.toLowerCase()})` : ""}`, sub: [
       ...[["Motorista", "Motorista"], ["Patrulheiro", "Patrulheiro"], ["", "Sem função"]].map(([f, t]) => ({ t: `${d.funcao === f ? "✓ " : ""}${t} · só hoje`, act: "mn-funcao", d: { f, escopo: "dia" } })),
@@ -5768,7 +5811,7 @@ function itensGm(d, turnoId) {
     ...itensEstender(d),
     { sep: true },
     ...(d.recorrente ? [{ t: "Não fazer esta HE recorrente hoje", act: "mn-sem-rec" }]
-    : ehHeLancada(d) ? [{ t: d.nat === "bh" ? "Converter em hora extra" : "Converter em banco de horas (BH+)", act: "mn-converter" }, ...itensRemoverHE(d, turnoId).map((x) => ({ ...x, padrao: false }))]
+    : ehHeLancada(d) ? itensRemoverHE(d, turnoId).map((x) => ({ ...x, padrao: false }))
       : [{ t: "Tirar do dia", sub: [["FOLGA", "Folga"], ["FALTA", "Faltou"], ["ATESTADO", "Atestado"], ["BH_COMP", "Compensação de banco de horas"]].map(([m, t]) => ({ t, act: "mn-tirar", d: { m } })) }]),
     { t: "Remanejar para outro posto…", act: "mn-drawer", d: { acao: "remanej" } },
     { sep: true },
@@ -6013,8 +6056,8 @@ function itensSecao(id) {
 const itensGerais = () => desfazer.length ? [{ sep: true }, { t: "Desfazer", act: "desfazer", atalho: "Ctrl+Z" }] : [];
 
 const TRACO_MN = { editar: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3", trocar: "M4 8h14l-4-4M20 16H6l4 4", hora: "M12 7v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z", mais: "M12 5v14M5 12h14", tirar: "M6 6l12 12M18 6L6 18", ir: "M4 12h15M13 6l6 6-6 6", ficha: "M12 11a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3-7 8-7s8 3 8 7", pontos: "M5 12h.01M12 12h.01M19 12h.01", lixo: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13", mover: "M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4", copiar: "M9 9h11v11H9zM5 15H4V4h11v1", relogio: "M4 12a8 8 0 108-8 8 8 0 00-7 4M4 4v4h4M12 8v4l3 2", desfazer: "M9 7L4 12l5 5M4 12h10a6 6 0 010 12", fone: "M8 3H5a2 2 0 00-2 2c0 9 7 16 16 16a2 2 0 002-2v-3l-5-2-2 2a12 12 0 01-6-6l2-2z", ok: "M5 13l4 4L19 7", imprimir: "M7 9V3h10v6M7 17H4v-8h16v8h-3M7 14h10v7H7z", agenda: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", busca: "M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5", olho: "M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7zM12 9a3 3 0 100 6 3 3 0 000-6z", fechar: "M6 11V8a6 6 0 0112 0v3M5 11h14v10H5z", carro: "M4 16v-4l2-6h12l2 6v4zM4 12h16M7 19v-3M17 19v-3", trocarHe: "M4 7h16M4 12h10M4 17h16", engre: "M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3", aviso: "M12 3l10 18H2zM12 10v5M12 18h.01" };
-const ICONE_ACT = { "mn-card": "editar", "mn-posto": "editar", "op-editar": "editar", "mn-secao-nome": "editar", "pad-editar": "editar", "cab-abrir": "editar", "mn-trocar": "trocar", "pad-trocar": "trocar", "disp-voltar": "desfazer", "mn-converter": "trocarHe", "mn-remover-he": "tirar", "mn-remover-turno": "tirar", "mn-sem-rec": "tirar", "mn-drawer": "ir", "disp-ir": "ir", "mn-ficha": "ficha", "abrir-ficha": "ficha", "pad-ficha": "ficha", "mn-req": "busca", "mn-add": "mais", "mn-secao": "mais", "op-nova": "mais", "pad-novo": "mais", "pad-novo-gm": "ficha", "mn-colar": "copiar", "mn-copiar": "copiar", "copiar-modelo": "copiar", "colar-modelo": "copiar", "pend-copiar": "copiar", "mn-hist": "relogio", desfazer: "desfazer", "rst-abrir": "desfazer", "pend-copiar-of": "fone", "pend-lancar": "ok", "pend-he": "ok", "pend-rem": "ok", "pend-aceitar-dia": "ok", "pend-oferecer": "ok", "mn-estender": "hora", "mn-outro-horario": "hora", "msgs-abrir": "fone", "mn-msg-escala": "fone", "pend-semgm": "olho", "mn-fechar": "olho", "mn-ocultar": "olho", "mn-reabrir": "ok", "fin-abrir": "ok", "fin-reabrir": "fechar", "mu-abrir": "relogio", "ps-abrir": "ir", "lt-abrir": "agenda", auto: "trocarHe", "ir-hoje": "agenda", "imprimir-folha": "imprimir", "busca-gm": "busca", "mn-busca-gm": "busca", "rv-abrir": "carro", "fr-reservar": "agenda", "mn-est-cel": "hora", "mn-cedo-cel": "hora", "secao-grupo": "carro", "pad-umgm": "ficha", "pad-so": "agenda", "pad-vagas": "hora", "mn-excluir-posto": "lixo", "op-excluir": "lixo", "pad-apagar": "lixo", "fr-del": "lixo", "pad-saiu": "tirar", inteira: "olho", "so-furos-t": "aviso", "mb-nav": "ir", letra: "engre", "letra-nomes": "engre", "mb-sair": "ir" };
-const ICONE_SUB = [[/^Função/, "engre"], [/^Estender/, "hora"], [/^Tirar/, "tirar"], [/^Mais opções/, "pontos"], [/^Mover/, "mover"], [/^Fechar/, "fechar"], [/^Usar outra/, "carro"], [/lançar|^Lançar/i, "ok"], [/^Legenda/, "olho"]];
+const ICONE_ACT = { "mn-card": "editar", "mn-posto": "editar", "op-editar": "editar", "mn-secao-nome": "editar", "pad-editar": "editar", "cab-abrir": "editar", "mn-trocar": "trocar", "pad-trocar": "trocar", "disp-voltar": "desfazer", "conta-como": "trocarHe", "mn-remover-he": "tirar", "mn-remover-turno": "tirar", "mn-sem-rec": "tirar", "mn-drawer": "ir", "disp-ir": "ir", "mn-ficha": "ficha", "abrir-ficha": "ficha", "pad-ficha": "ficha", "mn-req": "busca", "mn-add": "mais", "mn-secao": "mais", "op-nova": "mais", "pad-novo": "mais", "pad-novo-gm": "ficha", "mn-colar": "copiar", "mn-copiar": "copiar", "copiar-modelo": "copiar", "colar-modelo": "copiar", "pend-copiar": "copiar", "mn-hist": "relogio", desfazer: "desfazer", "rst-abrir": "desfazer", "pend-copiar-of": "fone", "pend-lancar": "ok", "pend-he": "ok", "pend-rem": "ok", "pend-aceitar-dia": "ok", "pend-oferecer": "ok", "mn-estender": "hora", "mn-outro-horario": "hora", "msgs-abrir": "fone", "mn-msg-escala": "fone", "pend-semgm": "olho", "mn-fechar": "olho", "mn-ocultar": "olho", "mn-reabrir": "ok", "fin-abrir": "ok", "fin-reabrir": "fechar", "mu-abrir": "relogio", "ps-abrir": "ir", "lt-abrir": "agenda", auto: "trocarHe", "ir-hoje": "agenda", "imprimir-folha": "imprimir", "busca-gm": "busca", "mn-busca-gm": "busca", "rv-abrir": "carro", "fr-reservar": "agenda", "mn-est-cel": "hora", "mn-cedo-cel": "hora", "secao-grupo": "carro", "pad-umgm": "ficha", "pad-so": "agenda", "pad-vagas": "hora", "mn-excluir-posto": "lixo", "op-excluir": "lixo", "pad-apagar": "lixo", "fr-del": "lixo", "pad-saiu": "tirar", inteira: "olho", "so-furos-t": "aviso", "mb-nav": "ir", letra: "engre", "letra-nomes": "engre", "mb-sair": "ir" };
+const ICONE_SUB = [[/^Conta como/, "trocarHe"], [/^Função/, "engre"], [/^Estender/, "hora"], [/^Tirar/, "tirar"], [/^Mais opções/, "pontos"], [/^Mover/, "mover"], [/^Fechar/, "fechar"], [/^Usar outra/, "carro"], [/lançar|^Lançar/i, "ok"], [/^Legenda/, "olho"]];
 const PERIGO_ACT = /^(mn-remover-he|mn-remover-turno|mn-sem-rec|mn-excluir-posto|op-excluir|pad-apagar|pad-saiu|fr-del)$/;
 function rotuloItem(i, comIcone) {
   const marca = i.t.startsWith("✓ "), t = marca ? i.t.slice(2) : i.t, m = t.match(/^(.{4,}?)( \([^()]*\)| · hora extra)$/);
@@ -6444,7 +6487,7 @@ function abrirEditor(modo, el, ctx) {
     if (modo === "add" && ctx.ini == null) [ctx.ini, ctx.fim] = intervaloVaga(ctx.posto, ctx.turno);
     const titulo = modo === "nome" ? `No lugar de ${nomeGm(ed.d.gm)}` : modo === "padrao" ? `${postoPorId(ctx.posto).nome} · ${ctx.per} · padrão ${ui.padrao.aba === "impar" ? "ímpar" : "par"}` : `${postoPorId(ctx.posto).nome}`;
     box.innerHTML = `<input id="ed-in" class="ed-in" value="${esc(ctx.inicial || "")}" placeholder="Digite o nome do GM" aria-label="${esc(titulo)}" role="combobox" aria-expanded="true" aria-controls="ed-lista" autocomplete="off" spellcheck="false">
-      <div class="ed-lista-box"><p class="ed-titulo">${modo === "add" ? `Quem cobre ${esc(titulo)}?` : esc(titulo)}</p>${modo === "add" ? opcoesEditor(ctx) : ""}<ul id="ed-lista" role="listbox"></ul>
+      <div class="ed-lista-box"><p class="ed-titulo">${modo === "add" ? `Quem cobre ${esc(titulo)}?` : esc(titulo)}</p>${modo === "add" ? opcoesEditor(ctx) : modo === "nome" ? contaComo(ed.d) : ""}<ul id="ed-lista" role="listbox"></ul>
       <div class="ed-rodape">${modo === "add" ? `<button class="link ed-of" data-act="ed-oferecer">Oferecer a vários…</button>` : ""}${modo === "add" && calcularDia(data, ui.dia).furos.some((f) => f.posto === ctx.posto && f.turno === ctx.turno) ? `<button class="link ed-sem" data-act="ed-semgm">${postoPorId(ctx.posto).tipo === "vtr" && calcularDia(data, ui.dia).furos.some((f) => f.posto === ctx.posto && f.turno === ctx.turno && f.tem === 1) ? "Deixar com 1 GM" : "Deixar sem GM"}</button>` : ""}</div></div>`;
   }
   box.hidden = false;
@@ -7391,7 +7434,7 @@ document.addEventListener("click", (e) => {
     case "mn-card": abrirPop("card", ui.menu.alvo, { des: ui.menu.des }); fecharMenu(); return;
     case "mn-trocar": { const { alvo, des } = ui.menu; fecharMenu(); abrirEditor("nome", alvo.querySelector?.(".nm") || alvo, { des }); return; }
     case "mn-tirar": { const d = ui.menu.des; fecharMenu(); tirarDoDia(d, el.dataset.m); return; }
-    case "mn-converter": { const d = ui.menu.des, o = data.ocorrencias.find((x) => x.id === d.origem); fecharMenu(); if (!o) return; const bh = o.tipo !== "BH_MAIS"; mudar(`${nomeGm(o.gm)}: ${bh ? "agora é banco de horas (BH+)" : "agora é hora extra"} ${o.ini}–${o.fim}`, () => { o.tipo = bh ? "BH_MAIS" : "HE"; }); return; }
+    case "conta-como": { const d = ui.menu?.des || (ui.pop && !$("#pop").hidden ? ui.pop.des : ed.modo ? ed.d : null), nat = el.dataset.nat; fecharMenu(); fecharPop(); fecharEditor(); if (d) contarComo(d, nat); return; }
     case "mn-remover-turno": { const d = ui.menu.des, t = el.dataset.turno; fecharMenu(); removerTurnoHE(d, t); return; }
     case "mn-remover-he": { const d = ui.menu.des; fecharMenu(); mudar(`Hora extra de ${nomeGm(d.gm)} removida`, () => { data.ocorrencias = data.ocorrencias.filter((o) => o.id !== d.origem); }); return; }
     case "mn-drawer": { const d = ui.menu.des; fecharMenu(); ui.drawer = { tipo: "gm", gm: d.gm, acao: el.dataset.acao }; render(); if (el.dataset.acao === "lotacao") previaHorarioFixo(); return; }

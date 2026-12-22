@@ -480,7 +480,7 @@ function vQuadro() {
 
   // efetivo fora da escala
   const grupos = {};
-  for (const a of cd.afastados) (grupos[a.tipo] ||= []).push(a);
+  for (const a of cd.afastados) if (!a.trabalha) (grupos[a.tipo] ||= []).push(a);
   const disp = cd.disposicao.length ? `<section class="disposicao"><h3>À disposição <span class="n">${new Set(cd.disposicao.map((d) => d.gm)).size}</span></h3>
     <p class="dica">Sem posto neste dia (viatura parada ou posto fechado). Use "Cobrir" para mandá-los a um furo.</p><div class="chips">
     ${[...new Set(cd.disposicao.map((d) => d.gm))].map((id) => { const ds = cd.disposicao.filter((x) => x.gm === id), d = ds.find((x) => x.nat !== "he") || ds[0], he = ds.filter((x) => x.nat === "he").reduce((t, x) => t + x.fim - x.ini, 0);
@@ -1276,7 +1276,7 @@ const rodapeFolha = (t) => `<footer class="fl-pe"><span>${t}</span><span>${SEMAN
 // Quadro compacto de quem está fora: sempre os mesmos grupos, na mesma ordem, em nomes lado a lado
 const GRUPOS_FORA = [["FÉRIAS", ["FERIAS"]], ["ATESTADOS / LICENÇAS", ["ATESTADO", "LICENCA"]], ["CURSOS", ["CURSO"]], ["FOLGAS / FALTAS", ["FOLGA", "FALTA"]], ["BANCO DE HORAS", ["BH_COMP"]], ["TROCAS DE SERVIÇO", ["TROCA"]]];
 function afastadosFolha(cd) {
-  const nota = (a) => a.tipo === "TROCA" ? `por ${esc(nomeGm(a.oc.substituto))}` : [a.tipo === "FALTA" ? "falta" : a.tipo === "LICENCA" ? "licença" : "", a.oc.ate && a.oc.ate !== a.oc.de ? `${ddmm(a.oc.de)} a ${ddmm(a.oc.ate)}` : "", a.oc.req && !/^FOLGA-/.test(a.oc.req) ? `REQ ${esc(a.oc.req)}` : ""].filter(Boolean).join(" · ");
+  const nota = (a) => a.tipo === "TROCA" ? `por ${esc(nomeGm(a.oc.substituto))}` : [a.trabalha ? `trabalha ${a.trabalha === "he" ? "em HE" : "em BH+"}` : "", a.tipo === "FALTA" ? "falta" : a.tipo === "LICENCA" ? "licença" : "", a.oc.ate && a.oc.ate !== a.oc.de ? `${ddmm(a.oc.de)} a ${ddmm(a.oc.ate)}` : "", a.oc.req && !/^FOLGA-/.test(a.oc.req) ? `REQ ${esc(a.oc.req)}` : ""].filter(Boolean).join(" · ");
   const cel = (l) => `<td><div class="fl-gente">${l.map((a) => `<span><b>${esc(nomeGm(a.gm))}</b>${nota(a) ? ` <small>${nota(a)}</small>` : ""}</span>`).join("") || `<span class="nada">—</span>`}</div></td>`;
   const rs = reservadasNoDia(ui.dia);
   return `<table class="pt pt-fora"><colgroup><col style="width:18%"><col><col></colgroup><tr class="sec"><th>AFASTAMENTOS</th><th>DIURNO</th><th>NOTURNO</th></tr>
@@ -1328,7 +1328,7 @@ const G2_SETOR = { gm: "GM do posto", sala: "Sala", reserva: "Reserva", escalant
 function vG2() {
   ui.g2 ||= { modo: "pedidos" }; g2Carregar(); const dia = g2Dia(), h = hojeBase(), modo = ui.g2.modo, rel = dia === h ? "Hoje, " : dia === somaDias(h, -1) ? "Ontem, " : dia === somaDias(h, 1) ? "Amanhã, " : "", pronto = g2.carregado && g2.dia === dia;
   const n = pronto ? g2Itens(g2.linhas, dia).length : 0, bt = (v, t) => `<button data-act="g2-modo" data-v="${v}" class="${modo === v ? "on" : ""}" aria-pressed="${modo === v}">${t}</button>`;
-  return `<div class="g2"><div class="ver-cab"><div class="ver-tit"><h2>G2 · ${rel}${SEMANA[diaSemana(dia)].toLowerCase()} ${ddmm(dia)}</h2><div class="datas"><button class="ic" data-act="g2-dia" data-n="-1" aria-label="Dia anterior">‹</button><button class="btn" data-act="g2-dia" data-n="0">Hoje</button><button class="ic" data-act="g2-dia" data-n="1" aria-label="Próximo dia" ${dia >= somaDias(h, 1) ? "disabled" : ""}>›</button></div>${g2Pode("vtr") ? `<button class="btn" data-act="g2-link">Link para os GMs</button>` : ""}</div>
+  return `<div class="g2-tela"><div class="ver-cab"><div class="ver-tit"><h2>G2 · ${rel}${SEMANA[diaSemana(dia)].toLowerCase()} ${ddmm(dia)}</h2><div class="datas"><button class="ic" data-act="g2-dia" data-n="-1" aria-label="Dia anterior">‹</button><button class="btn" data-act="g2-dia" data-n="0">Hoje</button><button class="ic" data-act="g2-dia" data-n="1" aria-label="Próximo dia" ${dia >= somaDias(h, 1) ? "disabled" : ""}>›</button></div>${g2Pode("vtr") ? `<button class="btn" data-act="g2-link">Link para os GMs</button>` : ""}</div>
     ${pronto ? g2Faixa(true) : ""}<div class="ver-seg g2-seg" role="group" aria-label="O que mostrar">${bt("pedidos", `Pedidos${n ? ` (${n})` : ""}`)}${bt("marcar", "Marcar postos")}${g2Pode("area") ? bt("areas", "Áreas dos postos") : ""}</div></div>
     ${ui.g2.link ? g2Link() : ""}${g2.erro ? `<p class="g2-erro" role="alert">${esc(g2.erro)}</p>` : ""}${!pronto ? (g2.erro ? "" : `<p class="ver-vazio">Abrindo a lista…</p>`) : modo === "marcar" ? g2Marcar(dia) : modo === "areas" ? g2Areas() : g2Pedidos(dia)}</div>`;
 }
@@ -1499,7 +1499,7 @@ function vVer() {
       ${g2Faixa()}<div class="ver-filtros"><input type="search" id="ver-q" value="${esc(ui.verQ || "")}" placeholder="Buscar GM, posto ou viatura" aria-label="Buscar GM, posto ou viatura" autocomplete="off">
       <div class="ver-seg" role="group" aria-label="Como mostrar">${bt("ver-modo", "posto", modo, "Escala")}${bt("ver-modo", "vtr", modo, "Viaturas")}${bt("ver-modo", "hora", modo, "Por horário")}</div>
       <div class="ver-seg" role="group" aria-label="Período">${cel ? "" : bt("ver-per", "", per, "Dia todo")}${agora != null ? bt("ver-per", "agora", per, `<i class="ver-pt"></i>Agora`) : ""}${bt("ver-per", "dia", per, "Dia")}${bt("ver-per", "noite", per, "Noite")}</div></div>
-      <p class="ver-num">${agora != null ? `<span><i class="ver-pt"></i><b>${nAgora}</b> em serviço agora</span>` : ""}<span><b>${conta(() => true)}</b> escalados no dia</span><span><b>${vt}</b> ${vt === 1 ? "viatura" : "viaturas"} ${agora != null ? "na rua agora" : "no dia"}</span><span><b>${conta((d) => d.nat === "he")}</b> em hora extra</span><span><b>${new Set(cd.afastados.map((a) => a.gm)).size}</b> fora</span></p></div>
+      <p class="ver-num">${agora != null ? `<span><i class="ver-pt"></i><b>${nAgora}</b> em serviço agora</span>` : ""}<span><b>${conta(() => true)}</b> escalados no dia</span><span><b>${vt}</b> ${vt === 1 ? "viatura" : "viaturas"} ${agora != null ? "na rua agora" : "no dia"}</span><span><b>${conta((d) => d.nat === "he")}</b> em hora extra</span><span><b>${new Set(cd.afastados.filter((a) => !a.trabalha).map((a) => a.gm)).size}</b> fora</span></p></div>
     <div class="folha-zoom" style="zoom:${zoomFolha()};--z:${zoomFolha()};--letra:${letraFolha()}"><article class="papel papel-ed ver-papel">${cabecalhoFolha(cd, false)}
       ${avisosDoDia(ui.dia).filter((o) => o.folha).map((o) => `<p class="pt-aviso"><b>OBSERVAÇÃO:</b> ${esc(o.texto).replace(/\n/g, "<br>")}</p>`).join("")}
       <div id="ver-corpo" class="tabela-wrap">${corpoVer()}</div>${afastadosFolha(cd)}</article></div></div>`;
@@ -1657,7 +1657,7 @@ function panoramaDia(d) {
   if (cachePan.v !== data._versao || cachePan.d !== data) cachePan = { v: data._versao, d: data, m: new Map() };
   if (cachePan.m.has(d)) return cachePan.m.get(d);
   const cd = calcularDia(data, d), pend = pendenciasDoDia(d), falta = pend.reduce((t, x) => t + x.faltam, 0);
-  const fora = cd.afastados.filter((a) => a.tipo !== "TROCA"), he = new Map();
+  const fora = cd.afastados.filter((a) => a.tipo !== "TROCA" && !a.trabalha), he = new Map();
   for (const x of cd.designacoes) if (x.nat === "he" && x.gm) he.set(x.gm, (he.get(x.gm) || 0) + x.fim - x.ini);
   // previsão: quanto daria de HE se cada vaga aberta fosse chamada em hora extra (dia que já passou não tem mais o que chamar)
   const minVaga = (x) => (x.posto.reforco ? (x.fim - x.ini) * x.faltam : cd.furos.filter((f) => f.posto === x.posto.id && x.turnos.includes(f.turno)).reduce((t, f) => { const u = TURNOS.find((k) => k.id === f.turno); return t + (u.fim - u.ini) * f.faltam; }, 0));
@@ -2127,7 +2127,7 @@ function mudancasDoDia(dia) {
   por("Inspetor", [...tipo("INSPETOR").map((o) => descreveOc(o)), ...insp.map((k) => `${k === "dia" ? "De dia" : "À noite"}: <b>${esc(data.inspetores[dia][k] || "sem inspetor")}</b>`)], (x) => x);
   por("Hora extra fixa suspensa", tipo("SEM_HE_REC"), (o) => n(o.gm));
   por("Parados neste dia", data.ocorrencias.filter((o) => (o.tipo === "FA" || o.tipo === "FECHADO") && o.posto && o.de <= dia && (o.ate || o.de) >= dia), (o) => `${posto(o.posto)} · ${o.tipo === "FA" ? "em FA" : "fechado"}`);
-  const fora = new Map(); for (const a of cd.afastados) if (a.tipo !== "TROCA") (fora.get(a.tipo) || fora.set(a.tipo, []).get(a.tipo)).push(a.gm);
+  const fora = new Map(); for (const a of cd.afastados) if (a.tipo !== "TROCA" && !a.trabalha) (fora.get(a.tipo) || fora.set(a.tipo, []).get(a.tipo)).push(a.gm);
   return { grupos: G, total: G.reduce((t, g) => t + g.l.length, 0), fora };
 }
 // Depois de finalizada: quem entrou, saiu ou mudou de horário em cada posto, comparando com a "foto" guardada
@@ -2242,7 +2242,7 @@ function vInteira(cd) {
     const linhas = ps.map((p) => `<div class="int-l"><button class="posto-btn int-p" data-act="pop-posto" data-posto="${p.id}" title="${esc(nomeNoDia(p, cd))}${subNoDia(p, cd) ? ` · ${esc(subNoDia(p, cd))}` : ""}">${esc(nomeNoDia(p, cd).replace(/^NOITE /, ""))}</button>${fa.has(p.id) ? `<div class="int-cel int-fa" data-posto="${p.id}" data-turno="t2">${fa.get(p.id).tipo === "FA" ? "EM FA" : "FECHADO"}</div>` : PERIODOS.map((x) => cel(p, x)).join("")}</div>`);
     h += `<div class="int-ini"><div class="int-s ${s.operacao ? "op" : ""}"><b>${esc(s.nome)}</b><span>DIA</span><span>NOITE</span></div>${linhas[0]}</div>${linhas.slice(1).join("")}`;
   }
-  const grupos = {}; for (const a of cd.afastados) (grupos[a.tipo] ||= []).push(a.gm);
+  const grupos = {}; for (const a of cd.afastados) if (!a.trabalha) (grupos[a.tipo] ||= []).push(a.gm);
   const fora = Object.entries(grupos).map(([k, l]) => `<p class="int-fora"><b>${k === "TROCA" ? "Trocas" : esc(TIPOS[k] || k)} (${l.length}):</b> ${l.map(nomeGm).sort((a, b) => a.localeCompare(b)).map(esc).join(", ")}</p>`);
   if (fora.length) h += `<div class="int-ini"><div class="int-s fora"><b>FORA DA ESCALA</b></div>${fora[0]}</div>${fora.slice(1).join("")}`;
   const insp = PERIODOS.map(([per, , t]) => { const n = cd.equipes.map(equipe).filter((e) => e.periodo === per).map((e) => (cd.inspetores.has(e.id) ? cd.inspetores.get(e.id) : e.inspetor)).filter(Boolean).join(", "); return `<span>Inspetor ${per === "dia" ? "de dia" : "da noite"}: <b>${esc(n || "sem inspetor")}</b></span>`; }).join("");
@@ -2475,7 +2475,7 @@ function cartaoBuscaGm(g) {
   const sv = soVer(), ofertas = sv ? [] : ofertasAbertas(dia).filter((o) => aguardando(o).some((x) => x.gm === g.id));
   const nomeAf = (t) => sv && ["ATESTADO", "LICENCA"].includes(t) ? "Afastado" : TIPOS[t] || t;
   const situ = g.ativo === false ? `<span class="tag furo">desativado</span>`
-    : des.length ? des.map((d) => `<div class="bg-onde"><b>${esc(d.posto ? postoPorId(d.posto)?.nome : "À disposição")}</b> <span class="hr">${fmtHm(d.ini)}–${fmtHm(d.fim)}</span>${d.nat === "he" && !d.fixa ? ` <span class="tag he">HE</span>` : d.nat === "bh" ? ` <span class="tag bh">BH+</span>` : d.fixa ? ` <span class="tag he">HE fixa</span>` : ""}${d.remanejado ? ` <span class="tag rem">remanejado</span>` : ""}${d.funcao ? ` <small class="meta">${esc(d.funcao)}</small>` : ""}</div>`).join("")
+    : des.length ? des.map((d) => `<div class="bg-onde"><b>${esc(d.posto ? postoPorId(d.posto)?.nome : "À disposição")}</b> <span class="hr">${fmtHm(d.ini)}–${fmtHm(d.fim)}</span>${d.nat === "he" && !d.fixa ? ` <span class="tag he">HE</span>` : d.nat === "bh" ? ` <span class="tag bh">BH+</span>` : d.fixa ? ` <span class="tag he">HE fixa</span>` : ""}${d.remanejado ? ` <span class="tag rem">remanejado</span>` : ""}${d.funcao ? ` <small class="meta">${esc(d.funcao)}</small>` : ""}</div>`).join("") + (af?.trabalha ? `<p class="dica">${esc(TIPOS[af.tipo])} lançada neste dia: trabalha por fora.</p>` : "")
     : af ? `<div class="bg-onde fora"><b>${esc(nomeAf(af.tipo))}</b>${af.oc?.ate && af.oc.ate !== af.oc.de ? ` até ${ddmm(af.oc.ate)}` : ""}${af.tipo === "TROCA" ? ` · coberto por ${esc(nomeGm(af.oc.substituto))}` : ""}</div>`
     : longo ? `<div class="bg-onde fora"><b>${esc(nomeAf(longo.tipo))}</b> até ${ddmm(longo.ate || longo.de)}</div>`
     : `<div class="bg-onde fora">Não trabalha neste dia${prox ? ` · próximo serviço: <b>${prox}</b>` : ""}</div>`;
@@ -2630,7 +2630,7 @@ function popCard(s) {
   const papel = d.fixa ? "HE fixa da escala semanal" : ehHeLancada(d) ? (d.nat === "bh" ? "Banco de horas (crédito)" : "Hora extra") : d.nat === "troca" ? `Troca: no lugar de ${nomeGm(d.titular)}` : d.remanejado ? "Remanejado" : d.posto === null ? "À disposição" : "";
   const sent = sentidoReq(v.req);
   return `${cabPop(esc(g.nome), `${esc(postoPorId(d.posto)?.nome || "À disposição")}${d.funcao ? " · " + esc(d.funcao) : ""}${papel ? " · " + esc(papel) : ""}`)}
-  <div class="pop-corpo">
+  <div class="pop-corpo">${contaComo(d)}
     <div class="campo"><span class="rot">Horário</span>
       <div class="linha grande"><label>Entra <input type="time" id="p-ini" value="${v.ini}"></label><label>Sai <input type="time" id="p-fim" value="${v.fim}"></label></div>
       <div class="presets">${PRESETS[per].slice(0, 3).map(([a, b]) => `<button class="opt" data-act="pop-preset" data-ini="${a}" data-fim="${b}">${a}–${b}</button>`).join("")}</div></div>
@@ -2723,7 +2723,7 @@ function numerosRodape() {
   if (ui.view === "padroes") return `<span class="sf-item">Padrões · modelo da escala</span>`;
   if (ui.view !== "quadro") return "";
   const cd = calcularDia(data, ui.dia), he = cd.designacoes.filter((d) => d.nat === "he").reduce((t, d) => t + d.fim - d.ini, 0);
-  return `    <span class="sf-item sf-num"><b>${fmtHoras(he)}</b> de HE</span><span class="sf-item sf-num"><b>${new Set(cd.designacoes.filter((d) => d.posto).map((d) => d.gm)).size}</b> escalados</span><span class="sf-item sf-num"><b>${cd.afastados.length}</b> fora</span>
+  return `    <span class="sf-item sf-num"><b>${fmtHoras(he)}</b> de HE</span><span class="sf-item sf-num"><b>${new Set(cd.designacoes.filter((d) => d.posto).map((d) => d.gm)).size}</b> escalados</span><span class="sf-item sf-num"><b>${cd.afastados.filter((a) => !a.trabalha).length}</b> fora</span>
     ${diaFinalizado(data, ui.dia) ? `<span class="sf-item sf-fin">✓ finalizada</span>` : ""}`;
 }
 const MENUS = [["escala", "Escala"], ["inserir", "Inserir"], ["exibir", "Exibir"], ["ferramentas", "Ferramentas"], ["ajuda", "Ajuda"]];
@@ -3006,12 +3006,47 @@ function itensDisposicao(d) {
     ...(data.ocorrencias.some((o) => o.tipo === "HORARIO" && o.gm === d.gm && o.de === ui.dia) ? [{ sep: true }, { t: "Desfazer a extensão de horário (tirar a HE)", act: "disp-sem-ext", d: { gm: d.gm } }] : []),
     { sep: true }, { t: "Onde está / situação…", act: "mn-busca-gm", d: { gm: d.gm } }, { t: "Ver ficha do GM", act: "abrir-ficha", d: { gm: d.gm } }];
 }
+// ---------- Como conta o serviço do dia: normal, hora extra ou banco de horas ----------
+// HE/BH+ num dia de serviço = a folga é usada nesse dia e a pessoa trabalha por fora, no mesmo posto e horário.
+// A folga criada aqui e os lançamentos dela levam a mesma marca (conv), para dar para voltar atrás.
+const convDe = (d) => (ehHeLancada(d) && data.ocorrencias.find((o) => o.id === d.origem)?.conv) || "";
+function opcoesConta(d) {
+  if (!d?.posto || d.nat === "troca" || d.recorrente || soVer()) return [];
+  const lanc = ehHeLancada(d), meus = calcularDia(data, ui.dia).designacoes.filter((x) => x.gm === d.gm);
+  if (!lanc && meus.some((x) => !ehHeLancada(x) && x.nat !== "troca" && !x.posto)) return []; // parte à disposição: primeiro vai para um posto
+  const at = lanc ? d.nat : "normal";
+  return [...(!lanc || convDe(d) ? [["normal", "Serviço normal"]] : []), ["he", "Hora extra"], ["bh", "Banco de horas (BH+)"]].map(([k, t]) => ({ k, t, on: k === at }));
+}
+function contaComo(d) {
+  const l = opcoesConta(d); if (!l.length) return "";
+  return `<div class="cta-como"><span>Conta como</span><div class="conta-b" role="group" aria-label="Como conta este serviço">${l.map((x) => `<button data-act="conta-como" data-nat="${x.k}" class="${x.k} ${x.on ? "on" : ""}" aria-pressed="${x.on}" tabindex="-1">${x.k === "bh" ? "BH+" : x.t}</button>`).join("")}</div></div>`;
+}
+function contarComo(d, nat) {
+  const op = opcoesConta(d).find((x) => x.k === nat); if (!op || op.on) return;
+  const nome = nomeGm(d.gm), rot = nat === "bh" ? "banco de horas (BH+)" : "hora extra", conv = convDe(d);
+  if (nat === "normal") { mudar(`${nome}: voltou a ser serviço normal (folga de ${ddmm(ui.dia)} retirada)`, () => { data.ocorrencias = data.ocorrencias.filter((o) => o.conv !== conv); }); return; }
+  if (ehHeLancada(d)) { mudar(`${nome}: agora é ${rot}`, () => { for (const o of data.ocorrencias) if (o.id === d.origem || (conv && o.conv === conv && !o.eraHE && o.tipo !== "FOLGA")) o.tipo = nat === "bh" ? "BH_MAIS" : "HE"; }); return; }
+  const partes = [];
+  for (const x of calcularDia(data, ui.dia).designacoes.filter((x) => x.gm === d.gm && x.nat !== "troca" && !ehHeLancada(x)).sort((a, b) => a.ini - b.ini)) {
+    const eraHE = x.nat === "he", u = partes.at(-1); // o que já era hora extra continua hora extra
+    if (u && u.fim === x.ini && u.posto === x.posto && u.eraHE === eraHE && u.funcao === (x.funcao || "")) u.fim = x.fim;
+    else partes.push({ ini: x.ini, fim: x.fim, posto: x.posto, funcao: x.funcao || "", eraHE, obs: x.obs || "" });
+  }
+  const min = partes.filter((x) => !x.eraHE).reduce((t, x) => t + x.fim - x.ini, 0);
+  mudar(`${nome}: folga em ${ddmm(ui.dia)} e ${fmtHoras(min)} de ${rot}`, () => {
+    const c = novoId();
+    data.ocorrencias.push({ id: novoId(), tipo: "FOLGA", gm: d.gm, de: ui.dia, conv: c });
+    for (const x of partes) data.ocorrencias.push({ id: novoId(), tipo: x.eraHE || nat === "he" ? "HE" : "BH_MAIS", gm: d.gm, de: ui.dia, ini: fmtHm(x.ini), fim: fmtHm(x.fim), posto: x.posto, req: "", conv: c, ...(x.eraHE ? { eraHE: true } : {}), ...(x.funcao ? { funcao: x.funcao } : {}), ...(x.obs ? { obs: x.obs } : {}) });
+  });
+}
+const itensConta = (d) => { const l = opcoesConta(d); return l.length ? [{ t: `Conta como: ${l.find((x) => x.on)?.t.toLowerCase()}`, sub: l.map((x) => ({ t: `${x.on ? "✓ " : ""}${x.t}`, act: "conta-como", d: { nat: x.k } })) }] : []; };
 function itensGm(d, turnoId) {
   if (d.posto === null) return itensDisposicao(d);
   const req = valoresCartao(d).req;
   return [
     { t: "Editar horário, REQ e observação…", act: "mn-card", padrao: true },
     { t: "Trocar o GM…", act: "mn-trocar" },
+    ...itensConta(d),
     ...(ehHeLancada(d) && emVtr(d.posto) ? [{ t: `Função na HE${d.funcao ? ` (${d.funcao.toLowerCase()})` : ""}`, sub: [["Motorista", "Motorista"], ["Patrulheiro", "Patrulheiro"], ["", "Sem função"]].map(([f, t]) => ({ t: `${d.funcao === f ? "✓ " : ""}${t}`, act: "mn-funcao-he", d: { f } })) }] : []),
     ...(ehHeLancada(d) || d.fixa || !emVtr(d.posto) ? [] : [{ t: `Função${d.funcao ? ` (${d.funcao.toLowerCase()})` : ""}`, sub: [
       ...[["Motorista", "Motorista"], ["Patrulheiro", "Patrulheiro"], ["", "Sem função"]].map(([f, t]) => ({ t: `${d.funcao === f ? "✓ " : ""}${t} · só hoje`, act: "mn-funcao", d: { f, escopo: "dia" } })),
@@ -3021,7 +3056,7 @@ function itensGm(d, turnoId) {
     ...itensEstender(d),
     { sep: true },
     ...(d.recorrente ? [{ t: "Não fazer esta HE recorrente hoje", act: "mn-sem-rec" }]
-    : ehHeLancada(d) ? [{ t: d.nat === "bh" ? "Converter em hora extra" : "Converter em banco de horas (BH+)", act: "mn-converter" }, ...itensRemoverHE(d, turnoId).map((x) => ({ ...x, padrao: false }))]
+    : ehHeLancada(d) ? itensRemoverHE(d, turnoId).map((x) => ({ ...x, padrao: false }))
       : [{ t: "Tirar do dia", sub: [["FOLGA", "Folga"], ["FALTA", "Faltou"], ["ATESTADO", "Atestado"], ["BH_COMP", "Compensação de banco de horas"]].map(([m, t]) => ({ t, act: "mn-tirar", d: { m } })) }]),
     { t: "Remanejar para outro posto…", act: "mn-drawer", d: { acao: "remanej" } },
     { sep: true },
@@ -3266,8 +3301,8 @@ function itensSecao(id) {
 const itensGerais = () => desfazer.length ? [{ sep: true }, { t: "Desfazer", act: "desfazer", atalho: "Ctrl+Z" }] : [];
 
 const TRACO_MN = { editar: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3", trocar: "M4 8h14l-4-4M20 16H6l4 4", hora: "M12 7v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z", mais: "M12 5v14M5 12h14", tirar: "M6 6l12 12M18 6L6 18", ir: "M4 12h15M13 6l6 6-6 6", ficha: "M12 11a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3-7 8-7s8 3 8 7", pontos: "M5 12h.01M12 12h.01M19 12h.01", lixo: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13", mover: "M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4", copiar: "M9 9h11v11H9zM5 15H4V4h11v1", relogio: "M4 12a8 8 0 108-8 8 8 0 00-7 4M4 4v4h4M12 8v4l3 2", desfazer: "M9 7L4 12l5 5M4 12h10a6 6 0 010 12", fone: "M8 3H5a2 2 0 00-2 2c0 9 7 16 16 16a2 2 0 002-2v-3l-5-2-2 2a12 12 0 01-6-6l2-2z", ok: "M5 13l4 4L19 7", imprimir: "M7 9V3h10v6M7 17H4v-8h16v8h-3M7 14h10v7H7z", agenda: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", busca: "M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5", olho: "M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7zM12 9a3 3 0 100 6 3 3 0 000-6z", fechar: "M6 11V8a6 6 0 0112 0v3M5 11h14v10H5z", carro: "M4 16v-4l2-6h12l2 6v4zM4 12h16M7 19v-3M17 19v-3", trocarHe: "M4 7h16M4 12h10M4 17h16", engre: "M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3", aviso: "M12 3l10 18H2zM12 10v5M12 18h.01" };
-const ICONE_ACT = { "mn-card": "editar", "mn-posto": "editar", "op-editar": "editar", "mn-secao-nome": "editar", "pad-editar": "editar", "cab-abrir": "editar", "mn-trocar": "trocar", "pad-trocar": "trocar", "disp-voltar": "desfazer", "mn-converter": "trocarHe", "mn-remover-he": "tirar", "mn-remover-turno": "tirar", "mn-sem-rec": "tirar", "mn-drawer": "ir", "disp-ir": "ir", "mn-ficha": "ficha", "abrir-ficha": "ficha", "pad-ficha": "ficha", "mn-req": "busca", "mn-add": "mais", "mn-secao": "mais", "op-nova": "mais", "pad-novo": "mais", "pad-novo-gm": "ficha", "mn-colar": "copiar", "mn-copiar": "copiar", "copiar-modelo": "copiar", "colar-modelo": "copiar", "pend-copiar": "copiar", "mn-hist": "relogio", desfazer: "desfazer", "rst-abrir": "desfazer", "pend-copiar-of": "fone", "pend-lancar": "ok", "pend-he": "ok", "pend-rem": "ok", "pend-aceitar-dia": "ok", "pend-oferecer": "ok", "mn-estender": "hora", "mn-outro-horario": "hora", "msgs-abrir": "fone", "mn-msg-escala": "fone", "pend-semgm": "olho", "mn-fechar": "olho", "mn-ocultar": "olho", "mn-reabrir": "ok", "fin-abrir": "ok", "fin-reabrir": "fechar", "mu-abrir": "relogio", "ps-abrir": "ir", "lt-abrir": "agenda", auto: "trocarHe", "ir-hoje": "agenda", "imprimir-folha": "imprimir", "busca-gm": "busca", "mn-busca-gm": "busca", "rv-abrir": "carro", "fr-reservar": "agenda", "mn-est-cel": "hora", "mn-cedo-cel": "hora", "secao-grupo": "carro", "pad-umgm": "ficha", "pad-so": "agenda", "pad-vagas": "hora", "mn-excluir-posto": "lixo", "op-excluir": "lixo", "pad-apagar": "lixo", "fr-del": "lixo", "pad-saiu": "tirar", inteira: "olho", "so-furos-t": "aviso", "mb-nav": "ir", letra: "engre", "letra-nomes": "engre", "mb-sair": "ir" };
-const ICONE_SUB = [[/^Função/, "engre"], [/^Estender/, "hora"], [/^Tirar/, "tirar"], [/^Mais opções/, "pontos"], [/^Mover/, "mover"], [/^Fechar/, "fechar"], [/^Usar outra/, "carro"], [/lançar|^Lançar/i, "ok"], [/^Legenda/, "olho"]];
+const ICONE_ACT = { "mn-card": "editar", "mn-posto": "editar", "op-editar": "editar", "mn-secao-nome": "editar", "pad-editar": "editar", "cab-abrir": "editar", "mn-trocar": "trocar", "pad-trocar": "trocar", "disp-voltar": "desfazer", "conta-como": "trocarHe", "mn-remover-he": "tirar", "mn-remover-turno": "tirar", "mn-sem-rec": "tirar", "mn-drawer": "ir", "disp-ir": "ir", "mn-ficha": "ficha", "abrir-ficha": "ficha", "pad-ficha": "ficha", "mn-req": "busca", "mn-add": "mais", "mn-secao": "mais", "op-nova": "mais", "pad-novo": "mais", "pad-novo-gm": "ficha", "mn-colar": "copiar", "mn-copiar": "copiar", "copiar-modelo": "copiar", "colar-modelo": "copiar", "pend-copiar": "copiar", "mn-hist": "relogio", desfazer: "desfazer", "rst-abrir": "desfazer", "pend-copiar-of": "fone", "pend-lancar": "ok", "pend-he": "ok", "pend-rem": "ok", "pend-aceitar-dia": "ok", "pend-oferecer": "ok", "mn-estender": "hora", "mn-outro-horario": "hora", "msgs-abrir": "fone", "mn-msg-escala": "fone", "pend-semgm": "olho", "mn-fechar": "olho", "mn-ocultar": "olho", "mn-reabrir": "ok", "fin-abrir": "ok", "fin-reabrir": "fechar", "mu-abrir": "relogio", "ps-abrir": "ir", "lt-abrir": "agenda", auto: "trocarHe", "ir-hoje": "agenda", "imprimir-folha": "imprimir", "busca-gm": "busca", "mn-busca-gm": "busca", "rv-abrir": "carro", "fr-reservar": "agenda", "mn-est-cel": "hora", "mn-cedo-cel": "hora", "secao-grupo": "carro", "pad-umgm": "ficha", "pad-so": "agenda", "pad-vagas": "hora", "mn-excluir-posto": "lixo", "op-excluir": "lixo", "pad-apagar": "lixo", "fr-del": "lixo", "pad-saiu": "tirar", inteira: "olho", "so-furos-t": "aviso", "mb-nav": "ir", letra: "engre", "letra-nomes": "engre", "mb-sair": "ir" };
+const ICONE_SUB = [[/^Conta como/, "trocarHe"], [/^Função/, "engre"], [/^Estender/, "hora"], [/^Tirar/, "tirar"], [/^Mais opções/, "pontos"], [/^Mover/, "mover"], [/^Fechar/, "fechar"], [/^Usar outra/, "carro"], [/lançar|^Lançar/i, "ok"], [/^Legenda/, "olho"]];
 const PERIGO_ACT = /^(mn-remover-he|mn-remover-turno|mn-sem-rec|mn-excluir-posto|op-excluir|pad-apagar|pad-saiu|fr-del)$/;
 function rotuloItem(i, comIcone) {
   const marca = i.t.startsWith("✓ "), t = marca ? i.t.slice(2) : i.t, m = t.match(/^(.{4,}?)( \([^()]*\)| · hora extra)$/);
@@ -3697,7 +3732,7 @@ function abrirEditor(modo, el, ctx) {
     if (modo === "add" && ctx.ini == null) [ctx.ini, ctx.fim] = intervaloVaga(ctx.posto, ctx.turno);
     const titulo = modo === "nome" ? `No lugar de ${nomeGm(ed.d.gm)}` : modo === "padrao" ? `${postoPorId(ctx.posto).nome} · ${ctx.per} · padrão ${ui.padrao.aba === "impar" ? "ímpar" : "par"}` : `${postoPorId(ctx.posto).nome}`;
     box.innerHTML = `<input id="ed-in" class="ed-in" value="${esc(ctx.inicial || "")}" placeholder="Digite o nome do GM" aria-label="${esc(titulo)}" role="combobox" aria-expanded="true" aria-controls="ed-lista" autocomplete="off" spellcheck="false">
-      <div class="ed-lista-box"><p class="ed-titulo">${modo === "add" ? `Quem cobre ${esc(titulo)}?` : esc(titulo)}</p>${modo === "add" ? opcoesEditor(ctx) : ""}<ul id="ed-lista" role="listbox"></ul>
+      <div class="ed-lista-box"><p class="ed-titulo">${modo === "add" ? `Quem cobre ${esc(titulo)}?` : esc(titulo)}</p>${modo === "add" ? opcoesEditor(ctx) : modo === "nome" ? contaComo(ed.d) : ""}<ul id="ed-lista" role="listbox"></ul>
       <div class="ed-rodape">${modo === "add" ? `<button class="link ed-of" data-act="ed-oferecer">Oferecer a vários…</button>` : ""}${modo === "add" && calcularDia(data, ui.dia).furos.some((f) => f.posto === ctx.posto && f.turno === ctx.turno) ? `<button class="link ed-sem" data-act="ed-semgm">${postoPorId(ctx.posto).tipo === "vtr" && calcularDia(data, ui.dia).furos.some((f) => f.posto === ctx.posto && f.turno === ctx.turno && f.tem === 1) ? "Deixar com 1 GM" : "Deixar sem GM"}</button>` : ""}</div></div>`;
   }
   box.hidden = false;
@@ -4644,7 +4679,7 @@ document.addEventListener("click", (e) => {
     case "mn-card": abrirPop("card", ui.menu.alvo, { des: ui.menu.des }); fecharMenu(); return;
     case "mn-trocar": { const { alvo, des } = ui.menu; fecharMenu(); abrirEditor("nome", alvo.querySelector?.(".nm") || alvo, { des }); return; }
     case "mn-tirar": { const d = ui.menu.des; fecharMenu(); tirarDoDia(d, el.dataset.m); return; }
-    case "mn-converter": { const d = ui.menu.des, o = data.ocorrencias.find((x) => x.id === d.origem); fecharMenu(); if (!o) return; const bh = o.tipo !== "BH_MAIS"; mudar(`${nomeGm(o.gm)}: ${bh ? "agora é banco de horas (BH+)" : "agora é hora extra"} ${o.ini}–${o.fim}`, () => { o.tipo = bh ? "BH_MAIS" : "HE"; }); return; }
+    case "conta-como": { const d = ui.menu?.des || (ui.pop && !$("#pop").hidden ? ui.pop.des : ed.modo ? ed.d : null), nat = el.dataset.nat; fecharMenu(); fecharPop(); fecharEditor(); if (d) contarComo(d, nat); return; }
     case "mn-remover-turno": { const d = ui.menu.des, t = el.dataset.turno; fecharMenu(); removerTurnoHE(d, t); return; }
     case "mn-remover-he": { const d = ui.menu.des; fecharMenu(); mudar(`Hora extra de ${nomeGm(d.gm)} removida`, () => { data.ocorrencias = data.ocorrencias.filter((o) => o.id !== d.origem); }); return; }
     case "mn-drawer": { const d = ui.menu.des; fecharMenu(); ui.drawer = { tipo: "gm", gm: d.gm, acao: el.dataset.acao }; render(); if (el.dataset.acao === "lotacao") previaHorarioFixo(); return; }

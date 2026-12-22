@@ -104,7 +104,8 @@ test("sugestão: reserva técnica primeiro (remanejar), depois HE por menos hora
   assert.ok(!calcularDia(data, d).furos.some((f) => f.posto === "res"), "reserva não gera furo");
   const s = sugerir(data, d, "vtr", 420, 780);
   assert.deepEqual(s.remanejar.map((x) => x.gm.id), ["r"]);
-  assert.ok(!s.he.some((x) => ["a", "b", "r"].includes(x.gm.id)));
+  assert.ok(!s.he.some((x) => ["b", "r"].includes(x.gm.id)));
+  assert.equal(s.he.at(-1).gm.id, "a", "quem está de folga lançada fica por último");
   assert.equal(s.he[0].gm.id, "c"); // mesmo posto, outra equipe
   data.ocorrencias.push({ id: "rm", tipo: "REMANEJ", gm: "r", de: d, ate: d, posto: "vtr" }); data._versao++;
   assert.ok(!calcularDia(data, d).furos.some((f) => f.posto === "vtr"));

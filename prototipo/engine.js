@@ -23,6 +23,7 @@ export const AFASTAMENTOS = {
 };
 // Afastamentos de um dia só (valem apenas se o GM estaria de serviço)
 export const DE_UM_DIA = ["FOLGA", "FALTA", "BH_COMP"];
+export const FOLGA_TRABALHA = ["FOLGA", "BH_COMP"]; // nesses dias a pessoa pode, se quiser, trabalhar de hora extra ou banco de horas
 // textos que versões antigas gravavam sozinhas no remanejamento (não são observação do escalante)
 export const OBS_AUTO_REMANEJ = new Set(["Remanejado", "Da reserva técnica", "Arrastado no quadro"]);
 // O que cada requerimento significa (cadastro de REQ)
@@ -238,7 +239,9 @@ export function calcularDia(data, dia) {
     if (oc.de !== dia) continue;
     const [ini, fim] = intervalo(oc.ini, oc.fim);
     des.push({ id: `o${oc.id}`, gm: oc.gm, posto: oc.posto, funcao: oc.funcao || "", ini, fim, nat: oc.tipo === "HE" ? "he" : "bh", req: oc.req || "", origem: oc.id });
-    if (afastadoHoje.has(oc.gm)) alertas.push({ nivel: "erro", texto: `${nomeDoMapa(gmPorId, oc.gm)} tem ${TIPOS[oc.tipo].toLowerCase()} mas está afastado (${TIPOS[afastadoHoje.get(oc.gm).tipo]}).` });
+    const af = afastadoHoje.get(oc.gm);
+    if (af && FOLGA_TRABALHA.includes(af.tipo)) { const a = afastados.find((x) => x.oc === af); if (a) a.trabalha = oc.tipo === "HE" || a.trabalha === "he" ? "he" : "bh"; } // folga usada e serviço extra no mesmo dia: pode
+    else if (af) alertas.push({ nivel: "erro", texto: `${nomeDoMapa(gmPorId, oc.gm)} tem ${TIPOS[oc.tipo].toLowerCase()} mas está afastado (${TIPOS[afastadoHoje.get(oc.gm).tipo]}).` });
   }
 
   // 6. Viatura fora de atividade: guarnição vai para "à disposição"
@@ -418,7 +421,8 @@ export function sugerir(data, dia, postoId, ini, fim) {
   const hab = data.postos.find((x) => x.id === postoId)?.habilitacao || "";
   const daEscala = (d) => op && d.nat !== "he" && d.nat !== "bh" && d.posto && d.posto !== postoId && !secaoOperacao(data, d.posto);
   const remanejar = [], he = [];
-  const afastados = new Set(data.ocorrencias.filter((o) => (["FERIAS", "LICENCA", "ATESTADO", "CURSO"].includes(o.tipo) && ocorrenciaCobre(o, dia)) || (DE_UM_DIA.includes(o.tipo) && o.de === dia)).map((o) => o.gm));
+  const afastados = new Set(data.ocorrencias.filter((o) => (["FERIAS", "LICENCA", "ATESTADO", "CURSO"].includes(o.tipo) && ocorrenciaCobre(o, dia)) || (o.tipo === "FALTA" && o.de === dia)).map((o) => o.gm));
+  const folgaLancada = new Map(data.ocorrencias.filter((o) => FOLGA_TRABALHA.includes(o.tipo) && o.de === dia).map((o) => [o.gm, o.tipo]));
   const ontem = calcularDia(data, somaDias(dia, -1)).designacoes;
   const ontemNoite = ontem.filter((d) => d.fim - 1440 > ini && d.ini - 1440 < fim).map((d) => d.gm);
   for (const gm of data.gms) {
@@ -465,10 +469,12 @@ export function sugerir(data, dia, postoId, ini, fim) {
     if (habilitado) notas.unshift(`habilitado: ${hab}`);
     if (total >= teto) notas.push("já passou do teto de HE");
     else if (total + (fim - ini) > teto) notas.push("vai passar do teto de HE");
+    if (folgaLancada.has(gm.id)) notas.unshift(folgaLancada.get(gm.id) === "FOLGA" ? "está de folga lançada neste dia" : "está compensando banco de horas neste dia");
     if (gm.naoFazHE) notas.push("não realiza HE");
-    he.push({ ...base, notas, bloqueado: !!gm.naoFazHE });
+    he.push({ ...base, folgaLancada: folgaLancada.has(gm.id), notas, bloqueado: !!gm.naoFazHE });
   }
-  he.sort(compararPrioridade((data.config?.tetoHE ?? 60) * 60));
+  const prio = compararPrioridade((data.config?.tetoHE ?? 60) * 60);
+  he.sort((a, b) => a.folgaLancada - b.folgaLancada || prio(a, b)); // quem pediu folga só no fim da lista
   remanejar.sort((a, b) => (b.habilitado ? 1 : 0) - (a.habilitado ? 1 : 0) || (a.daEscala ? 1 : 0) - (b.daEscala ? 1 : 0) || (a.origem === "À disposição" ? 0 : 1) - (b.origem === "À disposição" ? 0 : 1) || a.gm.nome.localeCompare(b.gm.nome));
   return { remanejar, he };
 }
