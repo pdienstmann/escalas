@@ -992,6 +992,23 @@ body.modo-folha .folha-zoom table.quadro .posto-btn { font-size: calc(11.5px * v
 @media (max-width: 900px) { .status-folha .sf-leg { display: none; } }
 @media (max-width: 700px) { .status-folha .sf-abas { flex-basis: 100%; margin: 0 -.6rem .2rem; order: 9; } .status-folha .sf-abas a { padding: .3rem .7rem; } }
 
+/* a folha é sempre papel claro, mesmo com o computador no modo escuro */
+body.modo-folha .papel-ed, body.modo-folha table.quadro { color-scheme: light;
+  --bg: #eef1f5; --surface: #ffffff; --ink: #17212d; --muted: #5a6778; --line: #d6dce4; --line-strong: #b9c3cf;
+  --accent: #1a56b8; --accent-ink: #ffffff; --accent-soft: #e1ebfb; --day: #fbf8f0; --night: #edf0f7; --day-head: #f3e9cf; --night-head: #d9e0ef;
+  --he-bg: #93c47d; --he-txt: #10260a; --he: #274e13; --bh-bg: #f1c232; --bh-txt: #2b2000; --bh: #6b5000; --res-bg: #9900ff; --res-txt: #ffffff;
+  --rondas-bg: #ffff00; --rondas-txt: #000000; --turno-head: #99ccff; --pdf-red: #d40000; --troca: #0c6b63; --troca-bg: #d9f1ed;
+  --c-folga: #cc0000; --c-ferias: #3c78d8; --c-atest: #666666; --c-bhc: #674ea7;
+  --furo: #d0121f; --furo-bg: #ffe4e6; --furo-forte: #e0242f; --ok: #1d8a3a; --ok-bg: #e3f6e8; --warn: #c25400; --warn-bg: #fff0dc; --info: #1a56b8; --info-bg: #e1ebfb;
+  --modelo-bg: #f6f2fd; color: #111; }
+body.modo-folha table.quadro th.posto { background: #fff !important; color: #111; }
+body.modo-folha table.quadro tbody tr.alt > th.posto { background: #f5f6f8 !important; }
+body.modo-folha table.quadro tbody tr > th.posto.sel-lin { background: #d6e6fa !important; }
+body.modo-folha table.quadro tbody tr:not(.secao):hover > th.posto { background-color: #eef4fb !important; }
+body.modo-folha table.quadro .posto-btn, body.modo-folha table.quadro .posto-btn .pn { color: #111 !important; }
+body.modo-folha[data-view="padroes"] table.quadro.padrao td.dia { background: #fff !important; }
+body.modo-folha[data-view="padroes"] table.quadro.padrao td.noite { background: #f2f3f5 !important; }
+
 /* Padrões no formato folha (o aviso roxo do topo continua dizendo que é o modelo) */
 body.modo-folha[data-view="padroes"] table.quadro.padrao { border: 1px solid #8c8c8c; border-top: 3px solid var(--modelo); }
 body.modo-folha[data-view="padroes"] table.quadro.padrao thead th { background: #bcd6f3 !important; color: #111; }
@@ -4189,8 +4206,8 @@ const gravarPref = (k, v) => { try { localStorage.setItem(k, v); } catch { /* ig
 const modoFolha = () => (ui.modo ||= lerPref("escala-modo", "folha")) === "folha" && ["quadro", "padroes"].includes(ui.view);
 function zoomFolha() { if (ui.zoom == null) { const z = Number(lerPref("escala-zoom", "")); ui.zoom = z || (typeof innerWidth !== "undefined" && innerWidth < 700 ? Math.max(0.35, Math.round(((innerWidth - 16) / 1150) * 20) / 20) : 1); } return ui.zoom; }
 const seletorModo = () => `<div class="modo-seg" role="group" aria-label="Modo de ver"><button class="${modoFolha() ? "on" : ""}" data-act="modo" data-m="folha" title="Visual da folha impressa, como planilha">Folha</button><button class="${modoFolha() ? "" : "on"}" data-act="modo" data-m="moderno" title="Visual moderno, com cartões e botões">Moderno</button></div>
-  ${modoFolha() ? `<div class="zoom-seg" role="group" aria-label="Zoom"><button data-act="zoom" data-d="-1" aria-label="Diminuir">−</button><span>${Math.round(zoomFolha() * 100)}%</span><button data-act="zoom" data-d="1" aria-label="Aumentar">+</button><button class="letra-btn ${letraFolha() > 1 ? "on" : ""}" data-act="letra" title="Letra maior só nos nomes (clique de novo para aumentar mais ou voltar)" aria-label="Letra maior">A+</button></div>` : ""}`;
-function letraFolha() { if (ui.letra == null) ui.letra = Number(lerPref("escala-letra", "1")) || 1; return ui.letra; }
+  ${modoFolha() ? `<div class="zoom-seg" role="group" aria-label="Zoom"><button data-act="zoom" data-d="-1" aria-label="Diminuir">−</button><span>${Math.round(zoomFolha() * 100)}%</span><button data-act="zoom" data-d="1" aria-label="Aumentar">+</button><button class="letra-btn ${letraFolha() > 1 ? "on" : ""}" data-act="letra-nomes" title="Letra maior só nos nomes (clique de novo para aumentar mais ou voltar)" aria-label="Letra maior">A+</button></div>` : ""}`;
+function letraFolha() { if (ui.letra == null) ui.letra = Number(lerPref("escala-letra-nomes", "1")) || 1; return ui.letra; }
 // abas no rodapé, como as abas de baixo de uma planilha
 const abasPlanilha = () => `<nav class="sf-abas" aria-label="Telas">${[["quadro", "Quadro"], ["padroes", "Padrões"], ["folha", "Folha"], ["mes", "Mês"]].filter(([v]) => !P().views || P().views.includes(v))
   .map(([v, t]) => `<a href="#${v}" data-nav="${v}" class="${ui.view === v ? "on" : ""}" ${ui.view === v ? `aria-current="page"` : ""}>${t}</a>`).join("")}</nav>`;
@@ -6323,7 +6340,7 @@ document.addEventListener("click", (e) => {
     }
     case "fr-res-del": { const v = (data.frota || []).find((x) => x.id === el.dataset.fr); mudar(`Reserva da ${v.prefixo} cancelada`, () => { v.reservas = (v.reservas || []).filter((r) => r.de !== el.dataset.de); }); return; }
     case "modo": ui.modo = el.dataset.m; gravarPref("escala-modo", ui.modo); render(); toast(ui.modo === "folha" ? "Modo folha: o quadro com o visual da folha impressa. Clique numa célula, digite o nome ou use o botão direito." : "Modo moderno."); return;
-    case "letra": { const l = letraFolha() >= 1.3 ? 1 : Math.round((letraFolha() + 0.15) * 100) / 100; ui.letra = l; gravarPref("escala-letra", String(l)); render(); toast(l > 1 ? `Letra dos nomes em ${Math.round(l * 100)}%` : "Letra normal"); return; }
+    case "letra-nomes": { const l = letraFolha() >= 1.3 ? 1 : Math.round((letraFolha() + 0.15) * 100) / 100; ui.letra = l; gravarPref("escala-letra-nomes", String(l)); render(); toast(l > 1 ? `Letra dos nomes em ${Math.round(l * 100)}%` : "Letra normal"); return; }
     case "zoom": { const z = Math.min(1.6, Math.max(0.35, Math.round((zoomFolha() + Number(el.dataset.d) * 0.1) * 10) / 10)); ui.zoom = z; gravarPref("escala-zoom", String(z)); render(); return; }
     case "ver-atencao": ui.verAtencao = !ui.verAtencao; render(); if (ui.verAtencao) setTimeout(() => $(".atencao, .atencao-ok")?.scrollIntoView({ block: "center" }), 30); return;
     case "mn-nova-aba": fecharMenu(); window.open(location.pathname + location.search + el.dataset.href, "_blank"); return;
