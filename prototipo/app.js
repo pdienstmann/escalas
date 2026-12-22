@@ -1360,10 +1360,25 @@ function panoramaDia(d) {
   const r = { d, pend, falta, fora, he, heMin: [...he.values()].reduce((a, b) => a + b, 0) };
   cachePan.m.set(d, r); return r;
 }
-// 0 = completo, 1 = falta gente, 2 = dia crítico: falta bem mais gente do que o normal daquele mês
+// Carga de um dia = vagas abertas + vagas que já foram cobertas com HE (12h = 1 vaga). Assim, ir resolvendo a escala não muda a régua.
+// A régua usa todos os dias que têm algo lançado (6 meses para trás e 2 para a frente); dia sem nada lançado ainda não diz nada.
+let cacheRegua = {};
+function reguaDias() {
+  if (cacheRegua.d === data && cacheRegua.hj === hojeBase() && Date.now() - cacheRegua.t < 300000) return cacheRegua.r; // refaz a cada 5 min: um lançamento a mais não muda a régua
+  const hj = hojeBase(), cargas = [], ds = new Set();
+  for (const o of data.ocorrencias) if (o.de && !["AVISO", "DISP_HE", "DISP_FERIAS", "OFERTA"].includes(o.tipo)) for (let d = o.de, n = 0; d <= (o.ate || o.de) && n < 62; d = somaDias(d, 1), n++) ds.add(d);
+  const a = somaDias(hj, -180), b = somaDias(hj, 60);
+  for (const d of ds) if (d >= a && d <= b) { const cd = calcularDia(data, d), he = Math.round(cd.designacoes.reduce((t, x) => t + (x.nat === "he" && !x.fixa ? x.fim - x.ini : 0), 0) / 720); if (he || cd.afastados.length) cargas.push(pendencias(data, d).reduce((t, x) => t + x.faltam, 0) + he); }
+  cargas.sort((x, y) => x - y);
+  const n = cargas.length, r = { n, cargas, corte: n >= 14 ? Math.max(3, cargas[Math.floor(n * 0.8)]) : 0 }; // 1 em cada 5 dias
+  cacheRegua = { d: data, hj, t: Date.now(), r }; return r;
+}
+const acimaDe = (x) => { const { n, cargas } = reguaDias(); return n >= 14 ? Math.round(cargas.filter((c) => c < x.falta).length / n * 100) : 0; };
+// 0 = completo, 1 = falta gente, 2 = dia crítico: entre os mais difíceis de todos os dias já registrados
 function nivelDia(x) {
   if (!x.falta) return 0;
-  const pan = diasDoMes(mesDe(x.d)).map(panoramaDia), media = pan.reduce((t, y) => t + y.falta, 0) / pan.length;
+  const { corte } = reguaDias(); if (corte) return x.falta >= corte ? 2 : 1;
+  const pan = diasDoMes(mesDe(x.d)).map(panoramaDia), media = pan.reduce((t, y) => t + y.falta, 0) / pan.length; // ainda há poucos dias para comparar
   return x.falta >= 3 && x.falta >= media * 1.2 ? 2 : 1;
 }
 const faltamTxt = (n) => (n ? `${n === 1 ? "Falta" : "Faltam"} ${n}` : "Completo");
@@ -1377,7 +1392,7 @@ function calendarioMes(m, modo) {
     const fala = `${SEMANA[diaSemana(x.d)].toLowerCase()} ${ddmm(x.d)}: ${modo === "falta" ? faltamTxt(x.falta) : modo === "fora" ? `${x.fora.length} fora da escala` : `${fmtHoras(x.heMin)} de hora extra`}`;
     return `<button class="cal-d m-${modo} n${nota} ${passou ? "passou" : ""} ${x.d === hj ? "hoje" : ""} ${x.d === ui.dia ? "sel" : ""}" data-act="mini-abrir" data-dia="${x.d}" aria-pressed="${x.d === ui.dia}" aria-label="${esc(fala)}"><span class="cal-n">${Number(x.d.slice(8))}${x.d === hj ? `<em>hoje</em>` : ""}</span>${modo === "falta" && !x.falta ? `<b class="cal-ok">✓</b>` : `<b>${val}</b>`}<small>${rot}</small></button>`;
   };
-  const leg = { falta: [["n0", "completo"], ["n1", "falta gente"], ["n2", "dia crítico: falta bem mais que o normal"]], fora: [["n1", "pouca gente fora"], ["n3", "muita gente fora"]], he: [["n1", "poucas horas"], ["n3", "muitas horas"]] }[modo];
+  const leg = { falta: [["n0", "completo"], ["n1", "falta gente"], ["n2", reguaDias().corte ? `dia crítico: ${reguaDias().corte} vagas ou mais` : "dia crítico: falta bem mais que o normal"]], fora: [["n1", "pouca gente fora"], ["n3", "muita gente fora"]], he: [["n1", "poucas horas"], ["n3", "muitas horas"]] }[modo];
   return `<div class="cal-mes" role="group" aria-label="Calendário de ${nomeMes(m)}">${["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((d) => `<span class="cal-s">${d}</span>`).join("")}${"<span></span>".repeat(diaSemana(dias[0]))}${pan.map(cel).join("")}</div>
     <p class="cal-leg">${leg.map(([c, t]) => `<span><i class="cal-d m-${modo} ${c}"></i>${t}</span>`).join("")}</p>`;
 }
@@ -1392,7 +1407,7 @@ function painelDoDia(x, modo) {
     frase = x.heMin ? `${fmtHoras(x.heMin)} de hora extra` : "Sem hora extra";
     corpo = x.he.size ? `<div class="pn-he">${[...x.he].sort((a, b) => b[1] - a[1]).map(([g, h]) => `<button class="pn-hl" data-act="abrir-ficha" data-gm="${g}"><b>${esc(nomeGm(g))}</b><span>${fmtHoras(h)} neste dia</span>${medidorHE(minHE(g, x.d))}</button>`).join("")}</div>` : "";
   } else {
-    frase = x.falta ? `${faltamTxt(x.falta)} ${plural(x.falta, "GM", "GMs")}` : "Escala completa";
+    frase = x.falta ? `${faltamTxt(x.falta)} ${plural(x.falta, "GM", "GMs")}${acimaDe(x) >= 50 ? ` · mais difícil que ${acimaDe(x)}% dos dias` : ""}` : "Escala completa";
     bt = x.falta && !ui.plano ? `<button class="btn" data-act="auto" data-dias="1">Sugerir tudo de uma vez</button>` : "";
     corpo = ui.plano ? painelPlano() : x.pend.length ? `<p class="dica">Para cada vaga, a pessoa mais indicada. Toque nela para chamar pelo WhatsApp.</p>${vagasDoDia(x.d, x.pend)}` : `<p class="tudo-ok">✓ Todos os postos têm gente neste dia.</p>`;
   }
@@ -1411,7 +1426,7 @@ function vPendencias() {
   return `<section class="pn-topo n${nivelDia(hoje)}"><div><p class="pn-hj">Hoje, ${SEMANA[diaSemana(hj)].toLowerCase()} ${ddmm(hj)}</p><h2>${hoje.falta ? `${faltamTxt(hoje.falta)} ${plural(hoje.falta, "GM", "GMs")} na escala` : "A escala de hoje está completa"}</h2></div>
     ${hoje.falta ? `<button class="btn pri grande" data-act="pn-dia" data-dia="${hj}" data-modo="falta">Resolver hoje</button>` : ""}</section>
   <div class="pn-lote"><b>Resolver de uma vez:</b> <button class="btn" data-act="lt-abrir" data-q="semana">Próximos 7 dias</button>${crit.length ? `<button class="btn" data-act="lt-abrir" data-q="criticos">${crit.length === 1 ? `Só o dia crítico (${ddmm(crit[0].d)})` : `Só os ${crit.length} dias críticos`}</button>` : ""}<span>O sistema monta a proposta e você só confirma ou troca os nomes.</span></div>
-  ${piores.length ? `<div class="pn-crit"><b>${crit.length} ${plural(crit.length, "dia crítico", "dias críticos")} até o fim do mês.</b> ${crit.length > piores.length ? "<span>Os piores:</span>" : ""} ${piores.map((x) => `<button class="btn" data-act="pn-dia" data-dia="${x.d}" data-modo="falta">${SEMANA[diaSemana(x.d)].slice(0, 3).toLowerCase()} ${ddmm(x.d)} · ${faltamTxt(x.falta).toLowerCase()}</button>`).join("")}</div>` : ""}
+  ${piores.length ? `<div class="pn-crit"><b>${crit.length} ${plural(crit.length, "dia crítico", "dias críticos")} até o fim do mês.</b> ${reguaDias().corte ? `<span title="O sistema soma as vagas abertas e as cobertas com hora extra de cada dia e compara todos os dias. Os 20% mais difíceis são críticos.">Comparando ${reguaDias().n} dias, só 1 em cada 5 teve ${reguaDias().corte} vagas ou mais.</span>` : ""} ${crit.length > piores.length ? "<span>Os piores:</span>" : ""} ${piores.map((x) => `<button class="btn" data-act="pn-dia" data-dia="${x.d}" data-modo="falta">${SEMANA[diaSemana(x.d)].slice(0, 3).toLowerCase()} ${ddmm(x.d)} · ${faltamTxt(x.falta).toLowerCase()}</button>`).join("")}</div>` : ""}
   <div class="pn-grade">
     <section class="painel pn-cal"><header class="pn-cab"><div class="datas"><button class="ic" data-act="pn-mes" data-n="-1" aria-label="Mês anterior">‹</button><h2 class="titulo-mes">${nomeMes(m)}</h2><button class="ic" data-act="pn-mes" data-n="1" aria-label="Próximo mês">›</button></div>
       <div class="pn-modos" role="group" aria-label="O que mostrar no calendário">${PN_MODOS.map(([k, t]) => `<button data-act="pn-modo" data-m="${k}" class="${k === modo ? "on" : ""}" aria-pressed="${k === modo}">${t}</button>`).join("")}</div></header>${calendarioMes(m, modo)}</section>
