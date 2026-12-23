@@ -318,7 +318,7 @@ export default {
       if (url.pathname === "/api/estado" && req.method === "GET") return json(estadoParaPerfil(await lerEstado(env), sessao.perfil));
       if (url.pathname === "/api/revisao" && req.method === "GET") return json({ revisao: (await lerRevisao(env)).numero });
       if (url.pathname === "/api/g2") {
-        if (sessao.perfil === "logistica" && req.method !== "GET") return json({ erro: "Seu acesso não permite isso." }, 403); // a logística só vê as viaturas designadas
+        if (["logistica", "reserva"].includes(sessao.perfil) && req.method !== "GET") return json({ erro: "Seu acesso não permite isso." }, 403); // logística e reserva só veem as viaturas designadas
         await garantirG2(env); const link = async () => (["escalante", "sala"].includes(sessao.perfil) ? { chave: await g2Chave(env) } : {});
         if (req.method === "GET") { const dia = url.searchParams.get("dia") || ""; if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return json({ erro: "Dia inválido." }, 400); const v = await g2Versao(env); return json(v === url.searchParams.get("v") ? { v, igual: true } : { v, linhas: await g2Ler(env, dia), ...await link() }); }
         const c = await req.json();

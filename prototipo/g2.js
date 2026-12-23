@@ -7,7 +7,7 @@ export const G2_AREAS = ["CENTRO", "CANUDOS", "SANTO AFONSO", "BOA SAÚDE", "LOM
 export const G2_PODE = { // o que cada setor faz na lista
   escalante: ["marcar", "nao", "tirar", "mat", "vtr", "chegou", "falta", "usando", "enviar", "dispensar", "area", "varea", "nunca", "sempre"],
   sala: ["marcar", "nao", "tirar", "mat", "vtr", "chegou", "falta", "usando", "enviar", "dispensar", "area", "varea", "nunca", "sempre"],
-  reserva: ["marcar", "nao", "tirar", "mat", "chegou", "falta", "sempre"],
+  reserva: [], // só vê as viaturas e os postos da G2
   inspetor: ["marcar", "nao", "tirar", "mat"],
   gm: ["marcar", "tirar"],
   logistica: [], // só vê as viaturas designadas
