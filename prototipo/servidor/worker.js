@@ -199,7 +199,7 @@ async function rotaGm(req, env, url) {
   const lugar = g2DoGm(data, gm, hoje, ontem, minuto), dia = lugar?.dia || (minuto < 480 ? ontem : hoje), cd = calcularDia(data, dia), nomeP = (id) => g2NomePosto(data.postos.find((p) => p.id === id), cd);
   const situacao = (linhas) => { const i = g2Itens(linhas, dia).find((x) => x.por.some((y) => y.gm === gm)), env0 = i && linhas[`v|${dia}|${i.vtr}`]?.envio;
     return { gm: { id: g.id, nome: g.nome }, dia, lugar: lugar && { posto: lugar.posto, nome: nomeP(lugar.posto), ini: lugar.ini, fim: lugar.fim, vtr: g2EhVtr(data.postos.find((p) => p.id === lugar.posto)) }, mat: linhas.cfg?.mat || {},
-      postos: data.postos.filter((p) => !g2EhVtr(p) && p.tipo !== "reserva" && !p.so).map((p) => ({ id: p.id, nome: nomeP(p.id) })),
+      postos: data.postos.filter((p) => !g2EhVtr(p) && p.tipo !== "reserva" && (!p.so || p.so === dia)).map((p) => ({ id: p.id, nome: nomeP(p.id) })),
       pedido: i ? { id: i.id, posto: i.posto, nome: nomeP(i.posto), fim: i.fim, mat: i.mat, obs: i.obs, etapa: i.estado === "reserva" ? 3 : env0?.itens.some((x) => x.id === i.id) ? 2 : 1, viatura: env0?.itens.some((x) => x.id === i.id) ? env0.nome : "" } : null }; };
   if (!corpo) return json(situacao(await g2Ler(env, dia)));
   if (corpo.a === "tirar") return json(situacao((await g2Gravar(env, dia, [{ a: "tirar", id: String(corpo.id || ""), gm }], g.nome, "gm")).linhas));
@@ -318,7 +318,7 @@ export default {
       if (url.pathname === "/api/estado" && req.method === "GET") return json(estadoParaPerfil(await lerEstado(env), sessao.perfil));
       if (url.pathname === "/api/revisao" && req.method === "GET") return json({ revisao: (await lerRevisao(env)).numero });
       if (url.pathname === "/api/g2") {
-        if (sessao.perfil === "logistica") return json({ erro: "Seu acesso não permite isso." }, 403);
+        if (sessao.perfil === "logistica" && req.method !== "GET") return json({ erro: "Seu acesso não permite isso." }, 403); // a logística só vê as viaturas designadas
         await garantirG2(env); const link = async () => (["escalante", "sala"].includes(sessao.perfil) ? { chave: await g2Chave(env) } : {});
         if (req.method === "GET") { const dia = url.searchParams.get("dia") || ""; if (!/^\d{4}-\d{2}-\d{2}$/.test(dia)) return json({ erro: "Dia inválido." }, 400); const v = await g2Versao(env); return json(v === url.searchParams.get("v") ? { v, igual: true } : { v, linhas: await g2Ler(env, dia), ...await link() }); }
         const c = await req.json();
