@@ -5582,7 +5582,7 @@ const P = () => PERFIS[perfilAtual()] || PERFIS.escalante;
 const somenteLeitura = () => P().edita !== "tudo"; // perfil que só visualiza
 const soVer = () => somenteLeitura() || trancado();
 const editaFrota = () => P().edita === "frota" && ui.view === "frota";
-const podeView = (v) => (P().views ? P().views.includes(v) : v !== "ver");
+const podeView = (v) => (P().views ? P().views.includes(v) : !["ver", "g2"].includes(v)); // a G2 é da sala, da reserva e do inspetor; a escalante não vê
 function limitarDia() { // quem visualiza volta no máximo 15 dias
   if (!somenteLeitura()) return;
   const min = somaDias(hojeBase(), -(P().passado || 0)); if (ui.dia < min) ui.dia = min;
