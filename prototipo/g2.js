@@ -5,8 +5,8 @@ import { calcularDia, fmtHm } from "./engine.js";
 export const G2_MATERIAIS = ["Câmera", "HT", "Spark", "Chaves", "Talonário"];
 export const G2_AREAS = ["CENTRO", "CANUDOS", "SANTO AFONSO", "BOA SAÚDE", "LOMBA GRANDE", "SÃO JORGE", "KEPHAS"];
 export const G2_PODE = { // o que cada setor faz na lista
-  escalante: ["marcar", "nao", "tirar", "mat", "vtr", "chegou", "falta", "usando", "enviar", "dispensar", "area", "varea", "nunca", "sempre"],
-  sala: ["marcar", "nao", "tirar", "mat", "vtr", "chegou", "falta", "usando", "enviar", "dispensar", "area", "varea", "nunca", "sempre"],
+  escalante: ["marcar", "nao", "tirar", "mat", "vtr", "usando", "enviar", "dispensar", "area", "varea", "nunca", "sempre"],
+  sala: ["marcar", "nao", "tirar", "mat", "vtr", "usando", "enviar", "dispensar", "area", "varea", "nunca", "sempre"],
   reserva: [], // só vê as viaturas e os postos da G2
   inspetor: ["marcar", "nao", "tirar", "mat"],
   gm: ["marcar", "tirar"],
@@ -65,6 +65,8 @@ export function g2Sugerir(data, dia, linhas, posto, fim, vtrs = g2Viaturas(data,
     .filter((x) => x.n > 0).sort((a, b) => b.n - a.n || carga(a.v.id) - carga(b.v.id) || a.a - b.a);
   return l[0]?.v || null;
 }
+// a chegada na reserva deixou de ser controlada: o que foi marcado antes volta a valer como pedido comum
+export function g2Normal(linhas) { for (const i of Object.values(linhas)) if (i?.posto) { if (i.estado === "reserva") i.estado = "pedido"; delete i.falta; delete i.chegou; } return linhas; }
 export const g2Itens = (linhas, dia) => Object.values(linhas).filter((i) => i?.posto && i.dia === dia && i.estado !== "cancelado").sort((a, b) => a.fim - b.fim);
 // nomes de quem entrega o material: os da escala de agora mais quem pediu estando fora dela
 export function g2Gente(data, item, saidas) {
@@ -78,7 +80,7 @@ export function g2Retrato(data, dia, linhas, slot, saidas = g2Saidas(data, dia),
     itens: its.map((i) => ({ id: i.id, posto: g2NomePosto(data.postos.find((p) => p.id === i.posto) || g2PostoAvulso(i.posto), cd), fim: i.fim, gente: g2Gente(data, i, saidas).join(" e "), mat: i.mat || [], obs: i.obs || "" })) };
 }
 // diferença entre o que foi enviado e como está agora (troca de viatura, de guarnição, de GM, posto a mais ou a menos)
-export function g2Diferencas(antes, agora, feitos = new Set()) {
+export function g2Diferencas(antes, agora) {
   if (!antes) return [];
   const r = [], A = new Map(antes.itens.map((i) => [i.id, i])), B = new Map(agora.itens.map((i) => [i.id, i]));
   if (antes.nome !== agora.nome) r.push(`Viatura: ${antes.nome} → ${agora.nome}`);
@@ -86,7 +88,7 @@ export function g2Diferencas(antes, agora, feitos = new Set()) {
   for (const [id, i] of B) { const a = A.get(id);
     if (!a) r.push(`Entrou: ${i.posto}, ${fmtHm(i.fim)}`);
     else { if (a.gente !== i.gente) r.push(`${i.posto}: agora é ${i.gente || "sem GM"}`); if (a.mat.join() !== i.mat.join()) r.push(`${i.posto}: ${i.mat.join(", ") || "materiais a conferir"}`); if (a.obs !== i.obs) r.push(`${i.posto}: ${i.obs || "sem observação"}`); } }
-  for (const [id, i] of A) if (!B.has(id) && !feitos.has(id)) r.push(`Saiu: ${i.posto}, ${fmtHm(i.fim)} (não precisa mais buscar)`);
+  for (const [id, i] of A) if (!B.has(id)) r.push(`Saiu: ${i.posto}, ${fmtHm(i.fim)} (não precisa mais buscar)`);
   return r;
 }
 export function g2Mensagem(dia, r, mudou = []) {
@@ -127,7 +129,6 @@ export function g2Aplicar(linhas, op, { quem, setor, quando }) {
   if (op.a === "marcar") {
     const fim = Number(op.fim), posto = txt(op.posto, 64); if (!diaOk(op.dia) || !posto || !Number.isInteger(fim) || fim < 0 || fim > 2880) throw new Error("Pedido inválido.");
     const id = g2Id(op.dia, posto, fim), novo = !linhas[id] || linhas[id].estado === "cancelado", i = novo ? { id, dia: op.dia, posto, fim, gms: [], mat: cfg().mat?.[posto] || [], obs: "", vtr: "", estado: "pedido", por: [], criado: quando, log: linhas[id]?.log } : linhas[id], ch = [id];
-    if (i.estado === "reserva") throw new Error("O material deste posto já foi entregue na reserva.");
     if (op.gm) { // cada GM tem um pedido por dia: o novo toma o lugar do anterior
       for (const o of Object.values(linhas)) if (o?.posto && o.id !== id && o.dia === op.dia && o.estado === "pedido" && o.por?.some((x) => x.gm === op.gm)) { o.por = o.por.filter((x) => x.gm !== op.gm); o.gms = (o.gms || []).filter((g) => g !== op.gm); if (!o.por.length) o.estado = "cancelado"; anota(o, "Mudou de posto ou horário"); ch.push(o.id); }
       if (!i.gms.includes(op.gm)) i.gms.push(op.gm);
@@ -155,12 +156,10 @@ export function g2Aplicar(linhas, op, { quem, setor, quando }) {
   if (op.a === "sempre") { const s = new Set(cfg().sempre || []); op.sim ? s.add(txt(op.posto, 64)) : s.delete(op.posto); cfg().sempre = [...s]; return ["cfg"]; }
   const i = linhas[op.id]; if (!i?.posto || i.estado === "cancelado") throw new Error("Este pedido não existe mais. A lista foi atualizada.");
   if (op.a === "tirar") {
-    if (setor === "gm") { if (!i.por.some((x) => x.gm === op.gm)) throw new Error("Pedido de outra pessoa."); if (i.estado !== "pedido") throw new Error("O material já foi entregue na reserva."); i.por = i.por.filter((x) => x.gm !== op.gm); i.gms = i.gms.filter((g) => g !== op.gm); if (!i.por.length) i.estado = "cancelado"; }
+    if (setor === "gm") { if (!i.por.some((x) => x.gm === op.gm)) throw new Error("Pedido de outra pessoa."); i.por = i.por.filter((x) => x.gm !== op.gm); i.gms = i.gms.filter((g) => g !== op.gm); if (!i.por.length) i.estado = "cancelado"; }
     else i.estado = "cancelado";
     anota(i, "Tirou da lista");
   } else if (op.a === "mat") { i.mat = mats(op.mat); if (op.obs != null) i.obs = txt(op.obs, 160); if (i.mat.length) (cfg().mat ||= {})[i.posto] = i.mat; anota(i, "Materiais: " + (i.mat.join(", ") || "nenhum")); return [i.id, "cfg"]; }
   else if (op.a === "vtr") { i.vtr = txt(op.slot, 64); anota(i, i.vtr ? "Escolheu a viatura" : "Tirou a viatura"); }
-  else if (op.a === "chegou") { i.estado = op.sim === false ? "pedido" : "reserva"; if (i.estado === "pedido") { delete i.falta; delete i.chegou; } else i.chegou = { q: quando, quem }; anota(i, i.estado === "reserva" ? "Chegou na reserva" : "Desfez a chegada"); }
-  else if (op.a === "falta") { if (i.estado !== "reserva") throw new Error("Marque primeiro que o material chegou."); i.falta = mats(op.falta); anota(i, i.falta.length ? "Faltou: " + i.falta.join(", ") : "Tudo entregue"); }
   return [i.id];
 }

@@ -5,7 +5,7 @@
 // - Histórico de alterações append-only (tabela eventos).
 import pagina from "./pagina.html";
 import paginaGm from "./g2-gm.html";
-import { g2Aplicar, g2DoGm, g2Itens, g2NomePosto, g2EhVtr, G2_MATERIAIS } from "../g2.js";
+import { g2Aplicar, g2DoGm, g2Itens, g2Normal, g2NomePosto, g2EhVtr, G2_MATERIAIS } from "../g2.js";
 import { calcularDia } from "../engine.js";
 
 const COLECOES = ["gms", "ocorrencias", "controle"];
@@ -163,9 +163,9 @@ async function garantirG2(env) {
 }
 const g2Versao = async (env) => (await env.DB.prepare("SELECT valor FROM meta WHERE chave = 'g2'").first("valor")) || "0:inicio";
 const g2Chave = async (env) => (await env.DB.prepare("SELECT valor FROM meta WHERE chave = 'g2chave'").first("valor")) || "";
-async function g2Ler(env, dia) { // o dia pedido, a configuração e o que ficou faltando em dias anteriores
-  const r = await env.DB.prepare("SELECT k, valor FROM g2 WHERE dia = ? OR k = 'cfg' OR pend = 1").bind(dia).all();
-  return Object.fromEntries(r.results.map((x) => [x.k, JSON.parse(x.valor)]));
+async function g2Ler(env, dia) { // o dia pedido e a configuração
+  const r = await env.DB.prepare("SELECT k, valor FROM g2 WHERE dia = ? OR k = 'cfg'").bind(dia).all();
+  return g2Normal(Object.fromEntries(r.results.map((x) => [x.k, JSON.parse(x.valor)])));
 }
 async function g2Gravar(env, dia, ops, quem, setor) {
   if (!Array.isArray(ops) || !ops.length || ops.length > 120) throw new Error("Pedido inválido.");
@@ -174,7 +174,7 @@ async function g2Gravar(env, dia, ops, quem, setor) {
     for (const op of ops) for (const k of g2Aplicar(linhas, op, { quem, setor, quando: agora() })) mudou.add(k);
     const novo = `${(parseInt(v, 10) || 0) + 1}:${crypto.randomUUID()}`, G = "(SELECT valor FROM meta WHERE chave = 'g2') = ?";
     const st = [env.DB.prepare("UPDATE meta SET valor = ? WHERE chave = 'g2' AND valor = ?").bind(novo, v)];
-    for (const k of mudou) { const x = linhas[k]; st.push(env.DB.prepare(`INSERT INTO g2 (k, dia, valor, pend) SELECT ?, ?, ?, ? WHERE ${G} ON CONFLICT (k) DO UPDATE SET valor = excluded.valor, pend = excluded.pend`).bind(k, x.dia || "", JSON.stringify(x), x.posto && x.estado === "reserva" && x.falta?.length ? 1 : 0, novo)); }
+    for (const k of mudou) { const x = linhas[k]; st.push(env.DB.prepare(`INSERT INTO g2 (k, dia, valor, pend) SELECT ?, ?, ?, ? WHERE ${G} ON CONFLICT (k) DO UPDATE SET valor = excluded.valor, pend = excluded.pend`).bind(k, x.dia || "", JSON.stringify(x), 0, novo)); }
     await env.DB.batch(st);
     if (await env.DB.prepare("SELECT valor FROM meta WHERE chave = 'g2'").first("valor") === novo || (await env.DB.prepare("SELECT valor FROM g2 WHERE k = ?").bind([...mudou][0]).first("valor")) === JSON.stringify(linhas[[...mudou][0]])) return { v: novo, linhas };
   }
@@ -200,7 +200,7 @@ async function rotaGm(req, env, url) {
   const situacao = (linhas) => { const i = g2Itens(linhas, dia).find((x) => x.por.some((y) => y.gm === gm)), env0 = i && linhas[`v|${dia}|${i.vtr}`]?.envio;
     return { gm: { id: g.id, nome: g.nome }, dia, lugar: lugar && { posto: lugar.posto, nome: nomeP(lugar.posto), ini: lugar.ini, fim: lugar.fim, vtr: g2EhVtr(data.postos.find((p) => p.id === lugar.posto)) }, mat: linhas.cfg?.mat || {},
       postos: data.postos.filter((p) => !g2EhVtr(p) && p.tipo !== "reserva" && (!p.so || p.so === dia)).map((p) => ({ id: p.id, nome: nomeP(p.id) })),
-      pedido: i ? { id: i.id, posto: i.posto, nome: nomeP(i.posto), fim: i.fim, mat: i.mat, obs: i.obs, etapa: i.estado === "reserva" ? 3 : env0?.itens.some((x) => x.id === i.id) ? 2 : 1, viatura: env0?.itens.some((x) => x.id === i.id) ? env0.nome : "" } : null }; };
+      pedido: i ? { id: i.id, posto: i.posto, nome: nomeP(i.posto), fim: i.fim, mat: i.mat, obs: i.obs, etapa: env0?.itens.some((x) => x.id === i.id) ? 2 : 1, viatura: env0?.itens.some((x) => x.id === i.id) ? env0.nome : "" } : null }; };
   if (!corpo) return json(situacao(await g2Ler(env, dia)));
   if (corpo.a === "tirar") return json(situacao((await g2Gravar(env, dia, [{ a: "tirar", id: String(corpo.id || ""), gm }], g.nome, "gm")).linhas));
   const p = data.postos.find((x) => x.id === corpo.posto); if (!p || g2EhVtr(p)) return json({ erro: "Escolha o posto." }, 400);

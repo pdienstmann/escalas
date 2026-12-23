@@ -32,9 +32,9 @@ function preparar() { const l = s.lugar && !s.lugar.vtr ? s.lugar : null; f = { 
 const nomePosto = (id) => (s.postos.find((p) => p.id === id) || s.lugar || {}).nome || "";
 function telaPedido() {
   if (s.pedido && !f?.refazer) { const p = s.pedido, e = p.etapa;
-    $("#m").innerHTML = `<section><h1>${e === 3 ? "Materiais entregues" : "G2 pedida"}</h1>${aviso()}<div class="dado"><span>GM</span><b>${esc(s.gm.nome)}</b><span>Posto</span><b>${esc(p.nome)}</b><span>Saída</span><b>${hm(p.fim)}</b><span>Materiais</span><b>${esc(p.mat.join(", "))}</b></div>
-      <ol><li class="ok">A sala de operações recebeu</li><li class="${e >= 2 ? "ok" : ""}">${e >= 2 ? `${esc(p.viatura)} vai buscar` : "Aguardando a viatura"}</li><li class="${e >= 3 ? "ok" : ""}">Entregue na reserva de armamento</li></ol>
-      ${e < 3 ? `<div class="duo"><button data-a="mudar">Mudar o pedido</button><button data-a="cancelar">Cancelar</button></div>` : ""}<button class="link" data-a="trocar">Não sou ${esc(s.gm.nome)}</button></section>`; return; }
+    $("#m").innerHTML = `<section><h1>G2 pedida</h1>${aviso()}<div class="dado"><span>GM</span><b>${esc(s.gm.nome)}</b><span>Posto</span><b>${esc(p.nome)}</b><span>Saída</span><b>${hm(p.fim)}</b><span>Materiais</span><b>${esc(p.mat.join(", "))}</b></div>
+      <ol><li class="ok">A sala de operações recebeu</li><li class="${e >= 2 ? "ok" : ""}">${e >= 2 ? `${esc(p.viatura)} vai buscar` : "Aguardando a viatura"}</li></ol>
+      <div class="duo"><button data-a="mudar">Mudar o pedido</button><button data-a="cancelar">Cancelar</button></div><button class="link" data-a="trocar">Não sou ${esc(s.gm.nome)}</button></section>`; return; }
   const l = s.lugar;
   $("#m").innerHTML = `<section><h1>${esc(s.gm.nome)}, confira e peça</h1>${aviso()}
     ${!l ? `<p class="aviso">Teu nome não está na escala de hoje. Escolhe o posto onde estás e a hora em que sais.</p>` : l.vtr ? `<p class="aviso">Na escala tu estás em ${esc(l.nome)}. Se estás num posto agora, escolhe abaixo.</p>` : ""}
