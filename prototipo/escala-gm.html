@@ -1497,6 +1497,8 @@ body.modo-folha table.quadro .chip.he :is(.req, .tag.he, .he-num) { color: #8a00
 textarea.fr-in { resize: none; display: block; line-height: 1.3; overflow: hidden; field-sizing: content; min-height: 0; } @media (min-width: 761px) { table.fr { table-layout: fixed; } table.fr th:nth-child(1) { width: 66px; } table.fr th:nth-child(2) { width: 128px; } table.fr th:nth-child(3) { width: 27%; } table.fr th:nth-child(5) { width: 0; padding: 0; } table.fr th:nth-child(6) { width: 40px; } table.fr td.fr-res:empty { padding: 0; } table.fr:has(.tag-res) th:nth-child(5) { width: 20%; } }
 @media (max-width: 760px) { .cab-lista .filtros { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; } .cab-lista .filtros > * { width: 100%; min-width: 0; max-width: none; box-sizing: border-box; } body.modo-folha table.padrao .pgm { gap: 3px; } body.modo-folha table.padrao .pgm .num { white-space: nowrap; } body.modo-folha table.quadro th.posto .posto-btn { letter-spacing: -.25px; padding-inline: 0; } }
 body[data-view="ajustes"] main > .painel.ajustes { max-width: none; }
+/* remanejado para a reserva: o fundo é azul claro, então a letra é escura */
+body.modo-folha table.quadro .chip.reserva.remj, body.modo-folha table.quadro .chip.reserva.remj .hr { color: #14213d; }
 </style>
 
 <header class="app">
