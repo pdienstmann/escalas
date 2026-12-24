@@ -574,3 +574,11 @@ test("remanejado da viatura para um posto deixa de ser motorista; entre viaturas
   const a = vai("hosp"); assert.equal(a.posto, "hosp"); assert.equal(a.funcao, ""); assert.equal(a.remanejDe, g.posto);
   assert.equal(vai(d.postos.find((p) => p.tipo === "vtr" && p.id !== g.posto && p.ativo !== false).id).funcao, "Motorista");
 });
+
+test("quem cobriria uma troca e falta (ou está de atestado) deixa a vaga aberta; o titular continua fora", () => {
+  const D = "2026-11-10", d = criarExemplo(), cd = calcularDia(d, D), a = cd.designacoes.find((x) => x.nat === "normal" && x.posto), livre = d.gms.find((g) => !cd.designacoes.some((x) => x.gm === g.id) && !cd.afastados.some((x) => x.gm === g.id));
+  d.ocorrencias.push({ id: "tr", tipo: "TROCA", gm: a.gm, substituto: livre.id, de: D });
+  const ver = (tipo) => { d.ocorrencias = d.ocorrencias.filter((o) => o.id !== "af"); if (tipo) d.ocorrencias.push({ id: "af", tipo, gm: livre.id, de: D }); d._versao = (d._versao || 0) + 1; limparCache(); const x = calcularDia(d, D); return [x.designacoes.some((y) => y.gm === livre.id), x.designacoes.some((y) => y.gm === a.gm), x.afastados.filter((y) => y.gm === livre.id).length]; };
+  assert.deepEqual(ver(""), [true, false, 0]);
+  for (const t of ["FALTA", "ATESTADO", "FERIAS", "FOLGA"]) assert.deepEqual(ver(t), [false, false, 1], t);
+});

@@ -1573,6 +1573,24 @@ details.vtr-uso[open] > div { animation: subir .18s; }
 #ed-lista li.ed-nao { display: grid; gap: 1px; padding: .45rem .5rem; border-bottom: 1px solid var(--line); cursor: default; color: var(--muted); } #ed-lista li.ed-nao b { font: 600 .92rem var(--f-ui); } #ed-lista li.ed-nao small { font-size: .78rem; }
 #ed-lista .he-pill.acima { color: #fff; } #ed-lista li.bloq { opacity: 1; } #ed-lista li.bloq b, #ed-lista li.bloq small { color: var(--muted); }
 body:not(.so-ver):not(.trancada) table.quadro td:has(> .rondas) { cursor: pointer; } body:not(.so-ver):not(.trancada) table.quadro td:has(> .rondas):hover .rondas { filter: brightness(.94); }
+table.quadro .chip.mesmo-gm .nm { text-decoration: underline; text-decoration-color: #1a56b8; text-decoration-thickness: 2px; text-underline-offset: 2px; }
+body.modo-folha table.quadro td.tem-av:has(> .furo):not([data-av*=" · "]):hover::before { display: none; } /* a própria vaga já diz que falta */
+body:not(.so-ver)[data-view="quadro"] .papel-ed .fg[data-gm] { cursor: pointer; } body:not(.so-ver)[data-view="quadro"] .papel-ed .fg[data-gm]:hover { background: var(--accent-soft); }
+.bt-hoje { min-height: 0; padding: .3rem .7rem; } .fi-acoes { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem .7rem; }
+.form label.toggle { display: flex; align-items: center; gap: .5rem; } .form label.toggle input { width: auto; flex: none; margin: 0; }
+#bg-res .rot { margin: .5rem 0 .2rem; }
+#oque { position: fixed; z-index: 45; left: 16px; bottom: 48px; width: min(420px, calc(100vw - 24px)); max-height: min(62vh, 560px); overflow-y: auto; background: #fff; color: #14202e; border: 1px solid #c9d2dd; border-radius: 12px; box-shadow: 0 14px 40px rgba(15,25,40,.28); padding: 0 14px 12px; font-size: .9rem; } #oque[hidden] { display: none; }
+#oque header { position: sticky; top: 0; background: #fff; display: flex; align-items: flex-start; justify-content: space-between; gap: .6rem; padding: 12px 0 8px; } #oque header > b { color: #17663a; } #oque header span { display: flex; align-items: center; gap: .5rem; flex: none; }
+#oque p { margin: 0 0 .25rem; } #oque ul { list-style: none; margin: 0; padding: 0; } #oque li { border-top: 1px solid #e3e8ee; padding: .5rem 0; } .oq-d { display: flex; justify-content: space-between; align-items: baseline; }
+#oque i { font-style: normal; font-weight: 700; display: inline-block; width: .9rem; } #oque .sai, #oque .ruim { color: #b3121f; } #oque .vem { color: #17663a; }
+.oq-p { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem .6rem; border-left: 4px solid #1f8a4c; background: #f3f8f5; padding: .35rem .55rem; border-radius: 6px; margin-top: .3rem; } #oque .oq-p.ruim { border-color: #c8102e; background: #fdf1f2; color: inherit; } .oq-p > div { min-width: 0; flex: 1 1 9rem; } .oq-p small { display: block; color: #4a5768; } .oq-ok { color: #17663a; font-weight: 600; font-size: .82rem; } .oq-p .btn { min-height: 0; padding: .3rem .6rem; font-size: .82rem; }
+.oq-q { background: #fff6d6; border: 1px solid #e8c95a; border-radius: 8px; padding: .55rem .65rem; margin-bottom: .5rem; } .oq-q > div { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .35rem; } .oq-q .btn { min-height: 0; padding: .4rem .7rem; }
+.chip-gm .link { color: inherit; font: inherit; } .chip-gm.sair { border-color: #c8102e; gap: .4rem; } .chip-gm.sair .btn { min-height: 0; padding: .15rem .5rem; }
+@media (max-width: 760px) { #oque { left: 8px; right: 8px; width: auto; bottom: 60px; max-height: 52vh; } } @media print { #oque { display: none !important; } }
+body:has(#drawer:not([hidden])) #oque, body:has(#tranca:not([hidden])) #oque { visibility: hidden; }
+#oque header small { display: none; font-weight: 500; color: #4a5768; } #oque.dobrado { padding-bottom: 0; } #oque.dobrado > :not(header) { display: none; } #oque.dobrado header { cursor: pointer; padding-bottom: 10px; } #oque.dobrado header small { display: block; } #oque.dobrado.pergunta, #oque.dobrado.pergunta header { background: #fff6d6; }
+.lista-oc li, .chip-gm { max-width: 100%; }
+body:has(#oque:not([hidden])) #main { padding-bottom: 110px; }
 </style>
 
 <header class="app">

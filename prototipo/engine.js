@@ -191,12 +191,15 @@ export function calcularDia(data, dia) {
   // 2. Afastamentos retiram o GM do dia
   const afastados = [];
   const afastadoHoje = new Map();
+  // quem cobriria uma troca neste dia mas está fora (falta, atestado, férias…): o serviço que ele assumiu fica descoberto
+  const cobre = new Set(ocs.filter((o) => o.tipo === "TROCA").map((o) => o.substituto)), foraDaTroca = new Map();
   for (const oc of ocs) {
     if (!AFASTAMENTOS[oc.tipo]) continue;
     const gm = gmPorId.get(oc.gm);
     if (!gm) continue;
     // Folga e compensação só fazem sentido em dia de serviço; afastamentos longos aparecem sempre.
     const escalado = trabalhaNoDia(data, gm, dia);
+    if (cobre.has(gm.id) && (!escalado || !FOLGA_TRABALHA.includes(oc.tipo))) foraDaTroca.set(gm.id, oc); // folga do próprio serviço não impede de cobrir o de outro
     if (DE_UM_DIA.includes(oc.tipo) && !escalado) continue;
     if (!escalado && !["FERIAS", "LICENCA", "ATESTADO", "CURSO"].includes(oc.tipo)) continue;
     afastadoHoje.set(gm.id, oc);
@@ -210,6 +213,8 @@ export function calcularDia(data, dia) {
     if (!doTitular.length) { alertas.push({ nivel: "aviso", texto: `Troca: ${nomeDoMapa(gmPorId, oc.gm)} não está escalado neste dia.` }); continue; }
     for (const d of doTitular) { d.gm = oc.substituto; d.nat = d.nat === "he" ? "he" : "troca"; d.req = oc.req || ""; d.origem = oc.id; d.titular = oc.gm; }
     afastados.push({ gm: oc.gm, tipo: "TROCA", oc, minutos: 0 });
+    const fora = foraDaTroca.get(oc.substituto);
+    if (fora) { des = des.filter((d) => d.origem !== oc.id); if (!afastados.some((a) => a.oc === fora)) afastados.push({ gm: oc.substituto, tipo: fora.tipo, oc: fora, minutos: 0 }); alertas.push({ nivel: "aviso", texto: `${nomeDoMapa(gmPorId, oc.substituto)} cobriria ${nomeDoMapa(gmPorId, oc.gm)}, mas está fora (${TIPOS[fora.tipo].toLowerCase()}).` }); }
   }
 
   // 4. Remanejamentos (o REQ e a observação podem ficar no próprio remanejamento)
