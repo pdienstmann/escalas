@@ -582,3 +582,16 @@ test("quem cobriria uma troca e falta (ou está de atestado) deixa a vaga aberta
   assert.deepEqual(ver(""), [true, false, 0]);
   for (const t of ["FALTA", "ATESTADO", "FERIAS", "FOLGA"]) assert.deepEqual(ver(t), [false, false, 1], t);
 });
+
+test("férias em boa parte do mês dão preferência na hora extra, abaixo da escala oposta e só até a metade do limite", () => {
+  const data = base(), d = diaDe(data, "D1");
+  for (const id of ["f1", "f2", "f3"]) data.gms.push({ id, nome: id.toUpperCase(), equipe: "D2", lotacao: { posto: "outro", segmentos: [{ ini: "07:00", fim: "19:00" }] } });
+  data.postos.push({ id: "outro", nome: "OUTRO", vagas: {} });
+  const ordem = (ocs) => { data.ocorrencias = ocs; data._versao++; limparCache(); return sugerir(data, d, "vtr", 420, 1140).he.filter((x) => !x.bloqueado).map((x) => x.gm.id); };
+  const fer = (gm, de, ate) => ({ id: "x" + gm, tipo: "FERIAS", gm, de, ate }), he = (gm, dias) => dias.map((x, i) => ({ id: `h${gm}${i}`, tipo: "HE", gm, de: x, ini: "07:00", fim: "19:00", posto: "outro" }));
+  assert.equal(ordem([]).indexOf("c"), 0); assert.ok(ordem([]).indexOf("f1") < ordem([]).indexOf("f3"));
+  let o = ordem([fer("f3", "2026-11-16", "2026-11-30"), ...he("f3", ["2026-11-14"])]);
+  assert.equal(o[0], "c", "escala oposta do posto continua na frente"); assert.ok(o.indexOf("f3") < o.indexOf("f1"), "férias passam na frente mesmo com 12h");
+  o = ordem([fer("f3", "2026-11-24", "2026-12-10"), ...he("f3", ["2026-11-14"])]); assert.ok(o.indexOf("f3") > o.indexOf("f1"), "poucos dias no mês não contam"); assert.equal(sugerir(data, d, "vtr", 420, 1140).he.find((x) => x.gm.id === "f3").ferias.dias, 7, "mas o período aparece");
+  o = ordem([fer("f3", "2026-11-16", "2026-11-30"), ...he("f3", ["2026-11-10", "2026-11-12", "2026-11-14"])]); assert.ok(o.indexOf("f3") > o.indexOf("f1"), "com 30h ou mais volta para a fila normal");
+});

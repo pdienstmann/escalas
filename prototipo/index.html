@@ -1591,6 +1591,9 @@ body:has(#drawer:not([hidden])) #oque, body:has(#tranca:not([hidden])) #oque { v
 #oque header small { display: none; font-weight: 500; color: #4a5768; } #oque.dobrado { padding-bottom: 0; } #oque.dobrado > :not(header) { display: none; } #oque.dobrado header { cursor: pointer; padding-bottom: 10px; } #oque.dobrado header small { display: block; } #oque.dobrado.pergunta, #oque.dobrado.pergunta header { background: #fff6d6; }
 .lista-oc li, .chip-gm { max-width: 100%; }
 body:has(#oque:not([hidden])) #main { padding-bottom: 110px; }
+.sel-fer { display: inline-block; width: fit-content; font-size: .7rem; font-weight: 500; line-height: 1.3; color: #0b5563; background: #dff3f7; border-radius: 999px; padding: .05rem .4rem; white-space: nowrap; } .ps-sug .sel-fer { font-size: .78rem; margin: .1rem 0 .4rem; } .mot .sel-fer { margin-left: .35rem; }
+.mot:has(.sel-fer) { white-space: normal !important; overflow: visible !important; } .mot .sel-fer { display: table; margin: .15rem 0 0; }
+.lt-med { display: grid; gap: .15rem; justify-items: start; } @media (max-width: 760px) { .lt li .lt-med { grid-column: 2 / 4; } }
 </style>
 
 <header class="app">

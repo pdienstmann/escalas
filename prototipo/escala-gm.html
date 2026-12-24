@@ -1598,6 +1598,9 @@ body:has(#drawer:not([hidden])) #oque, body:has(#tranca:not([hidden])) #oque { v
 #oque header small { display: none; font-weight: 500; color: #4a5768; } #oque.dobrado { padding-bottom: 0; } #oque.dobrado > :not(header) { display: none; } #oque.dobrado header { cursor: pointer; padding-bottom: 10px; } #oque.dobrado header small { display: block; } #oque.dobrado.pergunta, #oque.dobrado.pergunta header { background: #fff6d6; }
 .lista-oc li, .chip-gm { max-width: 100%; }
 body:has(#oque:not([hidden])) #main { padding-bottom: 110px; }
+.sel-fer { display: inline-block; width: fit-content; font-size: .7rem; font-weight: 500; line-height: 1.3; color: #0b5563; background: #dff3f7; border-radius: 999px; padding: .05rem .4rem; white-space: nowrap; } .ps-sug .sel-fer { font-size: .78rem; margin: .1rem 0 .4rem; } .mot .sel-fer { margin-left: .35rem; }
+.mot:has(.sel-fer) { white-space: normal !important; overflow: visible !important; } .mot .sel-fer { display: table; margin: .15rem 0 0; }
+.lt-med { display: grid; gap: .15rem; justify-items: start; } @media (max-width: 760px) { .lt li .lt-med { grid-column: 2 / 4; } }
 </style>
 
 <header class="app">
@@ -1994,11 +1997,29 @@ function afastamentoNoDia(data, gmId, dia) {
 // quem já passou do teto vai para o fim; reserva técnica / à disposição ficam por último.
 // Ordem: 0 escala oposta do mesmo posto e do mesmo turno (dia/noite) · 1 quem já está no posto hoje (estende)
 // · 2 outros GMs do mesmo turno · 3 mesmo posto, turno oposto · 4 o resto. Dentro de cada grupo: abaixo do teto e menos horas.
+// Férias que tomam boa parte do mês (10 dias ou mais): sobra menos tempo para a pessoa fazer hora extra, então ela
+// passa na frente de quem tem o mês inteiro, até chegar à metade do limite. Só desempata: habilitação, escala oposta e QAP pesam mais.
+const FERIAS_LONGAS = 10;
+const preferePorFerias = (ferias, horas, teto) => !!ferias && ferias.dias >= FERIAS_LONGAS && horas < teto / 2;
+const cacheFerias = new WeakMap();
+function feriasNoMes(data, mes) { // gm → { dias, periodos: [[de, ate]] }
+  const chave = `${data._versao}|${data.ocorrencias.length}|${mes}`, c0 = cacheFerias.get(data);
+  if (c0?.chave === chave) return c0.r;
+  const r = new Map(), prox = mesSeguinte(mes), dias = new Map();
+  for (const o of data.ocorrencias) {
+    if (o.tipo !== "FERIAS" || o.de.slice(0, 7) > mes || (o.ate || o.de).slice(0, 7) < mes) continue;
+    if (!r.has(o.gm)) { r.set(o.gm, { dias: 0, periodos: [] }); dias.set(o.gm, new Set()); }
+    r.get(o.gm).periodos.push([o.de, o.ate || o.de]);
+    for (let d = o.de < `${mes}-01` ? `${mes}-01` : o.de; d <= (o.ate || o.de) && d < `${prox}-01`; d = somaDias(d, 1)) dias.get(o.gm).add(d);
+  }
+  for (const [g, x] of r) { x.dias = dias.get(g).size; x.periodos.sort((a, b) => a[0].localeCompare(b[0])); }
+  cacheFerias.set(data, { chave, r }); return r;
+}
 function prioridadeHE(x, teto) {
   // "já está no posto hoje" só ajuda em vaga curta (estender); numa de 12h quem é do outro turno vai para depois do mesmo turno
   const noPosto = x.noPostoHoje && !x.vagaLonga;
   const grupo = x.doGrupo ? -2 : x.eja ? -1 : x.estende ? (x.noPostoHoje ? -0.6 : -0.5) : noPosto ? 1 : x.mesmoPosto && x.mesmoPeriodo ? 0 : x.mesmoPeriodo ? 2 : x.mesmoPosto || x.noPostoHoje ? 3 : 4;
-  return [x.bloqueado ? 1 : 0, x.semHabilitacao ? 1 : 0, x.foraVtr ? 1 : 0, grupo, x.disponivel ? 0 : 1, x.heMes + x.transporte >= teto ? 1 : 0, x.heMes + x.transporte];
+  return [x.bloqueado ? 1 : 0, x.semHabilitacao ? 1 : 0, x.foraVtr ? 1 : 0, grupo, x.disponivel ? 0 : 1, x.heMes + x.transporte >= teto ? 1 : 0, preferePorFerias(x.ferias, x.heMes + x.transporte, teto) ? 0 : 1, x.heMes + x.transporte];
 }
 // dia (07–19) ou noite (19–07) de um horário em minutos
 const periodoDoHorario = (m) => { const x = ((m % 1440) + 1440) % 1440; return x >= 420 && x < 1140 ? "dia" : "noite"; };
@@ -2057,7 +2078,7 @@ const secaoOperacao = (data, postoId) => { const p = data.postos.find((x) => x.i
 function sugerir(data, dia, postoId, ini, fim) {
   const mes = mesDe(dia);
   const livro = horasParaSugestao(data, mes);
-  const cd = calcularDia(data, dia);
+  const cd = calcularDia(data, dia), ferias = feriasNoMes(data, mes);
   const reserva = new Set(data.postos.filter((p) => p.tipo === "reserva").map((p) => p.id));
   const livreParaRemanejar = (d) => d.nat !== "he" && d.nat !== "bh" && (d.posto === null || reserva.has(d.posto));
   // numa operação dá para puxar gente da própria escala do dia (o posto de origem fica com vaga)
@@ -2081,7 +2102,7 @@ function sugerir(data, dia, postoId, ini, fim) {
     const lotPosto = vigente(gm, dia).lotacao?.posto;
     const tipoVaga = data.postos.find((x) => x.id === postoId)?.tipo, tipoDele = data.postos.find((x) => x.id === lotPosto)?.tipo;
     const habilitado = !!hab && gmDoGrupo(gm, hab);
-    const base = { vagaLonga: fim - ini > 360, habilitado, semHabilitacao: !!hab && !habilitado, foraVtr: tipoVaga === "vtr" && tipoDele !== "vtr", gm, heMes: l.he, transporte: l.transporte, mesmoPosto: lotPosto === postoId, noPostoHoje: minhas.some((d) => d.posto === postoId && d.nat !== "he"), mesmoPeriodo: !minhas.length && mesmoPeriodo(data, gm, dia, ini), disponivel, doGrupo };
+    const base = { vagaLonga: fim - ini > 360, habilitado, semHabilitacao: !!hab && !habilitado, ferias: ferias.get(gm.id) || null, foraVtr: tipoVaga === "vtr" && tipoDele !== "vtr", gm, heMes: l.he, transporte: l.transporte, mesmoPosto: lotPosto === postoId, noPostoHoje: minhas.some((d) => d.posto === postoId && d.nat !== "he"), mesmoPeriodo: !minhas.length && mesmoPeriodo(data, gm, dia, ini), disponivel, doGrupo };
     const sobre = minhas.filter((d) => sobrepoe(d.ini, d.fim, ini, fim) > 0);
     if (sobre.length) {
       if (sobre.every(livreParaRemanejar)) {
@@ -2291,7 +2312,7 @@ function planejarCobertura(data, dias) {
   const reserva = new Set(data.postos.filter((p) => p.tipo === "reserva").map((p) => p.id));
   for (const dia of dias) {
     const cd = calcularDia(data, dia);
-    const livro = horasParaSugestao(data, mesDe(dia));
+    const livro = horasParaSugestao(data, mesDe(dia)), ferias = feriasNoMes(data, mesDe(dia));
     const afast = new Set(data.ocorrencias.filter((o) => (["FERIAS", "LICENCA", "ATESTADO", "CURSO"].includes(o.tipo) && ocorrenciaCobre(o, dia)) || (DE_UM_DIA.includes(o.tipo) && o.de === dia)).map((o) => o.gm));
     const ocup = new Map();
     const marca = (g, a, b) => { if (!ocup.has(g)) ocup.set(g, []); ocup.get(g).push([a, b]); };
@@ -2310,7 +2331,7 @@ function planejarCobertura(data, dias) {
         if (foraDoQuadro(gm, dia) || gm.naoFazHE || afast.has(gm.id) || !podeCobrir(data, gm, dia, p.posto)) continue;
         if ((ocup.get(gm.id) || []).some(([a, b]) => sobrepoe(a, b, p.ini, p.fim) > 0)) continue;
         const l = livro.get(gm.id) || { he: 0, transporte: 0 };
-        const x = { gm, heMes: l.he + (heExtra.get(gm.id + mes) || 0), transporte: l.transporte, mesmoPosto: vigente(gm, dia).lotacao?.posto === p.posto,
+        const x = { gm, heMes: l.he + (heExtra.get(gm.id + mes) || 0), transporte: l.transporte, ferias: ferias.get(gm.id) || null, mesmoPosto: vigente(gm, dia).lotacao?.posto === p.posto,
           noPostoHoje: cd.designacoes.some((d) => d.gm === gm.id && d.posto === p.posto && d.nat !== "he"), bloqueado: false,
           mesmoPeriodo: !cd.designacoes.some((d) => d.gm === gm.id) && mesmoPeriodo(data, gm, dia, p.ini), eja: !!horarioEja(data, dia, gm.id, p.posto, p.ini, p.fim),
           disponivel: data.ocorrencias.some((o) => o.tipo === "DISP_HE" && o.gm === gm.id && o.de === dia), doGrupo: gmDoGrupo(gm, grupoDoPosto(data, p.posto)) };
@@ -4237,7 +4258,7 @@ function rodizioHE() {
 const quandoFez = (x, hj) => (x.soMes ? `em ${MESES[Number(x.soMes.slice(5)) - 1].toLowerCase()}` : haDias(x.feita, hj));
 const linhaRodizio = (gm) => { const x = rodizioHE().get(gm), hj = hojeBase(), R = { confirmou: "aceitou", recusou: "recusou", oferecida: "sem resposta" }; return x && (x.feita || x.oferta) ? `<p class="ps-rod">${[x.feita && `Fez hora extra ${quandoFez(x, hj)}`, x.oferta && `${x.feita ? "última" : "Última"} oferta ${haDias(x.oferta, hj)} (${R[x.resp.estado]})`].filter(Boolean).join(" · ")}</p>` : ""; };
 const haDias = (d, hj) => { if (!d) return ""; const n = Math.round((Date.parse(hj) - Date.parse(d)) / 864e5); return n < 0 ? "" : n === 0 ? "hoje" : n === 1 ? "ontem" : `há ${n} dias`; };
-const MAIS_HORAS = [["Hora extra", [["f0", "Sem registro de ter feito"], ["f15", "Não faz há 15 dias ou mais"], ["f30", "Não faz há 30 dias ou mais"]]], ["Oferta", [["o0", "Sem registro de oferta"], ["o15", "Sem oferta há 15 dias ou mais"], ["o30", "Sem oferta há 30 dias ou mais"], ["rec", "Recusou neste mês"], ["esp", "Ainda não respondeu"]]], ["Outros", [["disp", "Se ofereceu para fazer"], ["pode", "Sem quem está de férias ou licença"], ["mao", "Corrigidos à mão"], ["nao", "Não faz hora extra"]]]];
+const MAIS_HORAS = [["Hora extra", [["f0", "Sem registro de ter feito"], ["f15", "Não faz há 15 dias ou mais"], ["f30", "Não faz há 30 dias ou mais"]]], ["Oferta", [["o0", "Sem registro de oferta"], ["o15", "Sem oferta há 15 dias ou mais"], ["o30", "Sem oferta há 30 dias ou mais"], ["rec", "Recusou neste mês"], ["esp", "Ainda não respondeu"]]], ["Outros", [["disp", "Se ofereceu para fazer"], ["fer", "Férias em boa parte do mês"], ["pode", "Sem quem está de férias ou licença"], ["mao", "Corrigidos à mão"], ["nao", "Não faz hora extra"]]]];
 const ORDEM_HORAS = [["nome", "Nome"], ["soma", "Menos horas primeiro"], ["soma-", "Mais horas primeiro"], ["feita", "Há mais tempo sem fazer"], ["feita-", "Fez por último"], ["oferta", "Há mais tempo sem oferta"], ["oferta-", "Recebeu oferta por último"]];
 function vMes() {
   const m = ui.mes, f = ui.filtroMes, ctl = controleMes(data, m), horas = horasDoMes(data, m), dias = diasDoMes(m), hj = hojeBase(), teto = data.config.tetoHE * 60;
@@ -4246,7 +4267,7 @@ function vMes() {
   const base = data.gms.filter((g) => noMes(g) && (!f.equipe || vigente(g, dias.at(-1)).equipe === f.equipe)), rod = rodizioHE(), R = (g) => rod.get(g.id), corrigido = (g) => Object.values(L(g).manual || {}).some(Boolean) || Object.values(horas.get(g.id) || {}).some((c) => c.manual);
   const ofMes = new Map(); for (const o of data.ocorrencias) if (o.tipo === "OFERTA" && o.de.startsWith(m)) for (const x of o.gms || []) if (x.estado !== "cancelada") { const y = ofMes.get(x.gm) || { n: 0, sim: 0, nao: 0, esp: 0 }; y.n++; if (x.estado === "confirmou") y.sim++; else if (x.estado === "recusou") y.nao++; else if (!o.fechada && o.de >= hj) y.esp++; ofMes.set(x.gm, y); }
   const O = (g) => ofMes.get(g.id) || { n: 0, sim: 0, nao: 0, esp: 0 }, antes = (n) => somaDias(hj, -n), soma2 = (g) => (L(g).he || 0) + (L(g).prevista || 0);
-  const filtros = { com: (g) => tem(L(g)), sem: (g) => !tem(L(g)), acima: (g) => passou(L(g)), mao: corrigido, f0: (g) => !R(g).feita, f15: (g) => R(g).feita <= antes(15), f30: (g) => R(g).feita <= antes(30), o0: (g) => !R(g).oferta, o15: (g) => R(g).oferta <= antes(15), o30: (g) => R(g).oferta <= antes(30), rec: (g) => O(g).nao > 0, esp: (g) => O(g).esp > 0, disp: (g) => R(g).disp.length > 0, pode: (g) => !R(g).fora && !g.naoFazHE, nao: (g) => !!g.naoFazHE };
+  const filtros = { com: (g) => tem(L(g)), sem: (g) => !tem(L(g)), acima: (g) => passou(L(g)), mao: corrigido, f0: (g) => !R(g).feita, f15: (g) => R(g).feita <= antes(15), f30: (g) => R(g).feita <= antes(30), o0: (g) => !R(g).oferta, o15: (g) => R(g).oferta <= antes(15), o30: (g) => R(g).oferta <= antes(30), rec: (g) => O(g).nao > 0, esp: (g) => O(g).esp > 0, fer: (g) => (feriasNoMes(data, m).get(g.id)?.dias || 0) >= FERIAS_LONGAS, disp: (g) => R(g).disp.length > 0, pode: (g) => !R(g).fora && !g.naoFazHE, nao: (g) => !!g.naoFazHE };
   const lista = base.filter((g) => (!f.so || filtros[f.so](g)) && (!f.mais || filtros[f.mais](g))), resumo = (ui.horasVer ||= lerPref("escala-horas", "resumo")) === "resumo";
   // a ordem só muda quando se clica no título da coluna: a linha não foge enquanto se digita
   const chave = `${m}|${f.ordem}|${f.desc}`, val = { nome: (g) => g.nome, he: (g) => L(g).he, prevista: (g) => L(g).prevista, transporte: (g) => L(g).transporte, paga: (g) => L(g).paga, proximo: (g) => L(g).proximo, soma: soma2, feita: (g) => R(g)?.feita || "", oferta: (g) => R(g)?.quando || "", ofs: (g) => O(g).n, disp: (g) => R(g)?.disp.length || 0 }[f.ordem];
@@ -4279,7 +4300,7 @@ function resumoHoras({ lista, L, R, O, soma2, teto, hj, q, th, f, m }) {
   return `<div class="tabela-wrap hx-wrap" data-rola="horas"><table class="hx hr-r"><thead><tr><th class="gmcol ${f.ordem === "nome" ? "ord" : ""}"><button data-act="hr-ord" data-k="nome">GM${f.ordem === "nome" ? (f.desc ? " ▾" : " ▴") : ""}</button></th>
     ${th("soma", "Horas no mês", "Feitas mais as que já estão na escala deste mês")}${th("feita", "Última vez que fez", "Último dia com hora extra")}${th("oferta", "Última oferta", "Dia em que recebeu a última oferta de hora extra")}<th class="c-resp">Resposta</th>${th("ofs", "Ofertas no mês", "Quantas vezes foi chamado neste mês")}${th("disp", "Se ofereceu", "Dias, de hoje em diante, em que pediu para fazer hora extra")}</tr></thead><tbody>
     ${lista.map((g) => { const l = L(g), x = R(g), o = O(g), s = soma2(g), tot = (l.total || 0) + (l.prevista || 0), rs = x.resp && (x.resp.estado === "oferecida" && (x.resp.fechada || x.resp.de < hj) ? ["Não respondeu", ""] : RESP[x.resp.estado]);
-      return `<tr data-nome="${esc(g.nome.toLowerCase())}"${q && !norm(g.nome).includes(q) ? " hidden" : ""}><th class="gmcol" scope="row"><button class="link" data-act="abrir-ficha" data-gm="${g.id}">${esc(g.nome)}</button>${x.fora ? `<small>${esc(TIPOS[x.fora.tipo])}${x.fora.ate && x.fora.ate !== x.fora.de ? ` até ${ddmm(x.fora.ate)}` : ""}</small>` : g.naoFazHE ? `<small>não faz hora extra</small>` : ""}</th>
+      return `<tr data-nome="${esc(g.nome.toLowerCase())}"${q && !norm(g.nome).includes(q) ? " hidden" : ""}><th class="gmcol" scope="row"><button class="link" data-act="abrir-ficha" data-gm="${g.id}">${esc(g.nome)}</button>${x.fora ? `<small>${esc(TIPOS[x.fora.tipo])}${x.fora.ate && x.fora.ate !== x.fora.de ? ` até ${ddmm(x.fora.ate)}` : ""}</small>` : g.naoFazHE ? `<small>não faz hora extra</small>` : feriasNoMes(data, m).has(g.id) ? `<small>🏖 férias ${txtFerias(feriasNoMes(data, m).get(g.id))}</small>` : ""}</th>
         <td class="c-soma ${tot > teto ? "acima" : ""}" title="${esc(`${fmtHoras(l.he || 0)} feitas, ${fmtHoras(l.prevista || 0)} na escala${l.transporte ? `, ${fmtHoras(l.transporte)} do mês anterior` : ""}`)}">${s ? `<b>${fmtHoras(s)}</b>` : `<span class="hr-0">0h</span>`}${tot ? `<i class="hr-b"><i style="width:${Math.min(100, Math.round(tot / teto * 100))}%"></i></i>` : ""}${l.prevista ? `<small>${fmtHoras(l.prevista)} ainda vai fazer</small>` : l.transporte ? `<small>+${fmtHoras(l.transporte)} do mês anterior</small>` : ""}</td>
         <td class="c-feita">${x.soMes ? `<b>${quandoFez(x, hj)}</b> <small>total do mês</small>` : quando(x.feita, x.fixa ? ", fixa" : "")}</td><td class="c-oferta">${quando(x.oferta)}${rs ? `<small class="so-cel hr-s ${rs[1]}">${rs[0]}</small>` : ""}</td><td class="c-resp">${rs ? `<span class="hr-s ${rs[1]}">${rs[0]}</span> <small>para ${ddmm(x.resp.de)}</small>` : ""}</td>
         <td class="c-ofs">${o.n ? `<b>${o.n}</b>${o.nao ? ` <small>recusou ${o.nao}</small>` : ""}` : ""}</td><td class="c-disp">${x.disp.length ? `<b>${g2N(x.disp.length, "dia", "dias")}</b> <small>${[...new Set(x.disp)].sort().slice(0, 3).map(ddmm).join(", ")}${x.disp.length > 3 ? "…" : ""}</small>` : ""}</td></tr>`; }).join("") || `<tr><td colspan="7" class="vazio">Ninguém neste filtro.</td></tr>`}</tbody></table></div>`;
@@ -4752,6 +4773,9 @@ function seloHE(min) {
   return `<span class="he-pill ${cls}" title="HE no mês (já no controle + prevista na escala)${min >= teto ? " · passou do teto" : ""}">${fmtHoras(min)} HE</span>`;
 }
 // Motivo da sugestão em poucas palavras
+// etiqueta pequena com as férias do mês; a preferência na ordem é só para férias longas (preferePorFerias)
+const txtFerias = (f) => juntarE(f.periodos.map(([a, b]) => `${ddmm(a)} a ${ddmm(b)}`));
+const seloFerias = (gm, dia) => { const f = feriasNoMes(data, mesDe(dia)).get(gm); return f ? `<span class="sel-fer" title="${f.dias} ${f.dias === 1 ? "dia" : "dias"} de férias neste mês">🏖 férias ${txtFerias(f)}</span>` : ""; };
 const motivoSug = (x) => emPalavras((x?.notas || []).filter((n) => !/teto/.test(n))[0] || "");
 // "escala oposta deste posto" → "Já trabalha neste posto, em outro dia"
 function emPalavras(n) {
@@ -4789,7 +4813,7 @@ function vagasDoDia(d, pend) {
     const chave = `${d}|${x.posto.id}|${x.ini}`, aberto = (ui.pendMais ||= new Set()).has(chave), extras = he.filter((s) => !s.bloqueado && !usados.has(s.gm.id) && !esperando(s.gm.id, d, x.ini, x.fim)).slice(0, 10);
     const btn = (gm, ini, fim, via, motivo, principal) => via === "rem"
       ? `<button class="btn rem ${principal ? "" : "alt"}" data-act="pend-pergunta" data-via="rem" data-dia="${d}" data-posto="${x.posto.id}" data-gm="${gm}"><span class="sg"><b>${esc(nomeGm(gm))}</b><small>${esc(motivo)}</small></span><span class="sg-ir">Remanejar</span></button>`
-      : `<button class="btn hebtn ${principal ? "" : "alt"}" data-act="pend-pergunta" data-via="he" data-dia="${d}" data-posto="${x.posto.id}" data-gm="${gm}" data-ini="${fmtHm(ini)}" data-fim="${fmtHm(fim)}"><span class="sg"><b>${esc(nomeGm(gm))}</b>${ini !== x.ini || fim !== x.fim ? `<span class="hr">${fmtHm(ini)}–${fmtHm(fim)}</span>` : ""}<small>${esc(motivo)}</small></span>${medidorHE(minHE(gm, d))}${principal ? `<span class="sg-ir">Chamar</span>` : ""}</button>`;
+      : `<button class="btn hebtn ${principal ? "" : "alt"}" data-act="pend-pergunta" data-via="he" data-dia="${d}" data-posto="${x.posto.id}" data-gm="${gm}" data-ini="${fmtHm(ini)}" data-fim="${fmtHm(fim)}"><span class="sg"><b>${esc(nomeGm(gm))}</b>${ini !== x.ini || fim !== x.fim ? `<span class="hr">${fmtHm(ini)}–${fmtHm(fim)}</span>` : ""}<small>${esc(motivo)}</small>${seloFerias(gm, d)}</span>${medidorHE(minHE(gm, d))}${principal ? `<span class="sg-ir">Chamar</span>` : ""}</button>`;
     const principais = meus.filter((y) => y.tipo).map((y) => {
       const s = he.find((z) => z.gm.id === y.gm) || remanejar.find((z) => z.gm.id === y.gm);
       return btn(y.gm, y.ini, y.fim, y.tipo === "REMANEJ" ? "rem" : "he", y.tipo === "REMANEJ" ? `Está sobrando em ${y.de} · sem hora extra` : motivoSug(s) || "Tem poucas horas extras no mês", true);
@@ -5162,12 +5186,13 @@ const GRUPOS_CAND = { posto: "Deste posto, no dia ou turno contrário", qap: "De
 function listaCandidatos(d, x, cs) {
   const rd = rodizioHE(), hj = hojeBase(), ch = chamadas(d.dia), q = norm(d.q || ""), teto = data.config.tetoHE * 60, ord = d.ord || "ind", max = 40;
   const ult = (c) => ch.get(c.gm)?.ult || "", quando = (c) => { const u = ult(c); if (!u) return "sem registro"; const n = diasEntre(u, d.dia) - 1; return n <= 0 ? "neste dia" : n === 1 ? "há 1 dia" : `há ${n} dias`; };
+  const fm = feriasNoMes(data, mesDe(d.dia)), fer = (c) => preferePorFerias(fm.get(c.gm), c.horas, teto) ? 0 : 1;
   const dF = (c) => /folga lançada/i.test(c.motivo) ? 1 : 0, cmpH = (a, b) => dF(a) - dF(b) || a.horas - b.horas || ult(a).localeCompare(ult(b)) || nomeGm(a.gm).localeCompare(nomeGm(b.gm)), cmpT = (a, b) => dF(a) - dF(b) || ult(a).localeCompare(ult(b)) || a.horas - b.horas;
   const vis = cs.map((c, i) => ({ ...c, i })).filter((c) => !q || norm(nomeGm(c.gm)).includes(q)), corte = d.todos || q ? 1e3 : max;
-  const linha = (c) => `<tr class="${c.horas >= teto ? "teto" : ""}"><td><button class="lc-n" data-act="ps-escolher" data-i="${c.i}"><b>${esc(nomeGm(c.gm))}</b>${c.qap ? ` <span class="lc-qap">QAP</span>` : ""}<small>${esc(c.motivo)}${c.via === "he" && (c.ini > x.ini || c.fim < x.fim) && !/\d\d:\d\d/.test(c.motivo) ? ` · das ${fmtHm(c.ini)} às ${fmtHm(c.fim)}` : ""}</small></button></td>
+  const linha = (c) => `<tr class="${c.horas >= teto ? "teto" : ""}"><td><button class="lc-n" data-act="ps-escolher" data-i="${c.i}"><b>${esc(nomeGm(c.gm))}</b>${c.qap ? ` <span class="lc-qap">QAP</span>` : ""}${c.via === "he" ? ` ${seloFerias(c.gm, d.dia)}` : ""}<small>${esc(c.motivo)}${c.via === "he" && (c.ini > x.ini || c.fim < x.fim) && !/\d\d:\d\d/.test(c.motivo) ? ` · das ${fmtHm(c.ini)} às ${fmtHm(c.fim)}` : ""}</small></button></td>
     <td class="lc-h">${c.via === "he" ? medidorHE(c.horas) : "—"}</td><td class="lc-u">${quando(c)}${ch.get(c.gm)?.nao ? `<small>recusou ${ch.get(c.gm).nao}x</small>` : ""}</td><td class="lc-u lc-f">${rd.get(c.gm)?.feita ? quandoFez(rd.get(c.gm), hj) : "sem registro"}</td></tr>`;
   let corpo, n = 0;
-  if (ord === "ind") corpo = (x.posto.reforco ? ["estende", "posto", "qap", "folga", "rem"] : ["posto", "qap", "estende", "folga", "rem"]).map((g) => { const l = vis.filter((c) => c.grupo === g).sort((a, b) => dF(a) - dF(b) || (["posto", "estende"].includes(g) ? a.contra - b.contra : 0) || cmpH(a, b)), v = l.slice(0, Math.max(0, corte - n)); n += v.length; return v.length ? `<tr class="lc-g g-${g}"><th colspan="4">${GRUPOS_CAND[g]} <span class="n">${l.length}</span></th></tr>${v.map(linha).join("")}` : ""; }).join("");
+  if (ord === "ind") corpo = (x.posto.reforco ? ["estende", "posto", "qap", "folga", "rem"] : ["posto", "qap", "estende", "folga", "rem"]).map((g) => { const l = vis.filter((c) => c.grupo === g).sort((a, b) => dF(a) - dF(b) || (["posto", "estende"].includes(g) ? a.contra - b.contra : 0) || (a.horas >= teto) - (b.horas >= teto) || fer(a) - fer(b) || cmpH(a, b)), v = l.slice(0, Math.max(0, corte - n)); n += v.length; return v.length ? `<tr class="lc-g g-${g}"><th colspan="4">${GRUPOS_CAND[g]} <span class="n">${l.length}</span></th></tr>${v.map(linha).join("")}` : ""; }).join("");
   else { const v = [...vis].sort(ord === "horas" ? cmpH : cmpT).slice(0, corte); n = v.length; corpo = v.map(linha).join(""); }
   return `<div class="lc-bar">${seletor("ps-ord", [["ind", "Mais indicados"], ["horas", "Menos horas"], ["tempo", "Há mais tempo sem chamar"]], ord, "Ordem da lista")}<input type="search" id="lc-q" placeholder="Buscar GM" aria-label="Buscar GM" value="${esc(d.q || "")}"></div>
     <div class="lc-rola" data-rola="cand"><table class="lc"><thead><tr><th>GM</th><th>Horas extras no mês</th><th>Último chamado</th><th class="lc-f">Última vez que fez</th></tr></thead><tbody>${corpo || `<tr><td colspan="4" class="meta">Ninguém com esse nome livre neste horário.</td></tr>`}</tbody></table>${n < vis.length ? `<button class="link" data-act="ps-todos">Mostrar todos (${vis.length})</button>` : ""}</div>
@@ -5194,7 +5219,7 @@ function drawerPasso(d) {
   return `${cab(`${fila.length === 1 ? "Última vaga" : `Faltam ${fila.length} vagas para resolver`}`)}
   <div class="dw-body ps"><section class="ps-vaga g${x.grav}"><span class="ps-grav">${GRAV_TXT[x.grav]}</span><h3>${falta === 1 ? "Falta 1" : `Faltam ${falta}`} em ${esc(nomeNoDia(x.posto, calcularDia(data, d.dia)))}</h3>
       <p>${x.per === "dia" ? "De dia" : "À noite"}, das ${fmtHm(x.ini)} às ${fmtHm(x.fim)}${x.posto.sub ? ` · ${esc(x.posto.sub)}` : ""}</p>${la.length ? `<p class="ps-la">Já está lá: <b>${la.map((g) => esc(nomeGm(g))).join(", ")}</b></p>` : ""}</section>
-    ${c ? `<section class="ps-sug"><p class="ps-rot">${d.alt % cs.length ? "Escolhido por você" : "Sugestão"}</p><p class="ps-nome">${esc(nomeGm(c.gm))}</p><p class="ps-mot">${esc(c.motivo)}</p>${c.via === "he" ? medidorHE(minHE(c.gm, d.dia)) + linhaRodizio(c.gm) : ""}
+    ${c ? `<section class="ps-sug"><p class="ps-rot">${d.alt % cs.length ? "Escolhido por você" : "Sugestão"}</p><p class="ps-nome">${esc(nomeGm(c.gm))}</p><p class="ps-mot">${esc(c.motivo)}</p>${c.via === "he" ? seloFerias(c.gm, d.dia) + medidorHE(minHE(c.gm, d.dia)) + linhaRodizio(c.gm) : ""}
       ${c.ini !== x.ini || c.fim !== x.fim ? `<p class="ps-hor">Faria das <b>${fmtHm(c.ini)} às ${fmtHm(c.fim)}</b>${c.ini > x.ini || c.fim < x.fim ? ". O resto do horário continua para cobrir" : ""}</p>` : ""}${d.so && c.via === "he" ? `<pre class="ps-msg">${esc(mensagemOferta({ posto: x.posto.id, de: d.dia, ini: fmtHm(c.ini), fim: fmtHm(c.fim), nat: "he" }, [c.gm]))}</pre>` : ""}</section>
     <div class="ps-bts">${c.via === "he" ? `<button class="btn pri grande" data-act="pend-copiar-of" ${dd} data-foco="1">📲 Chamar<small>copia a mensagem do WhatsApp</small></button><button class="btn grande" data-act="pend-he" ${dd} ${fn ? `data-fn="${fn}"` : ""}>✓ Já aceitou<small>põe na escala agora</small></button>`
       : `<button class="btn pri grande" data-act="pend-rem" ${dd} data-foco="1">Remanejar<small>sem hora extra</small></button>`}
@@ -5247,7 +5272,7 @@ function drawerLote(d) {
   <div class="dw-body lt" data-rola="lote">${d.itens.length ? d.dias.map((dia) => { const l = d.itens.map((x, i) => [x, i]).filter(([x]) => x.dia === dia); if (!l.length) return ""; const tudo = l.every(([x]) => x.ok || !x.tipo);
     return `<section class="lt-dia"><header><h3>${SEMANA[diaSemana(dia)].toLowerCase()} ${ddmm(dia)} <span>${l.length} ${plural(l.length, "vaga", "vagas")}</span></h3><button class="link" data-act="lt-dia" data-dia="${dia}" data-ok="${tudo ? "" : "1"}">${tudo ? "desmarcar o dia" : "marcar o dia"}</button></header><ul>${l.map(([x, i]) => `<li class="g${x.grav} ${x.ok ? "" : "fora"}">
       <input type="checkbox" data-lt="${i}" ${x.ok ? "checked" : ""} ${x.tipo ? "" : "disabled"} aria-label="Incluir ${esc(postoPorId(x.posto).nome)}"><span class="lt-p"><b>${esc(postoPorId(x.posto).nome)}</b><small>${fmtHm(x.ini)} às ${fmtHm(x.fim)} · ${GRAV_TXT[x.grav].toLowerCase().replace("gm", "GM")}</small></span>
-      ${x.tipo ? `<button class="btn lt-gm" data-act="lt-trocar" data-i="${i}" title="Trocar a pessoa">${esc(nomeGm(x.gm))} <span aria-hidden="true">▾</span></button>${x.tipo === "HE" ? medidorHE(minHE(x.gm, x.dia) + (extra.get(x.gm + mesDe(x.dia)) || 0)) : `<span class="meta">remanejar, sem hora extra</span>`}` : `<span class="lt-sem">Ninguém livre</span>`}</li>`).join("")}</ul></section>`; }).join("") : `<p class="tudo-ok">✓ Nenhuma vaga aberta nesses dias.</p>`}</div>
+      ${x.tipo ? `<button class="btn lt-gm" data-act="lt-trocar" data-i="${i}" title="Trocar a pessoa">${esc(nomeGm(x.gm))} <span aria-hidden="true">▾</span></button>${x.tipo === "HE" ? `<div class="lt-med">${medidorHE(minHE(x.gm, x.dia) + (extra.get(x.gm + mesDe(x.dia)) || 0))}${seloFerias(x.gm, x.dia)}</div>` : `<span class="meta">remanejar, sem hora extra</span>`}` : `<span class="lt-sem">Ninguém livre</span>`}</li>`).join("")}</ul></section>`; }).join("") : `<p class="tudo-ok">✓ Nenhuma vaga aberta nesses dias.</p>`}</div>
   ${d.itens.length ? `<div class="lt-pe"><p><b>${ok.length}</b> ${plural(ok.length, "escolhida", "escolhidas")}${he.length ? ` · ${fmtHoras(he.reduce((t, x) => t + x.fim - x.ini, 0))} de hora extra` : ""}${rem ? ` · ${rem} sem hora extra` : ""}${sem ? ` · <span class="ruim">${sem} sem ninguém livre</span>` : ""}</p><div class="ps-bts"><button class="btn pri grande" data-act="lt-ofertar" ${ok.length ? "" : "disabled"}>📲 Chamar todos<small>prepara uma mensagem por GM</small></button><button class="btn grande" data-act="lt-lancar" ${ok.length ? "" : "disabled"}>✓ Todos já aceitaram<small>põe na escala agora</small></button></div></div>` : ""}`;
 }
 function aplicarLote(d, ofertas) {
@@ -7116,7 +7141,7 @@ function atualizarLista() {
   ed.lista = todos.slice(0, 25); // mais opções, com rolagem (as mesmas informações de cada uma)
   if (ed.sel >= ed.lista.length) ed.sel = 0;
   $("#ed-lista").innerHTML = ed.lista.length ? ed.lista.map((x, i) => `<li role="option" id="ed-op-${i}" aria-selected="${i === ed.sel}" aria-disabled="${!!x.bloqueado}" data-i="${i}" class="${x.bloqueado ? "bloq" : ""} ${ed.oferta?.has(x.gm.id) ? "marcado" : ""}">
-    <b>${ed.oferta ? `<span class="caixa" aria-hidden="true">${ed.oferta.has(x.gm.id) ? "☑" : "☐"}</span>` : ""}${esc(x.gm.nome)}</b>${x.via === "he" ? `<span>${seloHE(x.heMes + x.transporte)}</span>` : ""}<small class="mot">${x.via === "pad" ? esc(x.notas[0]) : x.via === "rem" ? `${esc(x.origem.toLowerCase())}${x.daEscala ? " · sai da escala e abre vaga lá" : ""}` : `${esc(emPalavras(x.notas?.[0] || ""))}${seloOferta(x.gm.id, ord === "oferta")}`}</small></li>`).join("")
+    <b>${ed.oferta ? `<span class="caixa" aria-hidden="true">${ed.oferta.has(x.gm.id) ? "☑" : "☐"}</span>` : ""}${esc(x.gm.nome)}</b>${x.via === "he" ? `<span>${seloHE(x.heMes + x.transporte)}</span>` : ""}<small class="mot">${x.via === "pad" ? esc(x.notas[0]) : x.via === "rem" ? `${esc(x.origem.toLowerCase())}${x.daEscala ? " · sai da escala e abre vaga lá" : ""}` : `${esc(emPalavras(x.notas?.[0] || ""))}${x.via === "he" ? seloFerias(x.gm.id, ui.dia) : ""}${seloOferta(x.gm.id, ord === "oferta")}`}</small></li>`).join("")
     + (todos.length > 25 ? `<li class="ed-resto" aria-hidden="true">+ ${todos.length - 25} — continue digitando</li>` : "")
     : `<li class="ed-resto">${nat === "rem" && !q ? "Ninguém à disposição ou na reserva nesse horário" : "Ninguém livre com esse nome nesse horário"}</li>`;
   if (q.length > 1 && ed.modo !== "padrao") { // digitou o nome de quem não pode: diz o motivo em vez de só não mostrar
@@ -8648,7 +8673,7 @@ document.addEventListener("click", (e) => {
     case "lt-abrir": abrirLote(el.dataset.q); return;
     case "lt-dia": for (const x of d.itens) if (x.dia === el.dataset.dia) x.ok = !!el.dataset.ok && !!x.tipo; render(); return;
     case "lt-trocar": { const x = d.itens[Number(el.dataset.i)], r = el.getBoundingClientRect(), ops = opcoesLote(d, x);
-      abrirMenu([{ t: `${postoPorId(x.posto).nome} · ${ddmm(x.dia)}: quem cobre?`, act: "ed-nada", desab: true }, { sep: true }, ...ops.map((s) => ({ t: `${nomeGm(s.gm)} · ${fmtHoras(minHE(s.gm, x.dia))} no mês · ${s.motivo}`, act: "lt-por", d: { i: el.dataset.i, gm: s.gm, ini: String(s.ini), fim: String(s.fim) } })), ...(ops.length ? [] : [{ t: "Não há outra pessoa livre", act: "ed-nada", desab: true }])], r.left, r.bottom + 2, el, {}); return; }
+      abrirMenu([{ t: `${postoPorId(x.posto).nome} · ${ddmm(x.dia)}: quem cobre?`, act: "ed-nada", desab: true }, { sep: true }, ...ops.map((s) => ({ t: `${nomeGm(s.gm)} · ${fmtHoras(minHE(s.gm, x.dia))} no mês · ${s.motivo}${((f) => (f ? ` · férias ${txtFerias(f)}` : ""))(feriasNoMes(data, mesDe(x.dia)).get(s.gm))}`, act: "lt-por", d: { i: el.dataset.i, gm: s.gm, ini: String(s.ini), fim: String(s.fim) } })), ...(ops.length ? [] : [{ t: "Não há outra pessoa livre", act: "ed-nada", desab: true }])], r.left, r.bottom + 2, el, {}); return; }
     case "lt-por": { fecharMenu(); Object.assign(d.itens[Number(el.dataset.i)], { tipo: "HE", ok: true, gm: el.dataset.gm, ini: Number(el.dataset.ini), fim: Number(el.dataset.fim) }); render(); return; }
     case "lt-ofertar": aplicarLote(d, true); return;
     case "lt-lancar": aplicarLote(d, false); return;

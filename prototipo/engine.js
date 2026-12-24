@@ -354,11 +354,29 @@ export function afastamentoNoDia(data, gmId, dia) {
 // quem já passou do teto vai para o fim; reserva técnica / à disposição ficam por último.
 // Ordem: 0 escala oposta do mesmo posto e do mesmo turno (dia/noite) · 1 quem já está no posto hoje (estende)
 // · 2 outros GMs do mesmo turno · 3 mesmo posto, turno oposto · 4 o resto. Dentro de cada grupo: abaixo do teto e menos horas.
+// Férias que tomam boa parte do mês (10 dias ou mais): sobra menos tempo para a pessoa fazer hora extra, então ela
+// passa na frente de quem tem o mês inteiro, até chegar à metade do limite. Só desempata: habilitação, escala oposta e QAP pesam mais.
+export const FERIAS_LONGAS = 10;
+export const preferePorFerias = (ferias, horas, teto) => !!ferias && ferias.dias >= FERIAS_LONGAS && horas < teto / 2;
+const cacheFerias = new WeakMap();
+export function feriasNoMes(data, mes) { // gm → { dias, periodos: [[de, ate]] }
+  const chave = `${data._versao}|${data.ocorrencias.length}|${mes}`, c0 = cacheFerias.get(data);
+  if (c0?.chave === chave) return c0.r;
+  const r = new Map(), prox = mesSeguinte(mes), dias = new Map();
+  for (const o of data.ocorrencias) {
+    if (o.tipo !== "FERIAS" || o.de.slice(0, 7) > mes || (o.ate || o.de).slice(0, 7) < mes) continue;
+    if (!r.has(o.gm)) { r.set(o.gm, { dias: 0, periodos: [] }); dias.set(o.gm, new Set()); }
+    r.get(o.gm).periodos.push([o.de, o.ate || o.de]);
+    for (let d = o.de < `${mes}-01` ? `${mes}-01` : o.de; d <= (o.ate || o.de) && d < `${prox}-01`; d = somaDias(d, 1)) dias.get(o.gm).add(d);
+  }
+  for (const [g, x] of r) { x.dias = dias.get(g).size; x.periodos.sort((a, b) => a[0].localeCompare(b[0])); }
+  cacheFerias.set(data, { chave, r }); return r;
+}
 export function prioridadeHE(x, teto) {
   // "já está no posto hoje" só ajuda em vaga curta (estender); numa de 12h quem é do outro turno vai para depois do mesmo turno
   const noPosto = x.noPostoHoje && !x.vagaLonga;
   const grupo = x.doGrupo ? -2 : x.eja ? -1 : x.estende ? (x.noPostoHoje ? -0.6 : -0.5) : noPosto ? 1 : x.mesmoPosto && x.mesmoPeriodo ? 0 : x.mesmoPeriodo ? 2 : x.mesmoPosto || x.noPostoHoje ? 3 : 4;
-  return [x.bloqueado ? 1 : 0, x.semHabilitacao ? 1 : 0, x.foraVtr ? 1 : 0, grupo, x.disponivel ? 0 : 1, x.heMes + x.transporte >= teto ? 1 : 0, x.heMes + x.transporte];
+  return [x.bloqueado ? 1 : 0, x.semHabilitacao ? 1 : 0, x.foraVtr ? 1 : 0, grupo, x.disponivel ? 0 : 1, x.heMes + x.transporte >= teto ? 1 : 0, preferePorFerias(x.ferias, x.heMes + x.transporte, teto) ? 0 : 1, x.heMes + x.transporte];
 }
 // dia (07–19) ou noite (19–07) de um horário em minutos
 export const periodoDoHorario = (m) => { const x = ((m % 1440) + 1440) % 1440; return x >= 420 && x < 1140 ? "dia" : "noite"; };
@@ -417,7 +435,7 @@ export const secaoOperacao = (data, postoId) => { const p = data.postos.find((x)
 export function sugerir(data, dia, postoId, ini, fim) {
   const mes = mesDe(dia);
   const livro = horasParaSugestao(data, mes);
-  const cd = calcularDia(data, dia);
+  const cd = calcularDia(data, dia), ferias = feriasNoMes(data, mes);
   const reserva = new Set(data.postos.filter((p) => p.tipo === "reserva").map((p) => p.id));
   const livreParaRemanejar = (d) => d.nat !== "he" && d.nat !== "bh" && (d.posto === null || reserva.has(d.posto));
   // numa operação dá para puxar gente da própria escala do dia (o posto de origem fica com vaga)
@@ -441,7 +459,7 @@ export function sugerir(data, dia, postoId, ini, fim) {
     const lotPosto = vigente(gm, dia).lotacao?.posto;
     const tipoVaga = data.postos.find((x) => x.id === postoId)?.tipo, tipoDele = data.postos.find((x) => x.id === lotPosto)?.tipo;
     const habilitado = !!hab && gmDoGrupo(gm, hab);
-    const base = { vagaLonga: fim - ini > 360, habilitado, semHabilitacao: !!hab && !habilitado, foraVtr: tipoVaga === "vtr" && tipoDele !== "vtr", gm, heMes: l.he, transporte: l.transporte, mesmoPosto: lotPosto === postoId, noPostoHoje: minhas.some((d) => d.posto === postoId && d.nat !== "he"), mesmoPeriodo: !minhas.length && mesmoPeriodo(data, gm, dia, ini), disponivel, doGrupo };
+    const base = { vagaLonga: fim - ini > 360, habilitado, semHabilitacao: !!hab && !habilitado, ferias: ferias.get(gm.id) || null, foraVtr: tipoVaga === "vtr" && tipoDele !== "vtr", gm, heMes: l.he, transporte: l.transporte, mesmoPosto: lotPosto === postoId, noPostoHoje: minhas.some((d) => d.posto === postoId && d.nat !== "he"), mesmoPeriodo: !minhas.length && mesmoPeriodo(data, gm, dia, ini), disponivel, doGrupo };
     const sobre = minhas.filter((d) => sobrepoe(d.ini, d.fim, ini, fim) > 0);
     if (sobre.length) {
       if (sobre.every(livreParaRemanejar)) {
@@ -651,7 +669,7 @@ export function planejarCobertura(data, dias) {
   const reserva = new Set(data.postos.filter((p) => p.tipo === "reserva").map((p) => p.id));
   for (const dia of dias) {
     const cd = calcularDia(data, dia);
-    const livro = horasParaSugestao(data, mesDe(dia));
+    const livro = horasParaSugestao(data, mesDe(dia)), ferias = feriasNoMes(data, mesDe(dia));
     const afast = new Set(data.ocorrencias.filter((o) => (["FERIAS", "LICENCA", "ATESTADO", "CURSO"].includes(o.tipo) && ocorrenciaCobre(o, dia)) || (DE_UM_DIA.includes(o.tipo) && o.de === dia)).map((o) => o.gm));
     const ocup = new Map();
     const marca = (g, a, b) => { if (!ocup.has(g)) ocup.set(g, []); ocup.get(g).push([a, b]); };
@@ -670,7 +688,7 @@ export function planejarCobertura(data, dias) {
         if (foraDoQuadro(gm, dia) || gm.naoFazHE || afast.has(gm.id) || !podeCobrir(data, gm, dia, p.posto)) continue;
         if ((ocup.get(gm.id) || []).some(([a, b]) => sobrepoe(a, b, p.ini, p.fim) > 0)) continue;
         const l = livro.get(gm.id) || { he: 0, transporte: 0 };
-        const x = { gm, heMes: l.he + (heExtra.get(gm.id + mes) || 0), transporte: l.transporte, mesmoPosto: vigente(gm, dia).lotacao?.posto === p.posto,
+        const x = { gm, heMes: l.he + (heExtra.get(gm.id + mes) || 0), transporte: l.transporte, ferias: ferias.get(gm.id) || null, mesmoPosto: vigente(gm, dia).lotacao?.posto === p.posto,
           noPostoHoje: cd.designacoes.some((d) => d.gm === gm.id && d.posto === p.posto && d.nat !== "he"), bloqueado: false,
           mesmoPeriodo: !cd.designacoes.some((d) => d.gm === gm.id) && mesmoPeriodo(data, gm, dia, p.ini), eja: !!horarioEja(data, dia, gm.id, p.posto, p.ini, p.fim),
           disponivel: data.ocorrencias.some((o) => o.tipo === "DISP_HE" && o.gm === gm.id && o.de === dia), doGrupo: gmDoGrupo(gm, grupoDoPosto(data, p.posto)) };
