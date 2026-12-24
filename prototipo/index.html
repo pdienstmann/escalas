@@ -1561,6 +1561,18 @@ table.lanc:not(.efetivo) tbody td { vertical-align: middle; } body.modo-folha .t
 .fr-hoje { display: block; color: var(--muted); padding: 0 .3rem .2rem; } .aviso-falta .link { font-weight: 700; color: inherit; text-decoration: underline; }
 .ms-bts { display: flex; gap: .4rem; } .ms-bts .zap { background: #1b7f45; border-color: #1b7f45; color: #fff; } .ms-gm .aviso-falta { margin: .5rem 0 0; }
 .ps-rod { color: var(--muted); font-size: .9rem; } @media (max-width: 700px) { .lc-f { display: none; } }
+/* ---------- interações: menus, avisos e botões ---------- */
+@keyframes surgir-lado { from { opacity: 0; transform: translateX(-6px); } }
+@keyframes subir-aviso { from { opacity: 0; translate: 0 12px; } }
+@media (min-width: 761px) { .menu { animation-name: surgir; } .mn-sub:hover > .mn-fly, .mn-sub.aberto > .mn-fly, .mn-sub:focus-within > .mn-fly { animation: surgir-lado .12s ease-out; } }
+#toast:not([hidden]) { animation: subir-aviso .2s cubic-bezier(.2,.8,.2,1); }
+.mn-item { transition: background-color .08s; }
+.btn, .ic, .kpi, .sf-abas a { transition: background-color .12s, border-color .12s, color .12s, transform .08s; }
+.btn:active:not(:disabled), .ic:active:not(:disabled), .kpi:active { transform: scale(.97); }
+details.vtr-uso[open] > div { animation: subir .18s; }
+#ed-lista li.ed-nao { display: grid; gap: 1px; padding: .45rem .5rem; border-bottom: 1px solid var(--line); cursor: default; color: var(--muted); } #ed-lista li.ed-nao b { font: 600 .92rem var(--f-ui); } #ed-lista li.ed-nao small { font-size: .78rem; }
+#ed-lista .he-pill.acima { color: #fff; } #ed-lista li.bloq { opacity: 1; } #ed-lista li.bloq b, #ed-lista li.bloq small { color: var(--muted); }
+body:not(.so-ver):not(.trancada) table.quadro td:has(> .rondas) { cursor: pointer; } body:not(.so-ver):not(.trancada) table.quadro td:has(> .rondas):hover .rondas { filter: brightness(.94); }
 </style>
 
 <header class="app">
@@ -1578,7 +1590,7 @@ table.lanc:not(.efetivo) tbody td { vertical-align: middle; } body.modo-folha .t
   </nav>
   <div class="cmd">
     <label for="cmd" class="cmd-rot">Lançar</label>
-    <input id="cmd" type="text" autocomplete="off" spellcheck="false" placeholder="Escreva o que quer lançar. Ex.: folga silva 28/11" aria-describedby="cmd-prev">
+    <input id="cmd" type="text" autocomplete="off" spellcheck="false" placeholder="Ex.: folga silva 28/11" aria-describedby="cmd-prev">
     <kbd>/</kbd>
     <div id="cmd-prev" class="cmd-prev" hidden></div>
   </div>
