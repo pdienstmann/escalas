@@ -1594,6 +1594,12 @@ body:has(#oque:not([hidden])) #main { padding-bottom: 110px; }
 .sel-fer { display: inline-block; width: fit-content; font-size: .7rem; font-weight: 500; line-height: 1.3; color: #0b5563; background: #dff3f7; border-radius: 999px; padding: .05rem .4rem; white-space: nowrap; } .ps-sug .sel-fer { font-size: .78rem; margin: .1rem 0 .4rem; } .mot .sel-fer { margin-left: .35rem; }
 .mot:has(.sel-fer) { white-space: normal !important; overflow: visible !important; } .mot .sel-fer { display: table; margin: .15rem 0 0; }
 .lt-med { display: grid; gap: .15rem; justify-items: start; } @media (max-width: 760px) { .lt li .lt-med { grid-column: 2 / 4; } }
+.ch-bloco { display: grid; gap: .3rem; } .ch-bloco p { margin: 0; } .ch-rot { font-weight: 700; font-size: .85rem; color: var(--muted); } .chams { list-style: none; margin: 0; padding: 0; }
+.chams li { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr) auto; gap: .6rem; align-items: center; padding: .4rem 0; border-bottom: 1px solid var(--line); } .chams small { display: block; color: var(--muted); font-size: .8rem; font-weight: 400; }
+.ch-dia { all: unset; cursor: pointer; text-align: center; border-radius: 6px; background: #e8f0fb; color: #12438f; padding: .2rem 0; } .ch-dia b { font-size: 1rem; } .ch-dia small { color: inherit; line-height: 1.1; } .ch-dia:hover, .ch-dia:focus-visible { outline: 2px solid var(--accent); }
+.ch-st { display: grid; justify-items: end; gap: .25rem; font-size: .88rem; text-align: right; } .ch-bts { display: flex; gap: .3rem; }
+.cmd-cab { display: flex; align-items: center; justify-content: space-between; gap: .8rem; } .cmd-prev { max-height: 70vh; overflow-y: auto; } .cmd-gms .pessoa.sel { background: var(--accent-soft, #e2ecfa); }
+@media (max-width: 560px) { .chams li { grid-template-columns: 3.4rem minmax(0, 1fr); } .ch-st { grid-column: 2; justify-items: start; text-align: left; } }
 </style>
 
 <header class="app">
@@ -1611,7 +1617,7 @@ body:has(#oque:not([hidden])) #main { padding-bottom: 110px; }
   </nav>
   <div class="cmd">
     <label for="cmd" class="cmd-rot">Lançar</label>
-    <input id="cmd" type="text" autocomplete="off" spellcheck="false" placeholder="Ex.: folga silva 28/11" aria-describedby="cmd-prev">
+    <input id="cmd" type="text" autocomplete="off" spellcheck="false" placeholder="Nome do GM, ou: folga silva 28/11" aria-describedby="cmd-prev">
     <kbd>/</kbd>
     <div id="cmd-prev" class="cmd-prev" hidden></div>
   </div>
