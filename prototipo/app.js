@@ -3299,7 +3299,8 @@ const inscPaginas = () => (data.inscricoes || []).filter((p) => !p.apagada);
 const inscAgora = () => (SERVIDOR || hojeBase() === hojeReal ? Date.now() : Date.parse(`${hojeBase()}T10:00:00-03:00`));
 const inscAtual = () => inscPaginas().find((p) => p.id === ui.insc?.p) || inscPaginas().at(-1);
 const inscChave = () => [...crypto.getRandomValues(new Uint8Array(12))].map((x) => "abcdefghijkmnpqrstuvwxyz23456789"[x % 32 % 31]).join("");
-const inscLink = (p) => `${SERVIDOR ? location.origin : "https://endereco-do-app"}/inscricao?k=${p.chave}`;
+const inscLink = (p) => (SERVIDOR ? `${location.origin}/inscricao?k=${p.chave}` : "(aqui vai o link, no app de verdade)"); // o exemplo não tem servidor: nunca gera um link que não abre
+const INSC_EX = "Este é o exemplo: o link só existe no app de verdade. Para ver a página, use “Ver como GM”.";
 const inscForm = () => (ui.insc.f ||= { de: hojeBase(), ate: somaDias(hojeBase(), 6), sem: [0, 1, 2, 3, 4, 5, 6], hs: [["19:00", "01:00"]], posto: "", novo: "", qtd: 2 });
 const INSC_SIT = { aberta: ["Aberta", "ok"], fechada: ["Fechada", ""], espera: ["Vai abrir", "esp"], encerrada: ["Prazo encerrado", ""] };
 function inscMensagem(p) {
@@ -3361,11 +3362,11 @@ function inscAcao(a, el) {
     case "in-pg": ui.insc = { p: d.p }; render(); return;
     case "in-nova": { const id = "in" + novoId(), nome = `INSCRIÇÃO ${inscPaginas().length + 1}`; ui.insc = { p: id }; mudar(`${nome} criada`, () => (data.inscricoes ||= []).push({ id, nome, texto: "", chave: inscChave(), aberta: false, regras: { ...INSC_REGRAS }, vagas: [] })); $("#in-nome")?.select(); return; }
     case "in-abrir": inscMudar(p.aberta ? `Inscrições de ${p.nome} fechadas` : `Inscrições de ${p.nome} abertas`, (x) => { x.aberta = !x.aberta; }); return;
-    case "in-zap": { const t = inscMensagem(p); copiarQuieto(t); window.open(`https://wa.me/?text=${encodeURIComponent(t)}`, "_blank", "noopener"); return; }
-    case "in-copiar": copiarTexto(inscMensagem(p)); return;
+    case "in-zap": { const t = inscMensagem(p); if (!SERVIDOR) return void toast(INSC_EX); copiarQuieto(t); window.open(`https://wa.me/?text=${encodeURIComponent(t)}`, "_blank", "noopener"); return; }
+    case "in-copiar": copiarTexto(inscMensagem(p)); if (!SERVIDOR) toast(INSC_EX); return;
     case "in-ver": if (SERVIDOR) window.open(inscLink(p), "_blank", "noopener"); else { ui.drawer = { tipo: "inscver" }; render(); inscExemplo(p.id); } return;
     case "in-mais": abrirMenu([{ t: "Copiar só o link", act: "in-link" }, { t: "Trocar o link (o antigo para de funcionar)", act: "in-chave" }, { sep: true }, { t: "Excluir esta inscrição", sub: [{ t: "Os inscritos continuam na escala", act: "in-excluir" }, { t: "Tirar também os inscritos dos próximos dias", act: "in-excluir", d: { gms: 1 } }] }], r.left, r.bottom + 2, el, {}); return;
-    case "in-link": fecharMenu(); copiarTexto(inscLink(p)); return;
+    case "in-link": fecharMenu(); if (!SERVIDOR) return void toast(INSC_EX); copiarTexto(inscLink(p)); return;
     case "in-chave": fecharMenu(); inscMudar(`Link de ${p.nome} trocado. Mande o novo no grupo`, (x) => { x.chave = inscChave(); }); return;
     case "in-excluir": { fecharMenu(); const n = new Set((p.vagas || []).map((x) => x.id)); ui.insc = {}; mudar(`Inscrição ${p.nome} excluída`, () => { const x = data.inscricoes.find((y) => y.id === p.id); if (d.gms) data.ocorrencias = data.ocorrencias.filter((o) => !(n.has(o.insc?.v) && o.de >= hojeBase())); x.apagada = true; x.aberta = false; }); return; }
     case "in-passadas": ui.insc.passadas = !ui.insc.passadas; render(); return;
