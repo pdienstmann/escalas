@@ -10,6 +10,7 @@ const PALAVRAS = [
   [/\bcompensa\w*|\bbh\s*-|\bbh\b/, "BH_COMP"],
   [/\bhe\b|\bhora extra\b|\bextra\b/, "HE"],
   [/\bfolga\b/, "FOLGA"],
+  [/\bfalta\b|\bfaltou\b/, "FALTA"],
   [/\bferias\b/, "FERIAS"],
   [/\blicenca\b/, "LICENCA"],
   [/\batestado\b/, "ATESTADO"],
@@ -95,6 +96,7 @@ export function interpretar(texto, data, hoje) {
   if (!r.de) { r.de = hoje; r.dataPresumida = true; }
   if (PERIODO.includes(r.tipo) && !r.ate) r.ate = r.de;
 
+  if (r.tipo === "BH_COMP" && r.posto && r.ini && !/\bcompensa|\bbh\s*-/.test(norm(texto))) r.tipo = "BH_MAIS"; // "bh fulano upa 19-01": com posto e horário, é serviço em banco de horas
   if (!r.tipo) r.faltando.push("tipo");
   if (r.tipo !== "FA" && !r.gm) r.faltando.push("GM");
   if (r.tipo === "TROCA" && !r.substituto) r.faltando.push("substituto");

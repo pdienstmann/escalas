@@ -220,10 +220,15 @@ export function calcularDia(data, dia) {
   // 4. Remanejamentos (o REQ e a observação podem ficar no próprio remanejamento)
   // Com ini/fim, só o trecho do serviço dentro desse horário muda de posto (remanejamento parcial).
   for (const oc of ocs.filter((o) => o.tipo === "REMANEJ")) {
-    const [ra, rb] = oc.ini ? intervalo(oc.ini, oc.fim) : [-Infinity, Infinity];
-    const novos = [];
+    let [ra, rb] = oc.ini ? intervalo(oc.ini, oc.fim) : [-Infinity, Infinity];
+    // "01:00–08:00" de quem entrou às 19h é na madrugada seguinte
+    const pega = (n) => des.some((d) => d.gm === oc.gm && d.nat !== "he" && sobrepoe(d.ini, d.fim, ra + n, rb + n) > 0); if (oc.ini && !pega(0) && pega(1440)) { ra += 1440; rb += 1440; }
+    const novos = [], deOnde = new Set(des.filter((d) => d.gm === oc.gm && d.nat !== "he" && sobrepoe(d.ini, d.fim, ra, rb) > 0).map((d) => d.posto));
+    // a HE que é continuação do serviço (horário estendido ou HE fixa) vai junto para o posto novo; HE lançada à parte tem o próprio posto
+    const vai = (d) => d.nat !== "he" || ((d.extensao || (d.fixa && !d.recorrente)) && deOnde.has(d.posto));
     for (const d of des) {
-      if (d.gm !== oc.gm || d.nat === "he" || sobrepoe(d.ini, d.fim, ra, rb) <= 0) { novos.push(d); continue; }
+      if (d.gm !== oc.gm || !vai(d) || sobrepoe(d.ini, d.fim, ra, rb) <= 0) { novos.push(d); continue; }
+      const partido = d.ini < ra || d.fim > rb ? { alvo: d.alvo || `${d.ini}-${d.fim}`, partido: d.partido || [d.ini, d.fim] } : {};
       const mover = (x) => {
         if (oc.ficaNaFA) x.ficaNaFA = true; // voltou para a própria viatura mesmo em FA
         if (oc.levaVtr) x.levouVtr = oc.levaVtr; // foi com a própria viatura para a operação: a vaga de origem não vira furo
@@ -232,9 +237,9 @@ export function calcularDia(data, dia) {
         if (oc.obs && !OBS_AUTO_REMANEJ.has(oc.obs)) x.obs = oc.obs;
         return x;
       };
-      if (d.ini < ra) novos.push({ ...d, id: d.id + "r0", fim: ra });
-      novos.push(mover({ ...d, id: d.ini < ra || d.fim > rb ? d.id + "r1" : d.id, ini: Math.max(d.ini, ra), fim: Math.min(d.fim, rb), bhDebito: d.fim <= rb ? d.bhDebito : 0 }));
-      if (d.fim > rb) novos.push({ ...d, id: d.id + "r2", ini: rb });
+      if (d.ini < ra) novos.push({ ...d, ...partido, id: d.id + "r0", fim: ra });
+      novos.push(mover({ ...d, ...partido, id: d.ini < ra || d.fim > rb ? d.id + "r1" : d.id, ini: Math.max(d.ini, ra), fim: Math.min(d.fim, rb), bhDebito: d.fim <= rb ? d.bhDebito : 0 }));
+      if (d.fim > rb) novos.push({ ...d, ...partido, id: d.id + "r2", ini: rb });
     }
     des = novos;
   }

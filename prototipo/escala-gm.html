@@ -1903,10 +1903,15 @@ function calcularDia(data, dia) {
   // 4. Remanejamentos (o REQ e a observação podem ficar no próprio remanejamento)
   // Com ini/fim, só o trecho do serviço dentro desse horário muda de posto (remanejamento parcial).
   for (const oc of ocs.filter((o) => o.tipo === "REMANEJ")) {
-    const [ra, rb] = oc.ini ? intervalo(oc.ini, oc.fim) : [-Infinity, Infinity];
-    const novos = [];
+    let [ra, rb] = oc.ini ? intervalo(oc.ini, oc.fim) : [-Infinity, Infinity];
+    // "01:00–08:00" de quem entrou às 19h é na madrugada seguinte
+    const pega = (n) => des.some((d) => d.gm === oc.gm && d.nat !== "he" && sobrepoe(d.ini, d.fim, ra + n, rb + n) > 0); if (oc.ini && !pega(0) && pega(1440)) { ra += 1440; rb += 1440; }
+    const novos = [], deOnde = new Set(des.filter((d) => d.gm === oc.gm && d.nat !== "he" && sobrepoe(d.ini, d.fim, ra, rb) > 0).map((d) => d.posto));
+    // a HE que é continuação do serviço (horário estendido ou HE fixa) vai junto para o posto novo; HE lançada à parte tem o próprio posto
+    const vai = (d) => d.nat !== "he" || ((d.extensao || (d.fixa && !d.recorrente)) && deOnde.has(d.posto));
     for (const d of des) {
-      if (d.gm !== oc.gm || d.nat === "he" || sobrepoe(d.ini, d.fim, ra, rb) <= 0) { novos.push(d); continue; }
+      if (d.gm !== oc.gm || !vai(d) || sobrepoe(d.ini, d.fim, ra, rb) <= 0) { novos.push(d); continue; }
+      const partido = d.ini < ra || d.fim > rb ? { alvo: d.alvo || `${d.ini}-${d.fim}`, partido: d.partido || [d.ini, d.fim] } : {};
       const mover = (x) => {
         if (oc.ficaNaFA) x.ficaNaFA = true; // voltou para a própria viatura mesmo em FA
         if (oc.levaVtr) x.levouVtr = oc.levaVtr; // foi com a própria viatura para a operação: a vaga de origem não vira furo
@@ -1915,9 +1920,9 @@ function calcularDia(data, dia) {
         if (oc.obs && !OBS_AUTO_REMANEJ.has(oc.obs)) x.obs = oc.obs;
         return x;
       };
-      if (d.ini < ra) novos.push({ ...d, id: d.id + "r0", fim: ra });
-      novos.push(mover({ ...d, id: d.ini < ra || d.fim > rb ? d.id + "r1" : d.id, ini: Math.max(d.ini, ra), fim: Math.min(d.fim, rb), bhDebito: d.fim <= rb ? d.bhDebito : 0 }));
-      if (d.fim > rb) novos.push({ ...d, id: d.id + "r2", ini: rb });
+      if (d.ini < ra) novos.push({ ...d, ...partido, id: d.id + "r0", fim: ra });
+      novos.push(mover({ ...d, ...partido, id: d.ini < ra || d.fim > rb ? d.id + "r1" : d.id, ini: Math.max(d.ini, ra), fim: Math.min(d.fim, rb), bhDebito: d.fim <= rb ? d.bhDebito : 0 }));
+      if (d.fim > rb) novos.push({ ...d, ...partido, id: d.id + "r2", ini: rb });
     }
     des = novos;
   }
@@ -2832,6 +2837,7 @@ const PALAVRAS = [
   [/\bcompensa\w*|\bbh\s*-|\bbh\b/, "BH_COMP"],
   [/\bhe\b|\bhora extra\b|\bextra\b/, "HE"],
   [/\bfolga\b/, "FOLGA"],
+  [/\bfalta\b|\bfaltou\b/, "FALTA"],
   [/\bferias\b/, "FERIAS"],
   [/\blicenca\b/, "LICENCA"],
   [/\batestado\b/, "ATESTADO"],
@@ -2917,6 +2923,7 @@ function interpretar(texto, data, hoje) {
   if (!r.de) { r.de = hoje; r.dataPresumida = true; }
   if (PERIODO.includes(r.tipo) && !r.ate) r.ate = r.de;
 
+  if (r.tipo === "BH_COMP" && r.posto && r.ini && !/\bcompensa|\bbh\s*-/.test(norm(texto))) r.tipo = "BH_MAIS"; // "bh fulano upa 19-01": com posto e horário, é serviço em banco de horas
   if (!r.tipo) r.faltando.push("tipo");
   if (r.tipo !== "FA" && !r.gm) r.faltando.push("GM");
   if (r.tipo === "TROCA" && !r.substituto) r.faltando.push("substituto");
@@ -3302,8 +3309,11 @@ function trancadosAtingidos(antes, ass) {
   const ja = new Map(antes.o.map((o) => [o.id, JSON.stringify(o)])), mex = [];
   for (const o of data.ocorrencias) { const a = ja.get(o.id); if (a !== JSON.stringify(o)) { mex.push(o); if (a) mex.push(JSON.parse(a)); } ja.delete(o.id); }
   for (const a of ja.values()) mex.push(JSON.parse(a));
+  // remanejamento de vários dias que só foi separado em pedaços: nos dias em que continua igual, não conta como mudança
+  const remNoDia = (l, d) => l.filter((o) => o.tipo === "REMANEJ" && o.de <= d && (o.ate || o.de) >= d).map((o) => JSON.stringify([o.gm, o.posto, o.ini || "", o.fim || "", o.funcao || "", o.req || "", o.obs || ""])).sort().join();
+  const mudouNoDia = (o, d) => o.tipo !== "REMANEJ" || remNoDia(antes.o, d) !== remNoDia(data.ocorrencias, d);
   const so = new Set(TIPOS_DO_DIA), fin = new Set(diasTrancados()), hoje = hojeBase(); // mudança de cadastro/padrão não pergunta pelos dias que já passaram
-  return [...ass].filter(([d, a]) => fin.has(d) && (mex.some((o) => so.has(o.tipo) && o.de <= d && (o.ate || o.de) >= d) || (d >= hoje || mex.some((o) => o.de <= d && (o.ate || o.de) >= d)) && JSON.stringify(assinaturaDia(calcularDia(data, d))) !== a)).map(([d]) => d).sort();
+  return [...ass].filter(([d, a]) => fin.has(d) && (mex.some((o) => so.has(o.tipo) && o.de <= d && (o.ate || o.de) >= d && mudouNoDia(o, d)) || (d >= hoje || mex.some((o) => o.de <= d && (o.ate || o.de) >= d)) && JSON.stringify(assinaturaDia(calcularDia(data, d))) !== a)).map(([d]) => d).sort();
 }
 function perguntarTranca(dias, msg, sim) {
   let el = $("#tranca"); if (!el) { el = document.createElement("div"); el.id = "tranca"; document.body.append(el); }
@@ -4036,7 +4046,7 @@ function drawerGm(d) {
   if (acao === "afast") form = `<div class="form"><label>Tipo <select id="a-tipo">${Object.entries(AFASTAMENTOS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label>
     <div class="linha"><label>De <input type="date" id="a-de" value="${ui.dia}"></label><label>Até <input type="date" id="a-ate" value="${ui.dia}"></label></div>
     <label>REQ / observação <input id="a-req" placeholder="opcional"></label><button class="btn pri" data-act="salvar-afast">Lançar</button></div>`;
-  if (acao === "troca") form = `<div class="form"><label>Quem assume o serviço <select id="t-sub">${opcoesGm("", (x) => x.id !== g.id && !cd.designacoes.some((y) => y.gm === x.id && sobrepoe(y.ini, y.fim, Math.min(...minhas.map((m) => m.ini)), Math.max(...minhas.map((m) => m.fim))) > 0))}</select></label>
+  if (acao === "troca") form = `<div class="form"><label>Quem assume o serviço <select id="t-sub"><option value="">escolha…</option>${opcoesGm("", (x) => x.id !== g.id && !cd.designacoes.some((y) => y.gm === x.id && sobrepoe(y.ini, y.fim, Math.min(...minhas.map((m) => m.ini)), Math.max(...minhas.map((m) => m.fim))) > 0))}</select></label>
     <label>REQ <input id="t-req" placeholder="opcional"></label><button class="btn pri" data-act="salvar-troca">Lançar troca</button></div>`;
   const futuras = (g.historico || []).filter((h) => h.ate >= somaDias(ui.dia, -1));
   if (acao === "lotacao") form = formHorarioFixo(g, d.desde || ui.dia);
@@ -4055,12 +4065,12 @@ function drawerGm(d) {
     ${minhas.length ? `<ul class="lista-des">${minhas.map((x) => `<li><span class="hr">${fmtHm(x.ini)}–${fmtHm(x.fim)}</span> ${esc(postoPorId(x.posto)?.nome || "À disposição")} ${BADGE[x.nat] ? `<span class="tag ${BADGE[x.nat][1]}">${x.fixa ? "HE fixa" : BADGE[x.nat][0]}</span>` : ""}${x.titular ? ` <span class="meta">no lugar de ${esc(nomeGm(x.titular))}</span>` : ""}</li>`).join("")}</ul>` : !afast ? `<p class="dica">Não está escalado neste serviço.</p>` : ""}
     <h3>Ações</h3>
     <div class="acoes">
-      ${escalado ? `<button class="btn" data-act="folga">Lançar folga hoje</button>` : ""}
+      ${escalado ? `<button class="btn" data-act="folga">Lançar folga em ${ddmm(ui.dia)}</button>` : ""}
       <button class="btn ${acao === "afast" ? "on" : ""}" data-act="gm-acao" data-acao="afast">Afastamento…</button>
       ${escalado ? `<button class="btn ${acao === "troca" ? "on" : ""}" data-act="gm-acao" data-acao="troca">Troca de serviço…</button>` : ""}
       ${minhas.length ? `<button class="btn ${acao === "remanej" ? "on" : ""}" data-act="gm-acao" data-acao="remanej">Remanejar…</button>` : ""}
       <button class="btn ${acao === "lotacao" ? "on" : ""}" data-act="gm-acao" data-acao="lotacao">Lotação e horário fixo…</button>
-      ${escalado ? `<button class="btn" data-act="bhcomp">Compensação BH hoje</button>` : ""}
+      ${escalado ? `<button class="btn" data-act="bhcomp">Compensação BH em ${ddmm(ui.dia)}</button>` : ""}
     </div>
     ${form}
     ${[...ocsDoDia, ...ocsSub].length ? `<h3>Lançamentos que valem hoje</h3><ul class="lista-oc">${[...ocsDoDia, ...ocsSub].map((o) => `<li><span>${esc(TIPOS[o.tipo])}${o.ini ? ` ${o.ini}–${o.fim}` : ""}${o.ate && o.ate !== o.de ? ` · ${ddmm(o.de)} a ${ddmm(o.ate)}` : ""}${o.req && !/^FOLGA-/.test(o.req) ? ` · REQ ${esc(o.req)}` : ""}</span>
@@ -4072,13 +4082,15 @@ function drawerGm(d) {
 // ---------- LANÇAMENTOS ----------
 function camposForm(tipo) {
   const f = ui.form;
-  const gmSel = `<label>GM <select id="l-gm">${opcoesGm(f.gm)}</select></label>`;
-  if (tipo === "FA") return `<label>Viatura <select id="l-posto">${opcoesPosto(f.posto)}</select></label>
+  const nomes = `<datalist id="lg-nomes">${data.gms.filter((g) => g.ativo !== false).map((g) => `<option value="${esc(g.nome)}">`).join("")}</datalist>`;
+  const gmSel = `<label>GM <input id="l-gm" list="lg-nomes" autocomplete="off" placeholder="digite o nome" value="${esc(f.gm ? nomeGm(f.gm) : "")}"></label>${nomes}`;
+  const escolha = f.posto ? "" : `<option value="">escolha…</option>`;
+  if (tipo === "FA") return `<label>Viatura <select id="l-posto">${escolha}${opcoesPosto(f.posto)}</select></label>
     <div class="linha"><label>De <input type="date" id="l-de" value="${f.de || ui.dia}"></label><label>Até <input type="date" id="l-ate" value="${f.ate || ui.dia}"></label></div>`;
-  if (tipo === "HE" || tipo === "BH_MAIS") return `${gmSel}<label>Posto <select id="l-posto">${opcoesPosto(f.posto)}</select></label>
+  if (tipo === "HE" || tipo === "BH_MAIS") return `${gmSel}<label>Posto <select id="l-posto">${escolha}${opcoesPosto(f.posto)}</select></label>
     <div class="linha"><label>Data do serviço <input type="date" id="l-de" value="${f.de || ui.dia}"></label><label>Início <input type="time" id="l-ini" value="${f.ini || "19:00"}"></label><label>Fim <input type="time" id="l-fim" value="${f.fim || "01:00"}"></label></div>`;
-  if (tipo === "TROCA") return `${gmSel}<label>Substituto <select id="l-sub">${opcoesGm(f.substituto)}</select></label><label>Data <input type="date" id="l-de" value="${f.de || ui.dia}"></label>`;
-  if (tipo === "REMANEJ") return `${gmSel}<label>Novo posto <select id="l-posto">${opcoesPosto(f.posto)}</select></label>
+  if (tipo === "TROCA") return `${gmSel}<label>Quem cobre <input id="l-sub" list="lg-nomes" autocomplete="off" placeholder="digite o nome" value="${esc(f.substituto ? nomeGm(f.substituto) : "")}"></label><label>Data <input type="date" id="l-de" value="${f.de || ui.dia}"></label>`;
+  if (tipo === "REMANEJ") return `${gmSel}<label>Novo posto <select id="l-posto">${escolha}${opcoesPosto(f.posto)}</select></label>
     <div class="linha"><label>De <input type="date" id="l-de" value="${f.de || ui.dia}"></label><label>Até <input type="date" id="l-ate" value="${f.ate || ui.dia}"></label></div>`;
   const umDia = ["FOLGA", "FALTA", "BH_COMP"].includes(tipo);
   return `${gmSel}<div class="linha"><label>${umDia ? "Data" : "De"} <input type="date" id="l-de" value="${f.de || ui.dia}"></label>${umDia ? "" : `<label>Até <input type="date" id="l-ate" value="${f.ate || ui.dia}"></label>`}</div>`;
@@ -4156,7 +4168,7 @@ function lancCursos() {
     <label>Nome do curso <input id="lc-nome" list="lc-cursos" placeholder="ex.: Reciclagem de tiro"><datalist id="lc-cursos">${[...new Set(data.ocorrencias.filter((o) => o.curso).map((o) => o.curso))].map((c) => `<option value="${esc(c)}">`).join("")}</datalist></label>
     <label>Local / detalhes <input id="lc-local" placeholder="opcional"></label>
     ${seletorGms("lg-gm", "GMs")}
-    <div class="linha"><label>De <input type="date" id="lg-de" value="${m}-01"></label><label>Até <input type="date" id="lg-ate" value="${m}-01"></label></div>
+    <div class="linha"><label>De <input type="date" id="lg-de" value="${ui.dia.startsWith(m) ? ui.dia : m + "-01"}"></label><label>Até <input type="date" id="lg-ate" value="${ui.dia.startsWith(m) ? ui.dia : m + "-01"}"></label></div>
     <label>REQ <input id="lg-req" placeholder="opcional"></label>
     <button class="btn pri" data-act="lg-lancar" data-tipo="CURSO">Lançar curso</button></section>
   <section class="painel"><h2>Cursos em ${nomeMes(m).toLowerCase()} <span class="n">${grupos.size}</span></h2>
@@ -4174,6 +4186,24 @@ function checarTroca(a, b, dia) {
   if (!sa.length) return `${nomeGm(a)} não está escalado em ${ddmm(dia)}`;
   if (sb.length) return `${nomeGm(b)} já trabalha nesse horário em ${ddmm(dia)}`;
   return `${nomeGm(b)} cobre ${fmtHm(sa[0].ini)}–${fmtHm(sa.at(-1).fim)} em ${postoPorId(sa[0].posto)?.nome || "—"}`;
+}
+// O lançamento não teria efeito (ou poria alguém em dois lugares)? Devolve o motivo, ou "" se está certo
+function impedeLancar(o) {
+  const n = nomeGm(o.gm), dia = ddmm(o.de);
+  if (["FOLGA", "FALTA", "BH_COMP"].includes(o.tipo)) {
+    if (data.ocorrencias.some((x) => x.tipo === o.tipo && x.gm === o.gm && x.de === o.de)) return `${n} já tem ${TIPOS[o.tipo].toLowerCase()} em ${dia}`;
+    if (!servicoDe(o.gm, o.de).length) return `${n} não está de serviço em ${dia}`;
+  }
+  if (o.tipo === "TROCA") {
+    if (!servicoDe(o.gm, o.de).length) return `${n} não está escalado em ${dia}`;
+    if (/já trabalha/.test(checarTroca(o.gm, o.substituto, o.de))) return checarTroca(o.gm, o.substituto, o.de);
+  }
+  if (o.tipo === "REMANEJ" && (o.ate || o.de) === o.de && !calcularDia(data, o.de).designacoes.some((d) => d.gm === o.gm)) return `${n} não está de serviço em ${dia}`;
+  if (o.tipo === "HE" || o.tipo === "BH_MAIS") {
+    const [a, b] = intervalo(o.ini, o.fim), x = calcularDia(data, o.de).designacoes.find((d) => d.gm === o.gm && sobrepoe(a, b, d.ini, d.fim) > 0);
+    if (x) return `${n} já está de serviço em ${dia}, das ${fmtHm(x.ini)} às ${fmtHm(x.fim)}`;
+  }
+  return "";
 }
 function lancTrocas() {
   const m = ui.filtroLanc.mes, ts = data.ocorrencias.filter((o) => o.tipo === "TROCA" && o.de.startsWith(m)).sort((a, b) => a.de.localeCompare(b.de));
@@ -4209,7 +4239,7 @@ function lancAvisos() {
     <div class="linha"><label>De <input type="date" id="av-de" value="${ed?.de || ui.dia}"></label><label>Até <input type="date" id="av-ate" value="${ed?.ate || ed?.de || ui.dia}"></label></div>
     <label>Aviso <textarea id="av-txt" rows="4" placeholder="ex.: Visita do prefeito à sede às 10h · VTR 1317 vai para revisão às 14h">${esc(ed?.texto || "")}</textarea></label>
     <label class="toggle"><input type="checkbox" id="av-folha" ${ed?.folha ? "checked" : ""}> Sair também na folha impressa</label>
-    <div class="linha"><button class="btn pri" data-act="av-salvar">${ed ? "Salvar" : "Lançar aviso"}</button>${ed ? `<button class="link" data-act="av-cancelar">cancelar</button>` : ""}</div></section>
+    <button class="btn pri" data-act="av-salvar">${ed ? "Salvar" : "Lançar aviso"}</button>${ed ? `<button class="link" data-act="av-cancelar">cancelar</button>` : ""}</section>
   <section class="painel"><h2>Avisos em ${nomeMes(m).toLowerCase()} <span class="n">${as.length}</span></h2>
     ${as.length ? `<ul class="avisos-lista">${as.map((o) => { const dias = []; for (let d = o.de; d <= (o.ate || o.de); d = somaDias(d, 1)) dias.push(d); const lidos = dias.filter((d) => avisoLido(o, d)).length;
       return `<li><div class="av-cab"><span class="num">${ddmm(o.de)}${o.ate && o.ate !== o.de ? ` a ${ddmm(o.ate)}` : ""}</span>${o.folha ? `<span class="tag rem">na folha</span>` : ""}<span class="av-lido ${lidos === dias.length ? "ok" : ""}">${lidos === dias.length ? "✓ lido" : lidos ? `lido em ${lidos} de ${dias.length} dias` : "não lido"}</span>
@@ -4311,7 +4341,7 @@ async function conferirFolgas(forcar) {
   if (ui.drawer?.tipo === "folgasmud") render();
 }
 // só para os testes automáticos (página aberta como arquivo local)
-if (typeof location !== "undefined" && location.protocol === "file:") window.__testeFolgas = { diffFolgas, registrarFolgas, syncFolgas, get data() { return data; }, render: () => { mostrarSeloFolgas(); render(); } };
+if (typeof location !== "undefined" && location.protocol === "file:") window.__testeFolgas = { diffFolgas, registrarFolgas, syncFolgas, get data() { return data; }, calcularDia, abrirMenu, opcoesSoltar, get ui() { return ui; }, render: () => { mostrarSeloFolgas(); render(); } };
 function mostrarSeloFolgas() {
   const el = $("#selo-folgas"); if (!el) return;
   // recalcula com o que está guardado (o escalante pode ter aplicado algo em outra aba)
@@ -4412,7 +4442,7 @@ function vLancTodos() {
 // ---------- MÊS ----------
 const COD = { S: ["S", "s"], TR: ["T", "tr"], HE: ["", "he"], "BH+": ["", "bh"], FOLGA: ["F", "f"], FERIAS: ["FÉ", "fe"], LICENCA: ["L", "l"], ATESTADO: ["A", "l"], CURSO: ["C", "l"], BH_COMP: ["BH", "bhc"], TROCA: ["T", "tr"] };
 function anteriorDe(m) { const [y, mm] = m.split("-").map(Number); return mm === 1 ? `${y - 1}-12` : `${y}-${String(mm - 1).padStart(2, "0")}`; }
-const faixaTopo = (n, pre, txt, bt = "") => `<section class="pn-topo n${n}"><div>${pre ? `<p class="pn-hj">${pre}</p>` : ""}<h2>${txt}</h2></div>${bt}</section>`;
+const faixaTopo = (n, dica, txt, bt = "") => `<section class="pn-topo n${n}"><div><h2>${txt}</h2>${dica ? `<p class="pn-hj">${dica}</p>` : ""}</div>${bt}</section>`;
 const seletor = (act, itens, atual, rot) => `<div class="pn-modos" role="group" aria-label="${rot}">${itens.map(([k, t]) => `<button data-act="${act}" data-m="${k}" class="${k === atual ? "on" : ""}" aria-pressed="${k === atual}">${t}</button>`).join("")}</div>`;
 // rodízio da hora extra: quando cada GM fez e quando recebeu oferta pela última vez
 let cacheRodizio = { v: -1, dia: "", m: null };
@@ -5273,6 +5303,7 @@ function previaBusca({ g, l }) {
     ${l.length ? `<p class="dica">Outros com esse nome: ${l.slice(0, 6).map((x) => `<button class="link" data-act="cmd-gm" data-gm="${x.id}">${esc(x.nome)}</button>`).join(", ")}</p>` : ""}<p class="dica">Enter abre a ficha. Para lançar, continue escrevendo: <i>${esc(g.nome.toLowerCase())} folga 28/11</i></p>`;
 }
 function efeitoComando(r) {
+  const nao = impedeLancar(r); if (nao) return `<p class="dica falta-txt">${esc(nao)}.</p>`;
   if (!["FOLGA", "FALTA", "ATESTADO", "BH_COMP", "TROCA"].includes(r.tipo) || !r.gm || (r.ate && r.ate !== r.de)) return "";
   const sv = servicoDe(r.gm, r.de), onde = sv.length && (postoPorId(sv[0].posto)?.nome || "À disposição");
   return `<p class="dica ${sv.length ? "" : "falta-txt"}">${sv.length ? `Está em <b>${esc(onde)}</b> neste dia${r.tipo === "TROCA" ? "" : "; a vaga fica aberta"}.` : `Atenção: ${esc(nomeGm(r.gm))} já não trabalha neste dia.`}</p>`;
@@ -5297,7 +5328,7 @@ function previaComando(txt) {
   if (r.req) partes.push(campo("REQ", esc(r.req)));
   box.innerHTML = `<div class="cps">${partes.join("")}</div>
     ${r.ambiguo ? `<p class="dica">"${esc(r.ambiguo.termo)}" pode ser: ${r.ambiguo.opcoes.map(esc).join(", ")}</p>` : ""}
-    ${r.completo ? efeitoComando(r) : ""}${r.completo ? `<p class="ok-linha"><button class="btn pri" data-act="cmd-lancar">Lançar</button> <span class="dica">ou tecle Enter</span></p>` : `<p class="dica falta-txt">Falta: ${r.faltando.join(", ")}</p>${r.tipo === "HE" && r.gm ? blocoChamados(r.gm, 0) : ""}`}`;
+    ${r.completo ? efeitoComando(r) : ""}${r.completo && !impedeLancar(r) ? `<p class="ok-linha"><button class="btn pri" data-act="cmd-lancar">Lançar</button> <span class="dica">ou tecle Enter</span></p>` : r.completo ? "" : `<p class="dica falta-txt">Falta: ${r.faltando.join(", ")}</p>${r.tipo === "HE" && r.gm ? blocoChamados(r.gm, 0) : ""}`}`;
 }
 const limparBarra = () => { const c = $("#cmd"); if (!c) return; c.value = ""; c.blur(); $("#cmd-prev").hidden = true; document.body.classList.remove("cmd-aberto"); };
 const previaSeMudou = () => { if (!$("#cmd-prev .sel")) previaComando($("#cmd").value); };
@@ -5305,7 +5336,7 @@ function lancarComando() {
   const inp = $("#cmd");
   if (gmsDaBarra(inp.value)) { previaSeMudou(); $("#cmd-prev .sel")?.click(); return; }
   const r = interpretar(inp.value, data, ui.dia);
-  if (!r.completo) { previaComando(inp.value); return; }
+  if (!r.completo || impedeLancar(r)) { previaComando(inp.value); return; }
   const o = { id: novoId(), tipo: r.tipo, de: r.de };
   for (const k of ["gm", "substituto", "ate", "ini", "fim", "posto", "req"]) if (r[k]) o[k] = r[k];
   mudar(`Lançado: ${TIPOS[r.tipo]}${o.gm ? " · " + nomeGm(o.gm) : ""} · ${ddmm(o.de)}${o.ate && o.ate !== o.de ? " a " + ddmm(o.ate) : ""}`, () => data.ocorrencias.push(o));
@@ -5654,7 +5685,7 @@ function desenharDica() {
   const k = ui.view === "quadro" && modoInteira() ? "inteira" : ui.view;
   if (ui.dicaK !== k) { const v = lerPref("escala-dicas", "").split(",").filter(Boolean); ui.dicaK = k; ui.dicaOn = !!DICAS[k] && !soVer() && !v.includes(k); if (ui.dicaOn) gravarPref("escala-dicas", [...v, k].join(",")); }
   el.hidden = !ui.dicaOn || !planilha() || !!ui.drawer;
-  el.innerHTML = el.hidden ? "" : `<span aria-hidden="true">💡</span><p>${esc(typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches ? DICAS[k].replaceAll("Clique", "Toque").replaceAll("clicar", "tocar").replace("O botão direito", "Segure o dedo no nome: aparece") .replace("aparece mostra", "aparece") : DICAS[k])}</p><button data-act="dica-ok">Entendi</button>`;
+  el.innerHTML = el.hidden ? "" : `<span aria-hidden="true">💡</span><p>${esc(typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches ? DICAS[k].replaceAll("Clique", "Toque").replaceAll("clicar", "tocar").replace("o botão direito num dia", "segurar o dedo num dia").replace("O botão direito", "Segure o dedo no nome: aparece") .replace("aparece mostra", "aparece") : DICAS[k])}</p><button data-act="dica-ok">Entendi</button>`;
 }
 
 // ---------- PÁGINA INTEIRA: a escala do dia toda numa tela, sem rolar ----------
@@ -5752,6 +5783,7 @@ function desenharPop() {
   if (s.modo === "hora" || s.modo === "card") previaHora();
 }
 const cabPop = (t, sub) => `<div class="pop-cab"><div><b>${t}</b>${sub ? `<span class="meta">${sub}</span>` : ""}</div><button class="ic" data-act="pop-fechar" aria-label="Fechar">×</button></div>`;
+const nomeExtra = (d) => (d.nat === "bh" ? "Banco de horas" : "Hora extra");
 function ehHeLancada(d) { return (d.nat === "he" || d.nat === "bh") && !d.fixa && !d.ajuste && d.origem !== "base"; }
 
 // ---------- POSTOS, VIATURAS E SEÇÕES CLICÁVEIS ----------
@@ -6070,7 +6102,7 @@ function valoresCartao(d) {
   const oc = ehHE ? data.ocorrencias.find((x) => x.id === d.origem) : d.ajuste ? data.ocorrencias.find((x) => x.id === d.ajuste) : d.remanej ? data.ocorrencias.find((x) => x.id === d.remanej) : null;
   const troca = d.nat === "troca" ? data.ocorrencias.find((x) => x.id === d.origem) : null;
   return {
-    ini: oc?.ini || fmtHm(d.ini), fim: oc?.fim || fmtHm(d.fim),
+    ...(d.partido && !ehHE ? { ini: fmtHm(d.ini), fim: fmtHm(d.fim) } : { ini: oc?.ini || fmtHm(d.ini), fim: oc?.fim || fmtHm(d.fim) }),
     req: oc?.req || (d.fixa ? "" : troca?.req || d.req || ""), obs: oc?.obs && !(d.remanej && !d.ajuste && OBS_AUTO_REMANEJ.has(oc.obs)) ? oc.obs : d.obs || "",
   };
 }
@@ -6631,8 +6663,14 @@ async function carregarHistorico() {
 
 // ---------- MENU DO BOTÃO DIREITO (estilo Windows) ----------
 // Mostra todas as opções do GM, posto, célula ou seção num menu pequeno. A opção em negrito é a mesma do clique normal.
+// "A vaga ficou aberta" só quando ficou mesmo (o posto pode ter gente sobrando)
+let nSimula = 0;
+function fraseVaga(d, m) {
+  const conta = (dt) => calcularDia(dt, ui.dia).furos.filter((f) => f.posto === d.posto).reduce((n, f) => n + f.faltam, 0);
+  return conta({ ...data, _versao: `sim${++nSimula}`, ocorrencias: [...data.ocorrencias, { id: "sim", tipo: m, gm: d.gm, de: ui.dia }] }) > conta(data) ? `A vaga ficou aberta: clique em "Cobrir".` : "Não ficou vaga aberta.";
+}
 function tirarDoDia(d, m) {
-  mudar(`${TIPOS[m]} para ${nomeGm(d.gm)}. A vaga ficou aberta: clique em "Cobrir".`, () => {
+  mudar(`${TIPOS[m]} para ${nomeGm(d.gm)}. ${fraseVaga(d, m)}`, () => {
     data.ocorrencias.push({ id: novoId(), tipo: m, gm: d.gm, de: ui.dia }); // na troca, quem falta é quem está cobrindo; a troca continua valendo
   });
 }
@@ -6767,8 +6805,9 @@ function itensCelula(posto, turno) {
     ...(furo ? [{ t: p.tipo === "vtr" && furo.tem === 1 ? "Deixar a viatura com 1 GM neste dia" : "Deixar sem GM neste dia", act: "pend-semgm", d: { posto, turnos: turno, dia: ui.dia } }] : [])];
   // estender quem termina antes deste turno; começar mais cedo quem entra depois dele (no mesmo posto)
   const aqui = cd.designacoes.filter((d) => d.posto === posto && d.nat !== "he" && !d.fixa);
-  const estender = aqui.filter((d) => d.fim === t.ini).map((d) => ({ t: `Estender ${nomeGm(d.gm)} até ${fmtHm(t.fim)} (+${fmtHoras(t.fim - t.ini)} de HE)`, act: "mn-est-cel", d: { des: d.id, fim: fmtHm(t.fim) } }));
-  const cedo = aqui.filter((d) => d.ini === t.fim).map((d) => ({ t: `${nomeGm(d.gm)} começa mais cedo, às ${fmtHm(t.ini)} (+${fmtHoras(t.fim - t.ini)} de HE)`, act: "mn-cedo-cel", d: { des: d.id, ini: fmtHm(t.ini) } }));
+  const livre = (d) => !cd.designacoes.some((x) => x !== d && x.gm === d.gm && sobrepoe(x.ini, x.fim, t.ini, t.fim) > 0); // já trabalha em outro lugar nesse horário: não oferece
+  const estender = aqui.filter((d) => d.fim === t.ini && livre(d)).map((d) => ({ t: `Estender ${nomeGm(d.gm)} até ${fmtHm(t.fim)} (+${fmtHoras(t.fim - t.ini)} de HE)`, act: "mn-est-cel", d: { des: d.id, fim: fmtHm(t.fim) } }));
+  const cedo = aqui.filter((d) => d.ini === t.fim && livre(d)).map((d) => ({ t: `${nomeGm(d.gm)} começa mais cedo, às ${fmtHm(t.ini)} (+${fmtHoras(t.fim - t.ini)} de HE)`, act: "mn-cedo-cel", d: { des: d.id, ini: fmtHm(t.ini) } }));
   return [
     ...(furo || !aqui.some((d) => naColuna(d, t)) ? it : [{ t: "Pôr mais um GM aqui…", act: "mn-add", d: { posto, turno }, padrao: true }]),
     ...(estender.length || cedo.length ? [{ sep: true }, ...estender, ...cedo] : []),
@@ -6919,7 +6958,7 @@ const itensMoverSecao = (id) => {
   return [{ t: "Mover", sub: [
     { t: "Subir", act: "mn-secao-mover", d: { secao: id, d: "-1" }, desab: i === 0 }, { t: "Descer", act: "mn-secao-mover", d: { secao: id, d: "1" }, desab: i === data.secoes.length - 1 },
     { t: "Mover para o topo", act: "ord-sec", d: { id, antes: data.secoes[0]?.id === id ? "" : data.secoes[0]?.id || "" }, desab: i === 0 }, { sep: true },
-    ...outras.map((x) => ({ t: `antes de ${x.nome}`, act: "ord-sec", d: { id, antes: x.id } })), { t: "para o fim", act: "ord-sec", d: { id, antes: "" } }] }];
+    ...outras.filter((x) => x !== data.secoes[i + 1]).map((x) => ({ t: `antes de ${x.nome}`, act: "ord-sec", d: { id, antes: x.id } })), { t: "para o fim", act: "ord-sec", d: { id, antes: "" } }] }];
 };
 const itensMoverPosto = (p) => {
   const todos = data.postos.filter((x) => x.secao === p.secao), i = todos.indexOf(p), irmaos = todos.filter((x) => x.ativo !== false);
@@ -7297,6 +7336,8 @@ function opcoesSoltar(d, alvo, copia = false) {
   const he = ehHeLancada(d), quem = nomeGm(d.gm);
   const noTurno = sobrepoe(d.ini, d.fim, t.ini, t.fim) > 0;
   const mesmoPosto = d.posto === alvo.posto;
+  const partes = calcularDia(data, ui.dia).designacoes.filter((x) => x.gm === d.gm && x.nat !== "he" && x.nat !== "bh"), todo = [Math.min(...partes.map((x) => x.ini)), Math.max(...partes.map((x) => x.fim))]; // serviço em mais de um trecho
+  const extra = d.nat === "bh" ? "este banco de horas" : "esta hora extra";
   const it = [];
   const outro = alvo.des && alvo.des.gm !== d.gm ? alvo.des : null;
   if (he && copia) {
@@ -7307,11 +7348,12 @@ function opcoesSoltar(d, alvo, copia = false) {
     // hora extra lançada: só muda de lugar/horário
     const [a, b] = noTurno ? [d.ini, d.fim] : [t.ini, t.fim];
     const ocupado = ocupadoEm(d.gm, a, b, d);
-    if (!(mesmoPosto && noTurno)) it.push({ t: `Mover esta hora extra para ${pn} ${fmtHm(a)}–${fmtHm(b)}${ocupado ? " (já está trabalhando nesse horário)" : ""}`, act: "dr-mover-he", d: { ini: fmtHm(a), fim: fmtHm(b) }, padrao: true, desab: ocupado });
+    if (!(mesmoPosto && noTurno)) it.push({ t: `Mover ${extra} para ${pn} ${fmtHm(a)}–${fmtHm(b)}${ocupado ? " (já está trabalhando nesse horário)" : ""}`, act: "dr-mover-he", d: { ini: fmtHm(a), fim: fmtHm(b) }, padrao: true, desab: ocupado });
   } else {
     if (outro && noTurno && !mesmoPosto && !ehHeLancada(outro)) it.push({ t: `Trocar de lugar com ${nomeGm(outro.gm)}`, act: "dr-trocar-lugar", padrao: true });
     if (!mesmoPosto && noTurno) {
-      it.push({ t: `Remanejar ${quem} para ${pn} (serviço inteiro, ${fmtHm(d.ini)}–${fmtHm(d.fim)})`, act: "dr-rem", padrao: !it.length });
+      if (partes.length > 1) it.push({ t: `Remanejar ${quem} para ${pn} só ${fmtHm(d.ini)}–${fmtHm(d.fim)}`, act: "dr-rem", d: { ini: fmtHm(d.ini), fim: fmtHm(d.fim) }, padrao: !it.length });
+      it.push({ t: `Remanejar ${quem} para ${pn} (serviço inteiro, ${partes.length > 1 ? `${fmtHm(todo[0])}–${fmtHm(todo[1])}` : `${fmtHm(d.ini)}–${fmtHm(d.fim)}`})`, act: "dr-rem", padrao: !it.length });
       if (d.fim - d.ini > t.fim - t.ini) it.push({ t: `Remanejar só o ${t.nome.toLowerCase()} (${fmtHm(Math.max(d.ini, t.ini))}–${fmtHm(Math.min(d.fim, t.fim))})`, act: "dr-rem-parcial" });
     }
     if (!noTurno && copia) {
@@ -7328,7 +7370,7 @@ function opcoesSoltar(d, alvo, copia = false) {
       }
       // 2) trabalhar em outro horário, mesma duração, sem hora extra (ex.: do 3º ao 4º turno)
       const deslocados = [[t.fim - dur, t.fim], [t.ini, t.ini + dur]].filter(([a, b], k, arr) => a !== a0 && arr.findIndex(([x]) => x === a) === k);
-      for (const [a, b] of deslocados) {
+      for (const [a, b] of d.partido ? [] : deslocados) {
         const ocupado = ocupadoEm(d.gm, a, b, d);
         it.push({ t: `Trabalhar${onde} ${fmtHm(a)}–${fmtHm(b)} (${turnosDe(a, b)}), sem hora extra${ocupado ? " · já tem outro serviço nesse horário" : ""}`, act: "dr-deslocar", d: { ini: fmtHm(a), fim: fmtHm(b) }, desab: ocupado });
       }
@@ -7375,9 +7417,34 @@ function aplicarHorarioJunto(d, he, ini, fim) {
     ajuste(alvoH, b === h1 ? null : b > h0 ? { ini: fmtHm(h0), fim: fmtHm(b), semHE: true } : { ini: fmtHm(h0), fim: fmtHm(h1), remover: true });
   });
 }
+// Um serviço dividido por remanejamento parcial: a borda de fora muda o horário do dia; a de dentro muda onde o remanejamento começa ou termina
+// remanejamento de vários dias: separa o dia aberto, para a mudança de hoje não mexer nos outros
+function remanejSoHoje(r) {
+  if (r.de === ui.dia && ATE(r) === ui.dia) return r;
+  const fim = ATE(r), copia = (de, ate) => data.ocorrencias.push({ ...r, id: novoId(), de, ate });
+  if (r.de < ui.dia) copia(r.de, somaDias(ui.dia, -1));
+  if (fim > ui.dia) copia(somaDias(ui.dia, 1), fim);
+  return Object.assign(r, { de: ui.dia, ate: ui.dia });
+}
+function mexerTrecho(d, ini, fim, mais = {}) {
+  let [a, b] = intervalo(ini, fim); const [A, B] = d.partido, quem = d.titular || d.gm, rem = d.remanej && data.ocorrencias.find((x) => x.id === d.remanej);
+  if (d.ini >= 1440 && b <= 1440) { a += 1440; b += 1440; } // trecho da madrugada de um serviço da noite
+  if (rem?.ini) Object.assign(remanejSoHoje(rem), { ini, fim }, mais);
+  else for (const r of data.ocorrencias.filter((x) => x.tipo === "REMANEJ" && x.gm === d.gm && x.ini && x.de <= ui.dia && ATE(x) >= ui.dia)) {
+    let [x, y] = intervalo(r.ini, r.fim); if (x < A && y + 1440 <= B) { x += 1440; y += 1440; }
+    const antes = y === d.ini && a !== d.ini, depois = x === d.fim && b !== d.fim; if (!antes && !depois) continue;
+    const h = remanejSoHoje(r);
+    if (antes ? a <= x : b >= y) data.ocorrencias.splice(data.ocorrencias.indexOf(h), 1); // o trecho cresceu por cima do outro inteiro
+    else if (antes) h.fim = ini; else h.ini = fim;
+  }
+  const a2 = d.ini === A ? a : Math.min(a, A), b2 = d.fim === B ? b : Math.max(b, B), obs = rem?.ini ? {} : mais; if (a2 === A && b2 === B && !obs.req && !obs.obs) return;
+  const at = data.ocorrencias.find((o) => o.tipo === "HORARIO" && o.gm === quem && o.de === ui.dia && o.alvo === d.alvo), novo = { ini: fmtHm(a2), fim: fmtHm(b2), ...obs };
+  if (at) Object.assign(at, novo); else data.ocorrencias.push({ id: novoId(), tipo: "HORARIO", gm: quem, de: ui.dia, alvo: d.alvo, ...novo });
+}
 function aplicarHorario(d, ini, fim, semHE = false) {
+  if (d.partido && !ehHeLancada(d)) { mudar(`${nomeGm(d.gm)}: ${ini}–${fim} em ${postoPorId(d.posto)?.nome || "À disposição"}`, () => mexerTrecho(d, ini, fim)); return; }
   const [a, b] = intervalo(ini, fim);
-  if (ehHeLancada(d)) { mudar(`Horário da hora extra de ${nomeGm(d.gm)}: ${ini}–${fim}`, () => Object.assign(data.ocorrencias.find((x) => x.id === d.origem), { ini, fim })); return; }
+  if (ehHeLancada(d)) { mudar(`${nomeExtra(d)} de ${nomeGm(d.gm)}: ${ini}–${fim}`, () => Object.assign(data.ocorrencias.find((x) => x.id === d.origem), { ini, fim })); return; }
   const alvo = d.alvo || `${d.ini}-${d.fim}`, [a0, b0] = alvo.split("-").map(Number), quem = d.titular || d.gm;
   const atual = data.ocorrencias.find((o) => o.tipo === "HORARIO" && o.gm === quem && o.de === ui.dia && o.alvo === alvo);
   const extra = b - a - sobrepoe(a, b, a0, b0);
@@ -7387,8 +7454,15 @@ function aplicarHorario(d, ini, fim, semHE = false) {
     else data.ocorrencias.push({ id: novoId(), tipo: "HORARIO", gm: quem, de: ui.dia, alvo, ini, fim, ...(semHE ? { semHE: true } : {}) });
   });
 }
+// O horário novo passaria por cima de outro serviço do mesmo GM (contaria a mesma hora duas vezes)? Devolve a frase, ou "" se está livre
+function chocaHorario(d, ini, fim) {
+  const [a, b] = intervalo(ini, fim), irmao = (x) => x.alvo && x.alvo === d.alvo && (x.ajuste === d.ajuste || (x.partido && d.partido));
+  const x = calcularDia(data, ui.dia).designacoes.find((x) => x.gm === d.gm && x.id !== d.id && !irmao(x) && sobrepoe(a, b, x.ini, x.fim) > sobrepoe(d.ini, d.fim, x.ini, x.fim));
+  return x ? `${nomeGm(d.gm)} já está de serviço das ${fmtHm(x.ini)} às ${fmtHm(x.fim)}` : "";
+}
 function consequenciaHorario(d, ini, fim) {
-  const [a, b] = intervalo(ini, fim);
+  const [a, b] = intervalo(ini, fim), choca = chocaHorario(d, ini, fim);
+  if (choca) return choca;
   if (ehHeLancada(d) || d.fixa) return `Hora extra de ${fmtHoras(b - a)}`;
   const [a0, b0] = (d.alvo || `${d.ini}-${d.fim}`).split("-").map(Number);
   const extra = b - a - sobrepoe(a, b, a0, b0), falta = b0 - a0 - sobrepoe(a, b, a0, b0);
@@ -7613,7 +7687,7 @@ function escolherEditor(i) {
     } else lancarHE(X, vi, vf, ctx.posto, ctx.nat, reqEd);
     return;
   }
-  if (ehHeLancada(d)) { mudar(`Hora extra passou para ${nomeGm(X)}`, () => { const o = data.ocorrencias.find((y) => y.id === d.origem); o.gm = X; if (o.insc) delete o.insc.d; }); return; }
+  if (ehHeLancada(d)) { mudar(`${nomeExtra(d)} passou para ${nomeGm(X)}`, () => { const o = data.ocorrencias.find((y) => y.id === d.origem); o.gm = X; if (o.insc) delete o.insc.d; }); return; }
   if (d.nat === "troca") { mudar(`Troca: agora ${nomeGm(X)} cobre ${nomeGm(d.titular)}`, () => { data.ocorrencias.find((o) => o.id === d.origem).substituto = X; }); return; }
   const T = nomeGm(d.gm), r = el.getBoundingClientRect();
   abrirMenu([
@@ -7957,7 +8031,7 @@ function itensRemoverHE(d, turnoId) {
 function removerTurnoHE(d, turnoId) {
   const o = data.ocorrencias.find((x) => x.id === d.origem), t = TURNOS.find((x) => x.id === turnoId);
   const [a, b] = intervalo(o.ini, o.fim), x = Math.max(a, t.ini), y = Math.min(b, t.fim);
-  mudar(`Hora extra de ${nomeGm(d.gm)}: tirado ${fmtHm(x)}–${fmtHm(y)}`, () => {
+  mudar(`${nomeExtra(d)} de ${nomeGm(d.gm)}: tirado ${fmtHm(x)}–${fmtHm(y)}`, () => {
     const i = data.ocorrencias.indexOf(o), partes = [[a, x], [y, b]].filter(([p, q]) => q > p);
     const novas = partes.map(([p, q], k) => ({ ...o, id: k ? novoId() : o.id, ini: fmtHm(p), fim: fmtHm(q) }));
     data.ocorrencias.splice(i, 1, ...novas);
@@ -7979,9 +8053,10 @@ function itensEstender(d) {
   if (ehHeLancada(d) || d.recorrente) return [];
   const pf = parFixa(d);
   const [, b0] = pf ? [0, pf.he.fim] : (d.alvo || `${d.ini}-${d.fim}`).split("-").map(Number);
+  const cabe = [360, 60, 120, 180].filter((m) => !chocaHorario(d, fmtHm(d.ini), fmtHm(b0 + m))); // serviço em dois trechos: não estende por cima do segundo
   return [{ t: "Estender horário", sub: [
-    ...[360, 60, 120, 180].map((m) => ({ t: `+${m / 60}h (até ${fmtHm(b0 + m)}) · hora extra`, act: "mn-estender", d: { fim: fmtHm(b0 + m) }, padrao: m === 360 })),
-    { sep: true }, { t: "Outro horário…", act: "mn-outro-horario" },
+    ...cabe.map((m) => ({ t: `+${m / 60}h (até ${fmtHm(b0 + m)}) · hora extra`, act: "mn-estender", d: { fim: fmtHm(b0 + m) }, padrao: m === 360 })),
+    ...(cabe.length ? [{ sep: true }] : []), { t: "Outro horário…", act: "mn-outro-horario" },
   ] }];
 }
 
@@ -8359,9 +8434,9 @@ document.addEventListener("click", (e) => {
     case "dr-rem": case "dr-rem-parcial": {
       const { des: d, drop } = ui.menu, p = postoPorId(drop.posto), t = TURNOS.find((x) => x.id === drop.turno), parcial = el.dataset.act === "dr-rem-parcial";
       fecharMenu();
-      const oc = { id: novoId(), tipo: "REMANEJ", gm: d.gm, de: ui.dia, ate: ui.dia, posto: p.id };
+      const oc = { id: novoId(), tipo: "REMANEJ", gm: d.gm, de: ui.dia, ate: ui.dia, posto: p.id, ...(el.dataset.ini ? { ini: el.dataset.ini, fim: el.dataset.fim } : {}) };
       if (parcial) { oc.ini = fmtHm(Math.max(d.ini, t.ini)); oc.fim = fmtHm(Math.min(d.fim, t.fim)); }
-      mudar(`${nomeGm(d.gm)} remanejado para ${p.nome}${parcial ? ` (${oc.ini}–${oc.fim})` : ""}`, () => data.ocorrencias.push(oc));
+      mudar(`${nomeGm(d.gm)} remanejado para ${p.nome}${oc.ini ? ` (${oc.ini}–${oc.fim})` : ""}`, () => data.ocorrencias.push(oc));
       return;
     }
     case "dr-trocar-lugar": {
@@ -8376,7 +8451,7 @@ document.addEventListener("click", (e) => {
     case "dr-mover-he": {
       const { des: d, drop } = ui.menu, p = postoPorId(drop.posto);
       fecharMenu();
-      mudar(`Hora extra de ${nomeGm(d.gm)} movida para ${p.nome} ${el.dataset.ini}–${el.dataset.fim}`, () => Object.assign(data.ocorrencias.find((o) => o.id === d.origem), { posto: p.id, ini: el.dataset.ini, fim: el.dataset.fim }));
+      mudar(`${nomeExtra(d)} de ${nomeGm(d.gm)} em ${p.nome}, ${el.dataset.ini}–${el.dataset.fim}`, () => { const o = data.ocorrencias.find((x) => x.id === d.origem); Object.assign(o, { posto: p.id, ini: el.dataset.ini, fim: el.dataset.fim }); if (!ehViatura(p)) delete o.funcao; });
       return;
     }
     case "dr-he": {
@@ -8409,7 +8484,7 @@ document.addEventListener("click", (e) => {
     case "mn-tirar": { const d = ui.menu.des; fecharMenu(); tirarDoDia(d, el.dataset.m); return; }
     case "conta-como": { const d = ui.menu?.des || (ui.pop && !$("#pop").hidden ? ui.pop.des : ed.modo ? ed.d : null), nat = el.dataset.nat; fecharMenu(); fecharPop(); fecharEditor(); if (d) contarComo(d, nat); return; }
     case "mn-remover-turno": { const d = ui.menu.des, t = el.dataset.turno; fecharMenu(); removerTurnoHE(d, t); return; }
-    case "mn-remover-he": { const d = ui.menu.des; fecharMenu(); mudar(`Hora extra de ${nomeGm(d.gm)} removida`, () => { data.ocorrencias = data.ocorrencias.filter((o) => o.id !== d.origem); }); return; }
+    case "mn-remover-he": { const d = ui.menu.des; fecharMenu(); mudar(`${nomeExtra(d)} de ${nomeGm(d.gm)} ${d.nat === "bh" ? "removido" : "removida"}`, () => { data.ocorrencias = data.ocorrencias.filter((o) => o.id !== d.origem); }); return; }
     case "mn-drawer": { const d = ui.menu.des; fecharMenu(); ui.drawer = { tipo: "gm", gm: d.gm, acao: el.dataset.acao, ...(ehHeLancada(d) ? { he: d.origem } : {}) }; render(); if (el.dataset.acao === "lotacao") previaHorarioFixo(); return; }
     case "mn-ficha": { const d = ui.menu.des; fecharMenu(); ui.gm = d.gm; ui.mes = mesDe(ui.dia); ui.view = "ficha"; ui.drawer = null; location.hash = "ficha"; render(); window.scrollTo(0, 0); return; }
     case "mn-req": { const r = el.dataset.req; fecharMenu(); ui.filtroLanc.req = r; ui.view = "lancamentos"; location.hash = "lancamentos"; render(); return; }
@@ -8495,7 +8570,7 @@ document.addEventListener("click", (e) => {
       if (d.recorrente) { fecharPop(); mudar(`${nomeGm(d.gm)}: HE recorrente suspensa em ${ddmm(ui.dia)}`, () => data.ocorrencias.push({ id: novoId(), tipo: "SEM_HE_REC", gm: d.gm, de: ui.dia })); return; }
       const opsHE = ehHeLancada(d) ? itensRemoverHE(d, ui.pop.turno) : [];
       if (opsHE.length > 1) { const r = el.getBoundingClientRect(); fecharPop(); abrirMenu([...opsHE, { sep: true }, { t: "Cancelar", act: "dr-cancelar" }], r.left, r.bottom + 2, null, { des: d }); return; }
-      if (ehHeLancada(d)) { fecharPop(); mudar(`Hora extra de ${nomeGm(d.gm)} removida`, () => { data.ocorrencias = data.ocorrencias.filter((o) => o.id !== d.origem); }); return; }
+      if (ehHeLancada(d)) { fecharPop(); mudar(`${nomeExtra(d)} de ${nomeGm(d.gm)} ${d.nat === "bh" ? "removido" : "removida"}`, () => { data.ocorrencias = data.ocorrencias.filter((o) => o.id !== d.origem); }); return; }
       ui.pop.modo = "tirar"; desenharPop(); return;
     }
     case "card-voltar": ui.pop.modo = "card"; desenharPop(); return;
@@ -8504,7 +8579,7 @@ document.addEventListener("click", (e) => {
       const d = ui.pop.des, m = el.dataset.m, quem = d.gm, dispensa = !!$("#tr-dispensa")?.checked;
       const antes = new Set(calcularDia(data, ui.dia).furos.filter((f) => f.posto === d.posto).map((f) => f.turno));
       fecharPop();
-      mudar(`${TIPOS[m]} para ${nomeGm(d.gm)}. ${dispensa ? "Vaga dispensada neste dia." : `A vaga ficou aberta: clique em "Cobrir".`}`, () => {
+      mudar(`${TIPOS[m]} para ${nomeGm(d.gm)}. ${dispensa ? "Vaga dispensada neste dia." : fraseVaga(d, m)}`, () => {
         data.ocorrencias.push({ id: novoId(), tipo: m, gm: quem, de: ui.dia });
         if (dispensa && d.posto) { limparCache(); aplicarSemGm(d.posto, calcularDia(data, ui.dia).furos.filter((f) => f.posto === d.posto && !antes.has(f.turno)).map((f) => f.turno), ui.dia); }
       });
@@ -8516,11 +8591,13 @@ document.addEventListener("click", (e) => {
       if (!ini || !fim) { toast("Informe a entrada e a saída."); return; }
       if (req && !sentidoReq(req) && !tipoNovo) { toast(`Escolha de que é o REQ ${req}.`); $("#c-req-tipo")?.focus(); return; }
       const [a, b] = intervalo(ini, fim);
+      const choca = chocaHorario(d, ini, fim); if (choca) { toast(`${choca}. Ajuste a entrada ou a saída.`); return; }
       const tipoReq = req ? sentidoReq(req) || tipoNovo : "";
       fecharPop();
       mudar(`${nomeGm(d.gm)}: alterações salvas`, () => {
         if (req) { data.requerimentos ||= {}; if (!data.requerimentos[req]) data.requerimentos[req] = { tipo: tipoReq }; }
         if (ehHeLancada(d)) { const o = data.ocorrencias.find((x) => x.id === d.origem); Object.assign(o, { ini, fim, req, obs }); return; }
+        if (d.partido) { mexerTrecho(d, ini, fim, { req, obs }); return; }
         const rem = d.remanej && !d.ajuste ? data.ocorrencias.find((x) => x.id === d.remanej) : null;
         if (rem && (rem.ini || (a === d.ini && b === d.fim))) { // REQ/observação (e horário, se parcial) ficam no próprio remanejamento
           if (rem.ini) { rem.ini = ini; rem.fim = fim; }
@@ -8638,7 +8715,8 @@ document.addEventListener("click", (e) => {
       if (!L.sel.length) { toast("Escolha pelo menos um GM."); $("#lg-gm")?.focus(); return; }
       if (!de || ate < de) { toast("Confira o período."); return; }
       if (tipo === "CURSO" && !curso) { toast("Escreva o nome do curso."); $("#lc-nome").focus(); return; }
-      const gms = [...L.sel];
+      const gms = [...L.sel], nao = gms.map((gm) => impedeLancar({ tipo, gm, de })).filter(Boolean);
+      if (nao.length) { if (pend) redesenharSel(); toast(`${nao.slice(0, 3).join(". ")}${nao.length > 3 ? ` e mais ${nao.length - 3}` : ""}. Nada foi lançado.`); return; }
       mudar(`${TIPOS[tipo]}${curso ? ` ${curso}` : ""}: ${gms.length === 1 ? nomeGm(gms[0]) : `${gms.length} GMs`} · ${ddmm(de)}${ate !== de ? ` a ${ddmm(ate)}` : ""}`, () => {
         for (const g of gms) data.ocorrencias.push({ id: novoId(), tipo, gm: g, de, ...(tipo === "FOLGA" ? {} : { ate }), ...(req ? { req } : {}), ...(obs ? { obs } : {}), ...(curso ? { curso } : {}), ...(local ? { local } : {}) });
         L.sel = []; ui.filtroLanc.mes = mesDe(de); // a lista vai para o mês do que foi lançado
@@ -8652,6 +8730,7 @@ document.addEventListener("click", (e) => {
       if (!servicoDe(a, d1).length) { toast(`${nomeGm(a)} não está escalado em ${ddmm(d1)}.`); return; }
       if (volta && !d2) { toast("Informe o dia da devolução (ou desmarque “com devolução”)."); return; }
       if (volta && !servicoDe(b, d2).length) { toast(`${nomeGm(b)} não está escalado em ${ddmm(d2)}.`); return; }
+      const nao = impedeLancar({ tipo: "TROCA", gm: a, substituto: b, de: d1 }) || (volta && d2 !== d1 && impedeLancar({ tipo: "TROCA", gm: b, substituto: a, de: d2 })); if (nao) { toast(`${nao}. Nada foi lançado.`); return; }
       const par = novoId();
       mudar(`Troca: ${nomeGm(b)} cobre ${nomeGm(a)} em ${ddmm(d1)}${volta ? ` e ${nomeGm(a)} devolve em ${ddmm(d2)}` : ""}${req ? ` · REQ ${req}` : ""}`, () => {
         data.ocorrencias.push({ id: novoId(), tipo: "TROCA", gm: a, substituto: b, de: d1, par, ...(req ? { req } : {}) });
@@ -9016,7 +9095,7 @@ document.addEventListener("click", (e) => {
       const x = ui.desMap.get(el.dataset.des), alvo = ui.menu.alvo, a = el.dataset.a; fecharMenu(); if (!x) return;
       if (a === "hora") { abrirEditor("hora", alvo.querySelector?.(".hr") || alvo, { des: x }); return; }
       if (a === "semrec") { mudar(`${nomeGm(x.gm)}: HE recorrente suspensa em ${ddmm(ui.dia)}`, () => data.ocorrencias.push({ id: novoId(), tipo: "SEM_HE_REC", gm: x.gm, de: ui.dia })); return; }
-      if (ehHeLancada(x)) { mudar(`Hora extra de ${nomeGm(x.gm)} ${fmtHm(x.ini)}–${fmtHm(x.fim)} removida`, () => { data.ocorrencias = data.ocorrencias.filter((o) => o.id !== x.origem); }); return; }
+      if (ehHeLancada(x)) { mudar(`${nomeExtra(x)} de ${nomeGm(x.gm)} ${fmtHm(x.ini)}–${fmtHm(x.fim)}: tirado`, () => { data.ocorrencias = data.ocorrencias.filter((o) => o.id !== x.origem); }); return; }
       const v = valoresCartao(x), [n0, n1] = x.alvo.split("-").map(Number), [i0, f0] = intervalo(v.ini, v.fim); // extensão: volta só esta ponta ao normal
       aplicarHorario(x, fmtHm(x.ini < n0 ? n0 : i0), fmtHm(x.fim > n1 ? n1 : f0)); return;
     }
@@ -9047,7 +9126,7 @@ document.addEventListener("click", (e) => {
       if (!ini || !fim) { toast("Informe a entrada e a saída."); return; }
       const [a, b] = intervalo(ini, fim);
       fecharPop();
-      if (ehHeLancada(d)) { mudar(`Horário da hora extra de ${nomeGm(d.gm)}: ${ini}–${fim}`, () => { const o = data.ocorrencias.find((x) => x.id === d.origem); o.ini = ini; o.fim = fim; }); return; }
+      if (ehHeLancada(d)) { mudar(`${nomeExtra(d)} de ${nomeGm(d.gm)}: ${ini}–${fim}`, () => { const o = data.ocorrencias.find((x) => x.id === d.origem); o.ini = ini; o.fim = fim; }); return; }
       const alvo = d.alvo || `${d.ini}-${d.fim}`, [a0, b0] = alvo.split("-").map(Number), quem = d.titular || d.gm;
       const atual = data.ocorrencias.find((o) => o.tipo === "HORARIO" && o.gm === quem && o.de === ui.dia && o.alvo === alvo);
       const extra = b - a - sobrepoe(a, b, a0, b0);
@@ -9202,16 +9281,18 @@ document.addEventListener("click", (e) => {
     }
     case "gm": ui.drawer = { tipo: "gm", gm: el.dataset.gm }; render(); break;
     case "gm-acao": d.acao = d.acao === el.dataset.acao ? "" : el.dataset.acao; render(); if (d.acao === "lotacao") previaHorarioFixo(); break;
-    case "folga": mudar(`Folga lançada para ${nomeGm(d.gm)}`, () => { data.ocorrencias.push({ id: novoId(), tipo: "FOLGA", gm: d.gm, de: ui.dia }); ui.drawer = null; }); break;
-    case "bhcomp": mudar(`Compensação lançada para ${nomeGm(d.gm)}`, () => { data.ocorrencias.push({ id: novoId(), tipo: "BH_COMP", gm: d.gm, de: ui.dia }); ui.drawer = null; }); break;
+    case "folga": case "bhcomp": { const nao = impedeLancar({ tipo: el.dataset.act === "folga" ? "FOLGA" : "BH_COMP", gm: d.gm, de: ui.dia }); if (nao) { toast(`${nao}.`); return; } }
+      if (el.dataset.act === "folga") mudar(`Folga lançada para ${nomeGm(d.gm)}`, () => { data.ocorrencias.push({ id: novoId(), tipo: "FOLGA", gm: d.gm, de: ui.dia }); ui.drawer = null; });
+      else mudar(`Compensação lançada para ${nomeGm(d.gm)}`, () => { data.ocorrencias.push({ id: novoId(), tipo: "BH_COMP", gm: d.gm, de: ui.dia }); ui.drawer = null; }); break;
     case "salvar-afast": {
       const tipo = $("#a-tipo").value, de = $("#a-de").value, ate = $("#a-ate").value || de, req = $("#a-req").value.trim();
       if (ate < de) { toast("A data final é anterior à inicial."); break; }
+      const nao = impedeLancar({ tipo, gm: d.gm, de }); if (nao) { toast(`${nao}.`); return; }
       mudar(`${TIPOS[tipo]} lançada para ${nomeGm(d.gm)}`, () => { data.ocorrencias.push({ id: novoId(), tipo, gm: d.gm, de, ate, req }); ui.drawer = null; });
       break;
     }
     case "salvar-troca": {
-      const sub = $("#t-sub").value;
+      const sub = $("#t-sub").value; if (!sub) { toast("Escolha quem assume o serviço."); $("#t-sub").focus(); return; }
       mudar(`${nomeGm(sub)} assume o serviço de ${nomeGm(d.gm)}`, () => { data.ocorrencias.push({ id: novoId(), tipo: "TROCA", gm: d.gm, substituto: sub, de: ui.dia, req: $("#t-req").value.trim() }); ui.drawer = null; });
       break;
     }
@@ -9221,7 +9302,7 @@ document.addEventListener("click", (e) => {
       const rDe = $("#r-de").value, rAte = $("#r-ate").value || rDe, rFn = $("#r-fn").value.trim(); if (rAte < rDe) { toast("A data final é anterior à inicial."); return; }
       // hora extra tem o posto no próprio lançamento: muda nele (o remanejamento só mexe no serviço normal)
       const hes = data.ocorrencias.filter((o) => ["HE", "BH_MAIS"].includes(o.tipo) && o.gm === d.gm && o.de >= rDe && o.de <= rAte && (d.he ? o.id === d.he : true)), normal = calcularDia(data, ui.dia).designacoes.some((x) => x.gm === d.gm && !ehHeLancada(x));
-      if (hes.length && (d.he || !normal)) { mudar(`Hora extra de ${nomeGm(d.gm)} movida para ${postoPorId(posto).nome}`, () => { for (const o of hes) { o.posto = posto; if (rFn) o.funcao = rFn; else delete o.funcao; } ui.drawer = null; }); return; }
+      if (hes.length && (d.he || !normal)) { mudar(`${hes[0].tipo === "HE" ? "Hora extra" : "Banco de horas"} de ${nomeGm(d.gm)} em ${postoPorId(posto).nome}`, () => { for (const o of hes) { o.posto = posto; if (rFn) o.funcao = rFn; else delete o.funcao; } ui.drawer = null; }); return; }
       mudar(`${nomeGm(d.gm)} remanejado para ${postoPorId(posto).nome}`, () => { data.ocorrencias.push({ id: novoId(), tipo: "REMANEJ", gm: d.gm, posto, funcao: $("#r-fn").value.trim(), de: $("#r-de").value, ate: $("#r-ate").value || $("#r-de").value }); ui.drawer = null; });
       break;
     }
@@ -9263,13 +9344,14 @@ document.addEventListener("click", (e) => {
     case "lancar": {
       const t = ui.form.tipo, v = (id) => $(id)?.value?.trim() || "";
       const o = { id: novoId(), tipo: t, de: v("#l-de"), req: v("#l-req"), obs: v("#l-obs") };
-      if (t !== "FA") o.gm = v("#l-gm");
+      if (t !== "FA") { o.gm = acharGmPorNome(v("#l-gm"))?.id; if (!v("#l-gm") || !o.gm) { toast(v("#l-gm") ? `Não achei "${v("#l-gm")}". Escolha o nome na lista.` : "Escolha o GM."); $("#l-gm").focus(); return; } }
       if (["FERIAS", "LICENCA", "ATESTADO", "CURSO", "REMANEJ", "FA"].includes(t)) o.ate = v("#l-ate") || o.de;
-      if (["HE", "BH_MAIS", "REMANEJ", "FA"].includes(t)) o.posto = v("#l-posto");
-      if (t === "HE" || t === "BH_MAIS") { o.ini = v("#l-ini"); o.fim = v("#l-fim"); if (!o.ini || !o.fim) { toast("Informe início e fim."); break; } }
-      if (t === "TROCA") { o.substituto = v("#l-sub"); if (o.substituto === o.gm) { toast("O substituto precisa ser outro GM."); break; } }
-      if (!o.de) { toast("Informe a data."); break; }
-      if (o.ate && o.ate < o.de) { toast("A data final é anterior à inicial."); break; }
+      if (["HE", "BH_MAIS", "REMANEJ", "FA"].includes(t)) { o.posto = v("#l-posto"); if (!o.posto) { toast(t === "FA" ? "Escolha a viatura." : "Escolha o posto."); $("#l-posto").focus(); return; } }
+      if (t === "HE" || t === "BH_MAIS") { o.ini = v("#l-ini"); o.fim = v("#l-fim"); if (!o.ini || !o.fim) { toast("Informe início e fim."); return; } }
+      if (t === "TROCA") { o.substituto = acharGmPorNome(v("#l-sub"))?.id; if (!v("#l-sub") || !o.substituto || o.substituto === o.gm) { toast(o.substituto === o.gm ? "Quem cobre precisa ser outro GM." : "Escolha quem cobre."); $("#l-sub").focus(); return; } }
+      if (!o.de) { toast("Informe a data."); return; }
+      if (o.ate && o.ate < o.de) { toast("A data final é anterior à inicial."); return; }
+      const nao = impedeLancar(o); if (nao) { toast(`${nao}. Nada foi lançado.`); return; }
       mudar(`${TIPOS[t]} lançado${o.gm ? " para " + nomeGm(o.gm) : ""}`, () => { data.ocorrencias.push(o); ui.form = { tipo: t }; ui.filtroLanc.mes = mesDe(o.de); });
       break;
     }

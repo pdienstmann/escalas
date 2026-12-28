@@ -12,7 +12,7 @@ const mont = await roda("sh", ["-c", "node build.mjs && cp escala-gm.html servid
 let ruins = 0;
 if (!so.length) { const r = await roda("node", ["--test"]), n = (k) => (r.s.match(new RegExp(`^\\S+ ${k} (\\d+)`, "m")) || [])[1]; if (!r.ok) { ruins++; console.log(r.s); } console.log(`${r.ok ? "✓" : "✗"} regras: ${n("pass")} passaram, ${n("fail")} falharam`); }
 // os mais demorados primeiro; no máximo 3 navegadores por vez
-const ORDEM = ["servidor", "lancamentos", "quadro", "abas", "finalizar", "hora-extra"], peso = (f) => (ORDEM.indexOf(f) + 1) || 99;
+const ORDEM = ["servidor", "efeitos", "lancamentos", "quadro", "abas", "finalizar", "hora-extra"], peso = (f) => (ORDEM.indexOf(f) + 1) || 99;
 const fila = readdirSync(new URL(".", import.meta.url)).filter((f) => f.endsWith(".cjs") && f !== "base.cjs").map((f) => f.slice(0, -4)).filter((f) => !so.length || so.includes(f)).sort((a, b) => peso(a) - peso(b) || a.localeCompare(b));
 const total = fila.length; if (!total) { console.log("Nenhum teste com esse nome."); process.exit(1); }
 await Promise.all(Array.from({ length: Math.max(1, Math.min(3, cpus().length - 1)) }, async () => { for (let f; (f = fila.shift());) { let r = await roda("node", [`testes/${f}.cjs`]); if (!r.ok) ruins++; process.stdout.write(r.s); } }));

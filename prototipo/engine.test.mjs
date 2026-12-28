@@ -595,3 +595,18 @@ test("férias em boa parte do mês dão preferência na hora extra, abaixo da es
   o = ordem([fer("f3", "2026-11-24", "2026-12-10"), ...he("f3", ["2026-11-14"])]); assert.ok(o.indexOf("f3") > o.indexOf("f1"), "poucos dias no mês não contam"); assert.equal(sugerir(data, d, "vtr", 420, 1140).he.find((x) => x.gm.id === "f3").ferias.dias, 7, "mas o período aparece");
   o = ordem([fer("f3", "2026-11-16", "2026-11-30"), ...he("f3", ["2026-11-10", "2026-11-12", "2026-11-14"])]); assert.ok(o.indexOf("f3") > o.indexOf("f1"), "com 30h ou mais volta para a fila normal");
 });
+
+test("remanejar leva junto a continuação do serviço (horário estendido, HE fixa), mas não a HE lançada à parte", () => {
+  const data = base(), d = diaDe(data, "D1");
+  const alvo = calcularDia(data, d).designacoes.find((x) => x.gm === "a"), k = `${alvo.ini}-${alvo.fim}`;
+  data.ocorrencias.push({ id: "h", tipo: "HORARIO", gm: "a", de: d, alvo: k, ini: "07:00", fim: "21:00" }, { id: "x1", tipo: "HE", gm: "a", de: d, ini: "22:00", fim: "23:00", posto: "vtr" }, { id: "r", tipo: "REMANEJ", gm: "a", de: d, ate: d, posto: "hosp" });
+  data._versao++;
+  const l = calcularDia(data, d).designacoes.filter((x) => x.gm === "a").sort((x, y) => x.ini - y.ini).map((x) => `${x.ini}-${x.fim} ${x.posto} ${x.nat}`);
+  assert.deepEqual(l, ["420-1140 hosp normal", "1140-1260 hosp he", "1320-1380 vtr he"]);
+});
+test("remanejamento de meio turno: cada pedaço lembra o serviço inteiro", () => {
+  const data = base(), d = diaDe(data, "D1");
+  data.ocorrencias.push({ id: "r", tipo: "REMANEJ", gm: "a", de: d, ate: d, posto: "hosp", ini: "07:00", fim: "13:00" }); data._versao++;
+  const l = calcularDia(data, d).designacoes.filter((x) => x.gm === "a");
+  assert.equal(l.length, 2); for (const x of l) { assert.deepEqual(x.partido, [420, 1140]); assert.equal(x.alvo, "420-1140"); }
+});
