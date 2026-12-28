@@ -24,6 +24,7 @@ Precisa do Playwright com o Chromium. O teste do servidor também precisa de `np
 | `inscricoes` | montar a página de inscrições, regras, visão do GM, pôr e tirar gente |
 | `finalizar` | escala finalizada pede confirmação para editar; o que cada setor vê |
 | `padroes` | GM, posto, seção e lotação, sem mexer nos dias que já passaram |
+| `habilitacoes` | criar, renomear e excluir habilitação; preferência ou exigência nas sugestões; pergunta antes de pôr quem não tem; operação que pede habilitados |
 | `viaturas` | QAP/FA, reserva, cadastro e exclusão |
 | `g2` | escolher postos, dispensar e avisar viaturas |
 | `servidor` | login, permissão de cada setor, gravação, duas pessoas ao mesmo tempo, histórico |

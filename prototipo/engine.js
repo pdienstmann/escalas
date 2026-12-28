@@ -381,7 +381,7 @@ export function prioridadeHE(x, teto) {
   // "já está no posto hoje" só ajuda em vaga curta (estender); numa de 12h quem é do outro turno vai para depois do mesmo turno
   const noPosto = x.noPostoHoje && !x.vagaLonga;
   const grupo = x.doGrupo ? -2 : x.eja ? -1 : x.estende ? (x.noPostoHoje ? -0.6 : -0.5) : noPosto ? 1 : x.mesmoPosto && x.mesmoPeriodo ? 0 : x.mesmoPeriodo ? 2 : x.mesmoPosto || x.noPostoHoje ? 3 : 4;
-  return [x.bloqueado ? 1 : 0, x.semHabilitacao ? 1 : 0, x.foraVtr ? 1 : 0, grupo, x.disponivel ? 0 : 1, x.heMes + x.transporte >= teto ? 1 : 0, preferePorFerias(x.ferias, x.heMes + x.transporte, teto) ? 0 : 1, x.heMes + x.transporte];
+  return [x.bloqueado ? 1 : 0, x.semExigida ? 1 : 0, x.faltaHab || 0, x.foraVtr ? 1 : 0, grupo, x.disponivel ? 0 : 1, x.heMes + x.transporte >= teto ? 1 : 0, preferePorFerias(x.ferias, x.heMes + x.transporte, teto) ? 0 : 1, x.heMes + x.transporte];
 }
 // dia (07–19) ou noite (19–07) de um horário em minutos
 export const periodoDoHorario = (m) => { const x = ((m % 1440) + 1440) % 1440; return x >= 420 && x < 1140 ? "dia" : "noite"; };
@@ -432,6 +432,37 @@ export function grupoDoPosto(data, postoId) {
 }
 const normG = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().trim();
 export const gmDoGrupo = (gm, grupo) => !!grupo && (gm.grupos || []).some((g) => normG(g) === normG(grupo) || normG(grupo).includes(normG(g)));
+// HABILITAÇÕES (SALA, ARMA LONGA…): quem tem fica no cadastro do GM (gm.grupos); onde vale e se é preferência ou exigência fica em config.habs
+export const mesmaHab = (a, b) => normG(a) === normG(b);
+export const temHab = (gm, nome) => (gm?.grupos || []).some((g) => mesmaHab(g, nome));
+export function listaHabs(data) { // o que foi cadastrado + o que já existia solto nos GMs e nos postos
+  const l = (data.config?.habs || []).map((h) => ({ nome: h.nome, so: !!h.so, postos: [...(h.postos || [])], secoes: [...(h.secoes || [])] })), acha = (n) => l.find((h) => mesmaHab(h.nome, n));
+  const poe = (n) => { let h = acha(n); if (!h) l.push(h = { nome: String(n).trim().toUpperCase(), so: false, postos: [], secoes: [] }); return h; };
+  for (const p of data.postos) if (p.habilitacao) { const h = poe(p.habilitacao); if (!h.postos.includes(p.id)) h.postos.push(p.id); }
+  for (const g of data.gms) for (const t of g.grupos || []) if (normG(t)) poe(t);
+  return l.sort((a, b) => a.nome.localeCompare(b.nome));
+}
+const cacheHabs = new WeakMap();
+export function habsDoPosto(data, postoId) { // [{ nome, so }] que valem neste posto, por ele ou pela seção
+  let c = cacheHabs.get(data);
+  if (!c || c.v !== data._versao || c.h !== data.config?.habs) { c = { v: data._versao, h: data.config?.habs, l: listaHabs(data).filter((h) => h.postos.length || h.secoes.length), m: new Map() }; cacheHabs.set(data, c); }
+  if (!c.l.length) return [];
+  if (!c.m.has(postoId)) { const sec = data.postos.find((x) => x.id === postoId)?.secao; c.m.set(postoId, c.l.filter((h) => h.postos.includes(postoId) || h.secoes.includes(sec))); }
+  return c.m.get(postoId);
+}
+export const habExigida = (data, gm, postoId) => habsDoPosto(data, postoId).filter((h) => h.so && !temHab(gm, h.nome)).map((h) => h.nome);
+// Operação que precisa de gente habilitada: [{ hab, n, tem }] no dia
+export function habsDaOperacao(data, secaoId, dia) {
+  const s = (data.secoes || []).find((x) => x.id === secaoId), pr = s?.operacao?.precisa || []; if (!pr.length) return [];
+  const ps = new Set(data.postos.filter((p) => p.secao === secaoId && postoAtivoEm(p, dia)).map((p) => p.id)), gms = new Set(calcularDia(data, dia).designacoes.filter((d) => ps.has(d.posto)).map((d) => d.gm));
+  return pr.map((x) => ({ ...x, tem: data.gms.filter((g) => gms.has(g.id) && temHab(g, x.hab)).length }));
+}
+// O que pesa ao escolher alguém para o posto: exigidas, preferidas e, na operação, as que ainda faltam
+function regraHab(data, dia, postoId) {
+  const op = secaoOperacao(data, postoId), l = habsDoPosto(data, postoId).map((h) => h.nome);
+  for (const x of op ? habsDaOperacao(data, op.id, dia) : []) if (x.tem < x.n && !l.some((n) => mesmaHab(n, x.hab))) l.push(x.hab);
+  return (gm) => { const habs = l.filter((n) => temHab(gm, n)), sem = habExigida(data, gm, postoId); return { habs, habilitado: habs.length > 0, semHabilitacao: habs.length < l.length, faltaHab: l.length - habs.length, semExigida: sem.length ? sem : null }; };
+}
 // Posto existe neste dia? (desativado, extra de um dia só, ou equipe de operação com período)
 export const postoAtivoEm = (p, dia) => p.ativo !== false && (!p.so || p.so === dia) && (!p.de || p.de <= dia) && (!p.ate || dia <= p.ate);
 // Seção de operação (anexa à escala, com período e horário próprios)
@@ -445,8 +476,7 @@ export function sugerir(data, dia, postoId, ini, fim) {
   const livreParaRemanejar = (d) => d.nat !== "he" && d.nat !== "bh" && (d.posto === null || reserva.has(d.posto));
   // numa operação dá para puxar gente da própria escala do dia (o posto de origem fica com vaga)
   const op = secaoOperacao(data, postoId), grupoVaga = grupoDoPosto(data, postoId);
-  // habilitação que o posto prefere (ex.: SALA = tem os logins dos sistemas): quem tem a tag vem antes
-  const hab = data.postos.find((x) => x.id === postoId)?.habilitacao || "";
+  const hab = regraHab(data, dia, postoId); // quem tem a habilitação vem antes; quem não tem a exigida vai para o fim
   const daEscala = (d) => op && d.nat !== "he" && d.nat !== "bh" && d.posto && d.posto !== postoId && !secaoOperacao(data, d.posto);
   const remanejar = [], he = [];
   const afastados = new Set(data.ocorrencias.filter((o) => (["FERIAS", "LICENCA", "ATESTADO", "CURSO"].includes(o.tipo) && ocorrenciaCobre(o, dia)) || (o.tipo === "FALTA" && o.de === dia)).map((o) => o.gm));
@@ -463,8 +493,7 @@ export function sugerir(data, dia, postoId, ini, fim) {
     const l = livro.get(gm.id) || { he: 0, transporte: 0 };
     const lotPosto = vigente(gm, dia).lotacao?.posto;
     const tipoVaga = data.postos.find((x) => x.id === postoId)?.tipo, tipoDele = data.postos.find((x) => x.id === lotPosto)?.tipo;
-    const habilitado = !!hab && gmDoGrupo(gm, hab);
-    const base = { vagaLonga: fim - ini > 360, habilitado, semHabilitacao: !!hab && !habilitado, ferias: ferias.get(gm.id) || null, foraVtr: tipoVaga === "vtr" && tipoDele !== "vtr", gm, heMes: l.he, transporte: l.transporte, mesmoPosto: lotPosto === postoId, noPostoHoje: minhas.some((d) => d.posto === postoId && d.nat !== "he"), mesmoPeriodo: !minhas.length && mesmoPeriodo(data, gm, dia, ini), disponivel, doGrupo };
+    const base = { vagaLonga: fim - ini > 360, ...hab(gm), ferias: ferias.get(gm.id) || null, foraVtr: tipoVaga === "vtr" && tipoDele !== "vtr", gm, heMes: l.he, transporte: l.transporte, mesmoPosto: lotPosto === postoId, noPostoHoje: minhas.some((d) => d.posto === postoId && d.nat !== "he"), mesmoPeriodo: !minhas.length && mesmoPeriodo(data, gm, dia, ini), disponivel, doGrupo };
     const sobre = minhas.filter((d) => sobrepoe(d.ini, d.fim, ini, fim) > 0);
     if (sobre.length) {
       if (sobre.every(livreParaRemanejar)) {
@@ -494,7 +523,8 @@ export function sugerir(data, dia, postoId, ini, fim) {
     else if (eb - ea < fim - ini && !base.estende) notas.push(`trabalha hoje · estende ${fmtHm(ea)}–${fmtHm(eb)}`);
     if (disponivel) notas.unshift("se ofereceu para HE");
     if (doGrupo) notas.unshift(`do ${grupoVaga}`);
-    if (habilitado) notas.unshift(`habilitado: ${hab}`);
+    if (base.semExigida) notas.unshift(`sem a habilitação ${base.semExigida.join(", ")}`);
+    else if (base.habilitado) notas.unshift(`habilitado: ${base.habs.join(", ")}`);
     if (total >= teto) notas.push("já passou do teto de HE");
     else if (total + (fim - ini) > teto) notas.push("vai passar do teto de HE");
     if (folgaLancada.has(gm.id)) notas.unshift(folgaLancada.get(gm.id) === "FOLGA" ? "está de folga lançada neste dia" : "está compensando banco de horas neste dia");
@@ -503,7 +533,7 @@ export function sugerir(data, dia, postoId, ini, fim) {
   }
   const prio = compararPrioridade((data.config?.tetoHE ?? 60) * 60);
   he.sort((a, b) => a.folgaLancada - b.folgaLancada || prio(a, b)); // quem pediu folga só no fim da lista
-  remanejar.sort((a, b) => (b.habilitado ? 1 : 0) - (a.habilitado ? 1 : 0) || (a.daEscala ? 1 : 0) - (b.daEscala ? 1 : 0) || (a.origem === "À disposição" ? 0 : 1) - (b.origem === "À disposição" ? 0 : 1) || a.gm.nome.localeCompare(b.gm.nome));
+  remanejar.sort((a, b) => !!a.semExigida - !!b.semExigida || a.faltaHab - b.faltaHab || (a.daEscala ? 1 : 0) - (b.daEscala ? 1 : 0) || (a.origem === "À disposição" ? 0 : 1) - (b.origem === "À disposição" ? 0 : 1) || a.gm.nome.localeCompare(b.gm.nome));
   return { remanejar, he };
 }
 
@@ -686,21 +716,21 @@ export function planejarCobertura(data, dias) {
     for (const pend of pendencias(data, dia)) for (let k = 0; k < pend.faltam; k++) {
       const fila = [[pend.ini, pend.fim]];
       while (fila.length) {
-      const [ini, fim] = fila.shift(), p = { ...pend, ini, fim };
+      const [ini, fim] = fila.shift(), p = { ...pend, ini, fim }, hab = regraHab(data, dia, p.posto);
       const mes = mesDe(dia);
       let melhor = null;
       for (const gm of data.gms) {
-        if (foraDoQuadro(gm, dia) || gm.naoFazHE || afast.has(gm.id) || !podeCobrir(data, gm, dia, p.posto)) continue;
+        if (foraDoQuadro(gm, dia) || gm.naoFazHE || afast.has(gm.id) || !podeCobrir(data, gm, dia, p.posto) || habExigida(data, gm, p.posto).length) continue;
         if ((ocup.get(gm.id) || []).some(([a, b]) => sobrepoe(a, b, p.ini, p.fim) > 0)) continue;
         const l = livro.get(gm.id) || { he: 0, transporte: 0 };
-        const x = { gm, heMes: l.he + (heExtra.get(gm.id + mes) || 0), transporte: l.transporte, ferias: ferias.get(gm.id) || null, mesmoPosto: vigente(gm, dia).lotacao?.posto === p.posto,
+        const x = { gm, ...hab(gm), heMes: l.he + (heExtra.get(gm.id + mes) || 0), transporte: l.transporte, ferias: ferias.get(gm.id) || null, mesmoPosto: vigente(gm, dia).lotacao?.posto === p.posto,
           noPostoHoje: cd.designacoes.some((d) => d.gm === gm.id && d.posto === p.posto && d.nat !== "he"), bloqueado: false,
           mesmoPeriodo: !cd.designacoes.some((d) => d.gm === gm.id) && mesmoPeriodo(data, gm, dia, p.ini), eja: !!horarioEja(data, dia, gm.id, p.posto, p.ini, p.fim),
           disponivel: data.ocorrencias.some((o) => o.tipo === "DISP_HE" && o.gm === gm.id && o.de === dia), doGrupo: gmDoGrupo(gm, grupoDoPosto(data, p.posto)) };
         if (!melhor || compararPrioridade(teto)(x, melhor) < 0) melhor = x;
       }
       // reserva técnica / à disposição só se ninguém puder fazer HE
-      const rv = !melhor && livres.find((d) => !usados.has(d.gm) && sobrepoe(d.ini, d.fim, p.ini, p.fim) >= Math.min(360, p.fim - p.ini));
+      const rv = !melhor && livres.find((d) => !usados.has(d.gm) && !habExigida(data, data.gms.find((g) => g.id === d.gm), p.posto).length && sobrepoe(d.ini, d.fim, p.ini, p.fim) >= Math.min(360, p.fim - p.ini));
       if (rv) {
         usados.add(rv.gm);
         plano.push({ dia, posto: p.posto, tipo: "REMANEJ", gm: rv.gm, ini: rv.ini, fim: rv.fim, de: rv.posto === null ? "à disposição" : "reserva técnica" });

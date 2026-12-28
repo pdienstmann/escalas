@@ -1,7 +1,7 @@
 // Inscrições: a escalante abre uma página com dias, horários e locais; o GM entra pelo link e se inscreve.
 // A inscrição É um lançamento de HE (ou BH+) na escala, com { insc: { p: página, v: vaga, em } }: não há duas listas para combinar.
 // Regras puras, usadas pelo servidor (que decide) e pela tela.
-import { calcularDia, postoAtivoEm, intervalo, fmtHm, fmtHoras, somaDias, sobrepoe, diaSemana, parseData, diaFinalizado, afastamentoNoDia, foraDoQuadro, podeCobrir, gmDoGrupo, TURNOS } from "./engine.js";
+import { calcularDia, postoAtivoEm, intervalo, fmtHm, fmtHoras, somaDias, sobrepoe, diaSemana, parseData, diaFinalizado, afastamentoNoDia, foraDoQuadro, podeCobrir, gmDoGrupo, habExigida, TURNOS } from "./engine.js";
 
 export const INSC_REGRAS = { abre: "", fecha: "", cancela: 5, cancelaUn: "dias", antecede: 2, maxPessoa: 0, umPorDia: true, maxSeguidas: 18, grupo: "", nat: "he", nomes: true };
 export const inscRegras = (p) => ({ ...INSC_REGRAS, ...(p.regras || {}) });
@@ -72,6 +72,7 @@ export function inscMotivo(data, p, vaga, h, gm, agora, so = inscSoDoGm(data, gm
   if (gm.naoFazHE) return "No teu cadastro consta que não fazes hora extra";
   if (!podeCobrir(data, gm, vaga.dia, vaga.posto)) return "Vaga só para guardas";
   if (r.grupo && !gmDoGrupo(gm, r.grupo)) return `Vaga só para ${r.grupo}`;
+  const ex = habExigida(data, gm, vaga.posto); if (ex.length) return `Vaga só para quem tem ${ex.join(" e ")}`;
   const af = afastamentoNoDia(so, gm.id, vaga.dia); if (af && AFAST[af.tipo]) return AFAST[af.tipo];
   if (r.umPorDia && minhas.some((o) => o.de === vaga.dia)) return "Tu já tens inscrição neste dia";
   if (r.maxPessoa && new Set(minhas.filter((o) => o.insc.p === p.id).map((o) => o.insc.v)).size >= r.maxPessoa) return `Já chegaste ao máximo de ${r.maxPessoa} ${r.maxPessoa === 1 ? "inscrição" : "inscrições"}`;

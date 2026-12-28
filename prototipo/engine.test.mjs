@@ -610,3 +610,16 @@ test("remanejamento de meio turno: cada pedaço lembra o serviço inteiro", () =
   const l = calcularDia(data, d).designacoes.filter((x) => x.gm === "a");
   assert.equal(l.length, 2); for (const x of l) { assert.deepEqual(x.partido, [420, 1140]); assert.equal(x.alvo, "420-1140"); }
 });
+
+test("habilitação exigida: só sugere quem tem, também na sugestão principal; preferência vale nas duas", () => {
+  const data = base(), d = diaDe(data, "D1"), vaga = data.postos.find((p) => p.id === "hosp");
+  const livres = sugerir(data, d, "hosp", 420, 1140).he.filter((x) => !x.bloqueado), z = livres.at(-1).gm; z.grupos = ["arma longa"];
+  data.ocorrencias.push(...calcularDia(data, d).designacoes.filter((x) => x.posto === "hosp").map((x, i) => ({ id: `fh${i}`, tipo: "FOLGA", gm: x.gm, de: d })));
+  for (const so of [false, true]) {
+    data.config = { ...data.config, habs: [{ nome: "ARMA LONGA", so, postos: [vaga.id], secoes: [] }] }; data._versao++; limparCache();
+    const s = sugerir(data, d, "hosp", 420, 1140).he.filter((x) => !x.bloqueado); assert.equal(s[0].gm.id, z.id); assert.equal(!!s[1].semExigida, so);
+    const pl = planejarCobertura(data, [d]).filter((x) => x.posto === "hosp"); assert.ok(pl.length); assert.equal(pl[0].gm, z.id, "a sugestão principal respeita a habilitação");
+  }
+  z.grupos = []; data._versao++; limparCache();
+  assert.ok(planejarCobertura(data, [d]).filter((x) => x.posto === "hosp").every((x) => !x.gm), "ninguém habilitado: não sugere ninguém");
+});
