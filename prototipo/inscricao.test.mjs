@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { criarExemplo } from "./seed.js";
-import { controleMes, calcularDia, somaDias } from "./engine.js";
-import { inscAplicar, inscEntrar, inscHoras, inscLivres, inscMotivo, inscPrazo, inscSair, inscSituacao, inscSoDoGm, inscVisao } from "./inscricao.js";
+import { calcularDia, somaDias } from "./engine.js";
+import { inscAplicar, inscEntrar, inscLivres, inscMotivo, inscPrazo, inscSair, inscSituacao, inscVisao } from "./inscricao.js";
 
 const D = "2026-12-10", T = (s) => Date.parse(`${s}:00-03:00`), AGORA = T("2026-12-01T10:00");
-const pag = (regras = {}, vaga = {}) => ({ id: "p1", nome: "NATAL", aberta: true, regras: { teto: false, maxSeguidas: 0, ...regras }, vagas: [{ id: "v1", dia: D, posto: "parcao", hs: [["15:00", "01:00"], ["19:00", "01:00"]], qtd: 1, ...vaga }] });
+const pag = (regras = {}, vaga = {}) => ({ id: "p1", nome: "NATAL", aberta: true, regras: { maxSeguidas: 0, ...regras }, vagas: [{ id: "v1", dia: D, posto: "parcao", hs: [["15:00", "01:00"], ["19:00", "01:00"]], qtd: 1, ...vaga }] });
 const base = () => { const d = criarExemplo(); d._versao = 1; return d; };
 const livresNoDia = (d, dia = D) => { const oc = new Set(calcularDia(d, dia).designacoes.map((x) => x.gm)); const fora = new Set(d.ocorrencias.filter((o) => o.gm && o.de <= dia && (o.ate || o.de) >= dia).map((o) => o.gm)); return d.gms.filter((g) => !oc.has(g.id) && !fora.has(g.id) && !g.naoFazHE); };
 const doDia = (d) => { const x = calcularDia(d, D).designacoes.find((y) => y.ini === 420 && y.fim === 1140 && y.nat === "normal" && y.posto) || calcularDia(d, D).designacoes.find((y) => y.ini === 420 && y.fim === 1140 && y.posto); return d.gms.find((g) => g.id === x.gm); };
@@ -31,15 +31,12 @@ test("quem está de serviço, de férias ou marcado sem HE não entra; dia fecha
   const l = livresNoDia(d).find((x) => !inscMotivo(d, p, v, 0, x, AGORA)); assert.equal(inscMotivo(d, p, v, 0, l, AGORA), ""); assert.match(inscMotivo({ ...d, ocorrencias: [...d.ocorrencias, { id: "f", tipo: "FERIAS", gm: l.id, de: "2026-12-01", ate: "2026-12-20" }] }, p, v, 0, l, AGORA), /férias/);
   assert.match(inscMotivo(d, p, v, 0, { ...l, naoFazHE: true }, AGORA), /não fazes/); assert.match(inscMotivo({ ...d, controle: [...(d.controle || []), { id: "x", tipo: "FECHADO", dia: D }] }, p, v, 0, l, AGORA), /fechada/); assert.match(inscMotivo(d, p, v, 0, l, T("2026-12-10T13:01")), /prazo/);
 });
+test("o total de horas extras do mês não impede a inscrição", () => { const d = base(), p = pag(), g = d.gms.find((x) => !inscMotivo(d, p, p.vagas[0], 0, x, AGORA)); assert.equal(inscMotivo({ ...d, _versao: "muito", controle: [...(d.controle || []), { id: "aj", tipo: "HE", ajusteMes: "2026-12", gm: g.id, min: 6000 }] }, pag({ teto: true }), p.vagas[0], 0, g, AGORA), ""); });
 test("horas seguidas: 12h de serviço + 6h pode com 18, não com 16", () => { const d = base(), g = doDia(d), v = pag().vagas[0]; assert.equal(inscMotivo(d, pag({ maxSeguidas: 18 }), v, 1, g, AGORA), ""); assert.match(inscMotivo(d, pag({ maxSeguidas: 16 }), v, 1, g, AGORA), /18h seguidas/); });
-test("limites por pessoa, por dia, por habilitação e de horas no mês", () => {
+test("limites por pessoa, por dia, por habilitação", () => {
   const d = base(), p = pag({ maxPessoa: 1, umPorDia: false }); p.vagas.push({ id: "v2", dia: "2026-12-14", posto: "parcao", hs: [["15:00", "01:00"]], qtd: 3 }, { id: "v3", dia: D, posto: "ceu", hs: [["02:00", "06:00"]], qtd: 3 });
   const g = d.gms.find((x) => p.vagas.every((v) => !inscMotivo(d, p, v, 0, x, AGORA))), e = entra(d, p, g); assert.match(inscMotivo(e, p, p.vagas[1], 0, g, AGORA), /máximo de 1/);
   assert.match(inscMotivo(e, { ...p, regras: { ...p.regras, maxPessoa: 0, umPorDia: true } }, p.vagas[2], 0, g, AGORA), /neste dia/); assert.match(inscMotivo(d, pag({ grupo: "GRUPO X" }), p.vagas[0], 0, g, AGORA), /GRUPO X/);
-  const x = inscHoras(inscSoDoGm(d, g.id), g.id)("2026-12"), t = (h) => ({ ...d, _versao: "t" + h, controle: [...(d.controle || []), { id: "aj", tipo: "HE", ajusteMes: "2026-12", gm: g.id, min: h * 60 - x }] }); assert.equal(inscMotivo(t(50), pag({ teto: true }), p.vagas[0], 0, g, AGORA), ""); assert.match(inscMotivo(t(51), pag({ teto: true }), p.vagas[0], 0, g, AGORA), /extras no mês/);
-});
-test("as contas só com o GM dão o mesmo que as contas com todo mundo", () => {
-  const d = base(); for (const mes of ["2026-11", "2026-12"]) { const todos = controleMes(d, mes); const esp = new Map(d.gms.map((g) => { const l = todos.get(g.id); return [g.id, l.he + l.prevista + l.transporte]; })); for (const g of d.gms) assert.equal(inscHoras(inscSoDoGm(d, g.id), g.id)(mes), esp.get(g.id), g.nome); }
 });
 test("vaga trazida do quadro some quando a escalante cobre por fora", () => {
   const d = base(); let f, dia = D; for (let i = 0; i < 10 && !f; i++) { dia = somaDias(D, i); f = calcularDia(d, dia).furos.find((x) => x.turno === "t2"); } const v = { id: "v1", dia, posto: f.posto, hs: [["07:00", "13:00"]], qtd: f.faltam, furo: true }; assert.equal(inscLivres(d, v), f.faltam);

@@ -1,9 +1,9 @@
 // Inscrições: a escalante abre uma página com dias, horários e locais; o GM entra pelo link e se inscreve.
 // A inscrição É um lançamento de HE (ou BH+) na escala, com { insc: { p: página, v: vaga, em } }: não há duas listas para combinar.
 // Regras puras, usadas pelo servidor (que decide) e pela tela.
-import { calcularDia, controleMes, intervalo, fmtHm, fmtHoras, somaDias, sobrepoe, mesDe, diaSemana, parseData, diaFinalizado, afastamentoNoDia, foraDoQuadro, podeCobrir, gmDoGrupo, TURNOS } from "./engine.js";
+import { calcularDia, intervalo, fmtHm, fmtHoras, somaDias, sobrepoe, diaSemana, parseData, diaFinalizado, afastamentoNoDia, foraDoQuadro, podeCobrir, gmDoGrupo, TURNOS } from "./engine.js";
 
-export const INSC_REGRAS = { abre: "", fecha: "", cancela: 5, cancelaUn: "dias", antecede: 2, maxPessoa: 0, umPorDia: true, teto: true, maxSeguidas: 18, grupo: "", nat: "he", nomes: true };
+export const INSC_REGRAS = { abre: "", fecha: "", cancela: 5, cancelaUn: "dias", antecede: 2, maxPessoa: 0, umPorDia: true, maxSeguidas: 18, grupo: "", nat: "he", nomes: true };
 export const inscRegras = (p) => ({ ...INSC_REGRAS, ...(p.regras || {}) });
 const MIN = 60000, SEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const dm = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
@@ -21,14 +21,14 @@ export const inscSituacao = (p, agora) => { // aberta | espera (ainda não abriu
   if (r.abre && agora < local(r.abre)) return "espera"; return r.fecha && agora >= local(r.fecha) ? "encerrada" : "aberta";
 };
 export const inscAviso = (p, agora) => ({ aberta: "", fechada: "As inscrições estão fechadas.", espera: `As inscrições abrem em ${quando(local(inscRegras(p).abre) || agora)}.`, encerrada: "O prazo para se inscrever terminou." })[inscSituacao(p, agora)];
-const h2 = (n) => (n === 1 ? "1 hora" : `${n} horas`), d2 = (n) => (n === 1 ? "1 dia" : `${n} dias`);
-export function inscTextoRegras(p, teto = 60) {
+const d2 = (n) => (n === 1 ? "1 dia" : `${n} dias`), h2 = (n) => (n >= 48 && n % 24 === 0 ? d2(n / 24) : n === 1 ? "1 hora" : `${n} horas`);
+export function inscTextoRegras(p, agora = 0) {
   const r = inscRegras(p), l = [];
-  if (r.abre) l.push(`Abre em ${quando(local(r.abre))}`); if (r.fecha) l.push(`Fecha em ${quando(local(r.fecha))}`);
+  if (r.abre && local(r.abre) > agora) l.push(`Abre em ${quando(local(r.abre))}`); if (r.fecha) l.push(`Fecha em ${quando(local(r.fecha))}`);
   l.push(r.cancela === null || r.cancela === "" ? "Depois de inscrito, só a escalante tira o nome" : Number(r.cancela) === 0 ? `Dá para sair até ${r.cancelaUn === "horas" ? "a hora do serviço" : "o começo do serviço"}` : `Dá para sair até ${r.cancelaUn === "horas" ? h2(Number(r.cancela)) : d2(Number(r.cancela))} antes`);
   if (r.antecede) l.push(`Inscrição até ${h2(r.antecede)} antes do serviço`);
   if (r.umPorDia) l.push("Um horário por dia"); if (r.maxPessoa) l.push(`No máximo ${r.maxPessoa} ${r.maxPessoa === 1 ? "inscrição" : "inscrições"} por GM`);
-  if (r.teto && r.nat !== "bh") l.push(`Respeita o limite de ${teto}h extras no mês`); if (r.maxSeguidas) l.push(`Até ${r.maxSeguidas}h seguidas de serviço`);
+  if (r.maxSeguidas) l.push(`Até ${r.maxSeguidas}h seguidas de serviço`);
   if (r.grupo) l.push(`Só para ${r.grupo}`); if (r.nat === "bh") l.push("Conta como banco de horas"); return l;
 }
 export function inscInscritos(data, vaga) { // na ordem em que se inscreveram
@@ -54,7 +54,7 @@ function seguidas(lista, a, b) { // emenda serviços com menos de 1h de interval
 }
 const AFAST = { FERIAS: "Tu estás de férias neste dia", LICENCA: "Tu estás de licença neste dia", ATESTADO: "Tu estás de atestado neste dia", CURSO: "Tu tens curso neste dia", FALTA: "Fala com a escalante sobre este dia" };
 // Por que este GM não pode pegar este horário ("" = pode). "so" é o recorte de inscSoDoGm.
-export function inscMotivo(data, p, vaga, h, gm, agora, so = inscSoDoGm(data, gm.id), livres = inscLivres(data, vaga), horas = null, sv = null) {
+export function inscMotivo(data, p, vaga, h, gm, agora, so = inscSoDoGm(data, gm.id), livres = inscLivres(data, vaga), sv = null) {
   const r = inscRegras(p), par = vaga.hs[h]; if (!par) return "Horário não encontrado";
   const [a, b] = intervalo(...par), minhas = data.ocorrencias.filter((o) => o.insc && o.gm === gm.id);
   if (minhas.some((o) => o.insc.v === vaga.id)) return "Tu já estás nesta vaga";
@@ -71,10 +71,8 @@ export function inscMotivo(data, p, vaga, h, gm, agora, so = inscSoDoGm(data, gm
   if (r.maxPessoa && new Set(minhas.filter((o) => o.insc.p === p.id).map((o) => o.insc.v)).size >= r.maxPessoa) return `Já chegaste ao máximo de ${r.maxPessoa} ${r.maxPessoa === 1 ? "inscrição" : "inscrições"}`;
   sv ||= servicos(so, gm.id, vaga.dia); if (sv.some(([i, f]) => sobrepoe(i, f, a, b) > 0)) return "Tu já estás de serviço nesse horário";
   if (r.maxSeguidas) { const s = seguidas(sv, a, b); if (s > r.maxSeguidas * 60) return `Darias ${fmtHoras(s)} seguidas (o máximo é ${r.maxSeguidas}h)`; }
-  if (r.teto && r.nat !== "bh") { const t = (data.config?.tetoHE ?? 60) * 60, x = (horas || inscHoras(so, gm.id))(mesDe(vaga.dia)); if (x + b - a > t) return `Passa de ${fmtHoras(t)} extras no mês (tens ${fmtHoras(x)})`; }
   return "";
 }
-export function inscHoras(so, gm) { const m = new Map(); return (mes) => { if (!m.has(mes)) { const l = controleMes(so, mes).get(gm); m.set(mes, l ? l.he + l.prevista + l.transporte : 0); } return m.get(mes); }; }
 
 const nomePosto = (data, id) => { const p = data.postos.find((x) => x.id === id); return p ? p.nome : "Local a definir"; };
 const subPosto = (data, id) => data.postos.find((x) => x.id === id)?.sub || "";
@@ -103,14 +101,14 @@ export function inscAplicar(data, ops) { // as mesmas operações do servidor, n
 }
 // O que a página do GM mostra
 export function inscVisao(data, p, gm, agora, disp = "") {
-  const r = inscRegras(p), so = inscSoDoGm(data, gm.id), horas = inscHoras(so, gm.id), nome = new Map(data.gms.map((g) => [g.id, g.nome])), dias = new Map(), minhas = [];
+  const r = inscRegras(p), so = inscSoDoGm(data, gm.id), nome = new Map(data.gms.map((g) => [g.id, g.nome])), dias = new Map(), minhas = [];
   for (const v of [...(p.vagas || [])].sort((a, b) => a.dia.localeCompare(b.dia) || intervalo(...a.hs[0])[0] - intervalo(...b.hs[0])[0])) {
     if (Math.max(...v.hs.map((x) => inscInicio(v.dia, ...x))) < agora) continue;
     const l = inscInscritos(data, v), livres = inscLivres(data, v), sv = servicos(so, gm.id, v.dia), meu = l.find((x) => x.gm === gm.id);
     if (meu) { const ate = inscPrazo(p, meu.dia, meu.ini, meu.fim), dentro = ate !== null && agora <= ate && !diaFinalizado(data, meu.dia), pode = dentro && !!disp && meu.d === disp; minhas.push({ id: v.id, dia: meu.dia, rot: inscDia(meu.dia), ini: meu.ini, fim: meu.fim, local: nomePosto(data, v.posto), pode, prazo: pode ? `Dá para sair até ${quando(ate)}` : dentro ? `${OUTRO}. Para sair, fala com a escalante` : "Para sair, fala com a escalante" }); }
     if (!dias.has(v.dia)) dias.set(v.dia, { dia: v.dia, rot: inscDia(v.dia), vagas: [] });
     dias.get(v.dia).vagas.push({ id: v.id, local: nomePosto(data, v.posto), sub: subPosto(data, v.posto), qtd: v.qtd, livres, meu: !!meu, nomes: r.nomes ? l.map((x) => `${nome.get(x.gm) || "?"} ${x.ini}–${x.fim}`) : [],
-      hs: v.hs.map((x, h) => { const [a, b] = intervalo(...x), ate = inscPrazo(p, v.dia, ...x); return { ini: x[0], fim: x[1], dur: fmtHoras(b - a), motivo: inscMotivo(data, p, v, h, gm, agora, so, livres, horas, sv), prazo: ate !== null && ate > agora ? `Depois dá para sair até ${quando(ate)}, por este mesmo aparelho.` : "Depois de confirmar, só a escalante tira o teu nome." }; }) });
+      hs: v.hs.map((x, h) => { const [a, b] = intervalo(...x), ate = inscPrazo(p, v.dia, ...x); return { ini: x[0], fim: x[1], dur: fmtHoras(b - a), motivo: inscMotivo(data, p, v, h, gm, agora, so, livres, sv), prazo: ate !== null && ate > agora ? `Depois dá para sair até ${quando(ate)}, por este mesmo aparelho.` : "Depois de confirmar, só a escalante tira o teu nome." }; }) });
   }
-  return { gm: { id: gm.id, nome: gm.nome }, pagina: { nome: p.nome, texto: p.texto || "", aviso: inscAviso(p, agora) }, regras: inscTextoRegras(p, data.config?.tetoHE ?? 60), minhas, dias: [...dias.values()] };
+  return { gm: { id: gm.id, nome: gm.nome }, pagina: { nome: p.nome, texto: p.texto || "", aviso: inscAviso(p, agora) }, regras: inscTextoRegras(p, agora), minhas, dias: [...dias.values()] };
 }
