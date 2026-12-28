@@ -9557,7 +9557,7 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("focusin", (e) => { if (e.target.id === "cmd") { $("#cmd-prev").hidden = false; previaComando(e.target.value); } });
 document.addEventListener("focusout", (e) => { if (e.target.id === "cmd") setTimeout(() => { if (!document.querySelector(".cmd")?.contains(document.activeElement)) $("#cmd-prev").hidden = true; }, 150); });
 $("#veu").addEventListener("click", () => { ui.drawer = null; render(); });
-window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (VIEWS.includes(h) && h !== ui.view) { ui.view = h; ui.drawer = null; render(); } });
+window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (VIEWS.includes(h) && h !== ui.view) { fecharMenu(); fecharPop(); ui.view = h; ui.drawer = null; render(); } });
 
 // App aberto de um dia para o outro: "hoje" anda sozinho. Os outros perfis passam para a folha nova às 7h, na rendição;
 // quem monta a escala só muda de dia se a tela está parada há 10 minutos (nunca no meio de um trabalho).
