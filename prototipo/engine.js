@@ -311,13 +311,15 @@ export function calcularDia(data, dia) {
     const aj = ajustesPosto.get(p.id), dupla = p.tipo === "vtr" && !ajV && !podeUmGm(p, aj?.prefixo?.nome || p.nome), comInsp = dupla && viaturaDoInspetor(p, aj?.area?.sub ?? p.sub);
     if (fa.has(p.id) || !(ajV || p.vagas || impl || dupla)) continue;
     if (p.dias && !p.dias.includes(diaSemana(dia))) continue;
+    const opJan = p.reforco && secaoOperacao(data, p.id) ? intervalo(p.reforco.ini, p.reforco.fim) : null;
     // departamento de segunda a sexta só com GMs da semanal: o número de GMs varia de um dia para outro, sem furo
     if (p.dias && p.tipo !== "vtr" && soSemanal.get(p.id)) continue;
     for (const t of TURNOS) {
       let vagas = Math.max((ajV?.vagas || p.vagas || {})[t.id] || 0, impl?.[t.id] || 0);
       if (!vagas && !dupla) continue;
       // conta quem está no posto por pelo menos metade do turno (18h–06h não cobre o 13–19 por causa de 1h)
-      const minimo = Math.min(180, (t.fim - t.ini) / 2);
+      // operação: a metade é do pedaço dela que cai no turno (19h–03h tem só 2h depois da 01h)
+      const naOp = opJan ? sobrepoe(...opJan, t.ini, t.fim) : 0, minimo = naOp ? Math.min(180, naOp / 2) : Math.min(180, (t.fim - t.ini) / 2);
       const somaGm = new Map(); // soma os pedaços do serviço de cada GM (07–12 + 12:30–15:30 + 15:30–18)
       for (const d of des) if (d.posto === p.id || d.levouVtr === p.id) somaGm.set(d.gm, (somaGm.get(d.gm) || 0) + sobrepoe(d.ini, d.fim, t.ini, t.fim));
       const ocupantes = new Set([...somaGm].filter(([, m]) => m >= minimo).map(([g]) => g));
@@ -686,6 +688,12 @@ export function pendencias(data, dia) {
   const cd = calcularDia(data, dia);
   const out = [];
   for (const p of data.postos) for (const [per, ts] of PERIODOS_P) {
+    if (p.reforco && secaoOperacao(data, p.id)) { // operação: uma vaga só, no horário dela (mesmo passando do dia para a noite)
+      const fs = cd.furos.filter((f) => f.posto === p.id), [oi, of] = intervalo(p.reforco.ini, p.reforco.fim); if (!fs.length || per !== (periodoDoHorario(oi) === "dia" ? PERIODOS_P[0][0] : PERIODOS_P[1][0])) continue;
+      const todos = TURNOS.filter((t) => cd.vagasDia.get(p.id)?.[t.id]).length === fs.length, a = TURNOS.find((t) => t.id === fs[0].turno), b = TURNOS.find((t) => t.id === fs.at(-1).turno);
+      out.push({ dia, posto: p.id, per, turnos: fs.map((f) => f.turno), faltam: Math.max(...fs.map((f) => f.faltam)), tem: Math.min(...fs.map((f) => f.tem)), ini: todos ? oi : Math.max(oi, a.ini), fim: todos ? of : Math.min(of, b.fim) });
+      continue;
+    }
     const fs = cd.furos.filter((f) => f.posto === p.id && ts.includes(f.turno));
     if (!fs.length) continue;
     const t0 = TURNOS.find((x) => x.id === fs[0].turno), t1 = TURNOS.find((x) => x.id === fs[fs.length - 1].turno);

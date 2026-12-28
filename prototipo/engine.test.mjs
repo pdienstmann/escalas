@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { limparCache, somaDias, limitarExtensao, calcularDia, livroMes, resumoMes, intervalo, sugerir, saldoBH, minutosNoturnos, planejarCobertura } from "./engine.js";
+import { pendencias, limparCache, somaDias, limitarExtensao, calcularDia, livroMes, resumoMes, intervalo, sugerir, saldoBH, minutosNoturnos, planejarCobertura } from "./engine.js";
 import { criarExemplo } from "./seed.js";
 
 const base = () => ({
@@ -622,4 +622,15 @@ test("habilitação exigida: só sugere quem tem, também na sugestão principal
   }
   z.grupos = []; data._versao++; limparCache();
   assert.ok(planejarCobertura(data, [d]).filter((x) => x.posto === "hosp").every((x) => !x.gm), "ninguém habilitado: não sugere ninguém");
+});
+
+test("operação que pega só um pedaço do turno: com a equipe completa não pede mais ninguém", () => {
+  for (const [ini, fim, v] of [["19:00", "03:00", { t4: 2, t1: 2 }], ["14:00", "22:00", { t3: 2, t4: 2 }], ["18:00", "02:00", { t3: 2, t4: 2, t1: 2 }], ["20:00", "00:00", { t4: 2 }]]) {
+    const data = base(), d = diaDe(data, "D1"); data.secoes = [...(data.secoes || []), { id: "sop", nome: "TESTE", operacao: { de: d, ate: d, ini, fim } }];
+    data.postos.push({ id: "eq", secao: "sop", nome: "EQUIPE", vagas: v, reforco: { ini, fim }, de: d, ate: d }); data._versao++; limparCache();
+    const pend = () => pendencias(data, d).filter((x) => x.posto === "eq"); assert.equal(pend().length, 1, `${ini}: uma vaga só`); assert.equal(pend()[0].faltam, 2);
+    const livres = sugerir(data, d, "eq", ...intervalo(ini, fim)).he.filter((x) => !x.bloqueado).slice(0, 2); assert.equal(livres.length, 2);
+    livres.forEach((x, i) => { data.ocorrencias.push({ id: `op${i}`, tipo: "HE", gm: x.gm.id, de: d, ini, fim, posto: "eq" }); data._versao++; limparCache(); assert.equal(pend()[0]?.faltam || 0, 1 - i, `${ini}–${fim} com ${i + 1}`); });
+    if (ini === "19:00") { data.ocorrencias.at(-1).fim = "01:00"; data._versao++; limparCache(); assert.deepEqual([pend()[0].ini, pend()[0].fim, pend()[0].faltam], [1500, 1620, 1], "quem sai antes deixa só o resto"); }
+  }
 });

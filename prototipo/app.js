@@ -506,6 +506,10 @@ function toast(msg, comDesfazer, extra) {
 const cachePartes = new WeakMap();
 function partesVisuais(d) {
   if (cachePartes.has(d)) return cachePartes.get(d);
+  if (d.posto && secaoOperacao(data, d.posto)) { // operação: o nome aparece em cada turno que ela pega, igual às vagas
+    const ps = TURNOS.filter((x) => sobrepoe(d.ini, d.fim, x.ini, x.fim) >= 60).map((x) => ({ t: x, ini: x.ini, fim: x.fim }));
+    if (ps.length) { ps[0].ini = d.ini; ps.at(-1).fim = d.fim; cachePartes.set(d, ps); return ps; }
+  }
   const meio = Math.round((d.ini + d.fim) / 2 / 30) * 30;
   const pedacos = d.fim - d.ini >= 8 * 60 ? [[d.ini, meio], [meio, d.fim]] : [[d.ini, d.fim]];
   const partes = [];
