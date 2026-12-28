@@ -18,6 +18,7 @@ Precisa do Playwright com o Chromium. O teste do servidor também precisa de `np
 | `hora-extra` | chamar, aceitar, recusar, calendário e horas dia a dia |
 | `ferias-he` | férias longas no mês pesando na sugestão de hora extra |
 | `busca-chamados` | digitar só o nome na barra e ver os chamados |
+| `inscricoes` | montar a página de inscrições, regras, visão do GM, pôr e tirar gente |
 | `finalizar` | escala finalizada pede confirmação para editar; o que cada setor vê |
 | `padroes` | GM, posto, seção e lotação, sem mexer nos dias que já passaram |
 | `viaturas` | QAP/FA, reserva, cadastro e exclusão |

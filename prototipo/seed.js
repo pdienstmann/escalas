@@ -1,4 +1,5 @@
 // Dados de exemplo — nomes fictícios, estrutura inspirada nas escalas reais.
+import { inscAplicar, inscEntrar, inscInscritos, inscMotivo } from "./inscricao.js";
 import { heDoDia, indiceDia, calcularDia, diasDoMes, somaDias, trabalhaNoDia, afastamentoNoDia, intervalo, sobrepoe, TURNOS, mesDe } from "./engine.js";
 
 function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -251,6 +252,14 @@ export function criarExemplo() {
   // exemplo de correção do RH: um GM não compareceu a uma HE
   const corr = data.controle.find((c) => c.tipo === "HE" && !c.fixa && c.dia >= "2026-11-10");
   if (corr) Object.assign(corr, { min: 0, editado: true, obs: "RH: não compareceu" });
+  // exemplo de inscrição aberta: os GMs escolhem o próprio horário pelo link
+  data.secoes.push({ id: "sinsc", nome: "FEIRA DE NATAL", operacao: { de: "2026-12-04", ate: "2026-12-31", ini: "15:00", fim: "01:00", local: "", obs: "" } });
+  data.postos.push({ id: "pinsc", secao: "sinsc", nome: "PRAÇA DA FEIRA", vagas: { t1: 0, t2: 0, t3: 0, t4: 0 }, de: "2026-12-04", ate: "2026-12-31" });
+  const vagas = ["2026-12-04", "2026-12-05", "2026-12-06", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-29", "2026-12-30", "2026-12-31"].map((dia, i) => ({ id: `vi${i + 1}`, dia, posto: "pinsc", hs: [["15:00", "01:00"], ["19:00", "01:00"]], qtd: 3 }));
+  data.inscricoes = [{ id: "insc1", nome: "FEIRA DE NATAL", texto: "Apresentar-se na sede 15 minutos antes.", chave: "exemplo", aberta: true, secao: "sinsc", regras: { cancela: 5, cancelaUn: "dias" }, vagas }];
+  data._versao++;
+  const p = data.inscricoes[0], quando = Date.parse("2026-11-25T14:20:00-03:00"), jaEm = []; // alguns já inscritos, pelas mesmas regras
+  for (const [i, quantos] of [[0, 3], [1, 2], [2, 1]]) for (const g of data.gms) { if (inscInscritos(data, vagas[i]).length >= quantos) break; if (g.ativo !== false && !data.ocorrencias.some((o) => o.insc && o.gm === g.id) && !inscMotivo(data, p, vagas[i], 0, g, quando)) data.ocorrencias = inscAplicar(data, inscEntrar(data, p, vagas[i].id, 0, g, quando + jaEm.push(g.id) * 420000, `x90${jaEm.length}`).ops).ocorrencias; }
   data._versao++;
   return data;
 }

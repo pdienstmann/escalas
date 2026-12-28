@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Inscrição</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef1f5;color:#17212d;font:17px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:light}
+header{background:#10233f;color:#fff;border-bottom:3px solid #d9ae3c;padding:14px 16px;font-weight:700;font-size:1.15rem;overflow-wrap:anywhere}header small{display:block;font-weight:400;font-size:.9rem;opacity:.85}
+main{max-width:560px;margin:0 auto;padding:14px 14px 48px;display:grid;gap:12px}main>*{min-width:0}section{background:#fff;border:1px solid #d3dae3;border-radius:14px;padding:16px;display:grid;gap:12px}
+h1{font-size:1.2rem;margin:0}h2{font-size:1.05rem;margin:0}p{margin:0;overflow-wrap:anywhere}.m{color:#5a6778;font-size:.95rem}label{display:grid;gap:5px;font-weight:600}
+input{font:inherit;width:100%;min-height:50px;padding:10px 12px;border:1px solid #aab6c4;border-radius:10px;background:#fff;color:inherit}
+button{font:inherit;min-height:48px;border-radius:10px;border:1px solid #aab6c4;background:#fff;color:inherit;padding:10px 14px;cursor:pointer}
+.pri{background:#1b58b8;border-color:#1b58b8;color:#fff;font-weight:700}.sair{border-color:#c0474c;color:#8c1218}.link{border:0;background:none;color:#1b58b8;text-decoration:underline;padding:8px 0;min-height:44px}
+button:disabled{background:#f1f4f8;border-color:#d3dae3;color:#5a6778;cursor:default}button:focus-visible,input:focus-visible{outline:3px solid #8fb4ee;outline-offset:1px}
+#lista{display:grid;gap:6px;max-height:46vh;overflow:auto}#lista button{text-align:left;font-weight:700}
+.topo{display:flex;align-items:center;justify-content:space-between;gap:10px}.aviso{background:#fff6d6;border:1px solid #e5c65a;border-radius:10px;padding:10px 12px}.erro{background:#fde8e8;border:1px solid #e08a8a;color:#8c1218;border-radius:10px;padding:10px 12px;font-weight:600}.feito{background:#e2f3dc;border:1px solid #8cc084;color:#1d5a22;border-radius:10px;padding:10px 12px;font-weight:600}
+.minha{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;border-left:5px solid #2e7d32;background:#f0f8ed;border-radius:8px;padding:10px 12px}.minha small{color:#4b5968}.dia{padding:0;gap:0;overflow:hidden}.dia h2{background:#dfe8f5;padding:10px 16px;text-transform:capitalize}
+.vaga{padding:12px 16px;display:grid;gap:8px;border-top:1px solid #e3e8ee}.dia h2+.vaga{border-top:0}.vt{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.vt b{overflow-wrap:anywhere}.vt small{display:block;font-weight:400;color:#5a6778}.liv{white-space:nowrap;font-weight:700;color:#1d5a22}.liv.zero{color:#5a6778}
+.hs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.hs button{font-weight:700}.hs small{display:block;font-weight:400;font-size:.85rem}.hs .on{border:2px solid #1b58b8;background:#e8f0fc}.conf{background:#e8f0fc;border-radius:10px;padding:12px;display:grid;gap:10px}.duo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+details summary{cursor:pointer;color:#1b58b8;min-height:32px}ul{margin:4px 0 0;padding-left:20px}
+</style></head><body><header id="h">Inscrição</header><main id="m"><section><p>Carregando…</p></section></main>
+<script>
+(() => {
+const k = new URLSearchParams(location.search).get("k") || "", $ = (s) => document.querySelector(s), esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const norm = (t) => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+let demo = null; try { demo = window.parent !== window && window.parent.__inscDemo; } catch {} // no exemplo a página abre dentro do app, sem servidor
+const mem = { ler(c) { try { return localStorage.getItem(c) || ""; } catch { return ""; } }, por(c, v) { try { v ? localStorage.setItem(c, v) : localStorage.removeItem(c); } catch {} } };
+let ap = mem.ler("insc-aparelho"); if (!ap) { ap = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, "0")).join(""); mem.por("insc-aparelho", ap); }
+let gms = [], s = null, gm = "", sel = null, erro = "", feito = "", indo = false, uso = Date.now(), abertos = new Set();
+async function api(a, corpo) {
+  if (demo) return demo(a, corpo); const r = await fetch(`/inscricao/${a}${a.includes("?") ? "&" : "?"}k=${encodeURIComponent(k)}`, { headers: { "x-aparelho": ap, ...(corpo ? { "content-type": "application/json" } : {}) }, ...(corpo ? { method: "POST", body: JSON.stringify(corpo) } : {}) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.erro || "Não deu certo. Tente de novo."); return j;
+}
+const avisos = () => (erro ? `<p class="erro" role="alert">${esc(erro)}</p>` : feito ? `<p class="feito" role="status">✓ ${esc(feito)}</p>` : "");
+const cab = (p) => { $("#h").innerHTML = `${esc(p.nome)}<small>Inscrição · Guarda Municipal</small>`; document.title = p.nome; };
+function telaNome() {
+  s = null; $("#m").innerHTML = `<section><h1>Qual é o teu nome?</h1>${avisos()}<input id="q" type="search" placeholder="Digite e toque no teu nome" autocomplete="off" aria-label="Teu nome"><div id="lista"></div></section>`;
+  const lista = () => { const q = norm($("#q").value.trim()), l = gms.filter((g) => !q || norm(g.nome).includes(q)); $("#lista").innerHTML = l.map((g) => `<button data-gm="${esc(g.id)}">${esc(g.nome)}</button>`).join("") || `<p class="m">Nenhum nome com “${esc($("#q").value)}”. Confira se está escrito como na escala.</p>`; };
+  $("#q").oninput = lista; lista();
+}
+function tela() {
+  cab(s.pagina); const total = s.dias.reduce((n, d) => n + d.vagas.length, 0);
+  $("#m").innerHTML = `${avisos()}<section><div class="topo"><h1>${esc(s.gm.nome)}</h1><button class="link" data-a="trocar">Não sou eu</button></div>${s.pagina.texto ? `<p>${esc(s.pagina.texto)}</p>` : ""}${s.pagina.aviso ? `<p class="aviso">${esc(s.pagina.aviso)}</p>` : ""}
+    <details ${abertos.has("regras") ? "open" : ""} data-d="regras"><summary>Regras</summary><ul>${s.regras.map((r) => `<li>${esc(r)}</li>`).join("")}</ul></details></section>
+  ${s.minhas.length ? `<section><h2>Tuas inscrições</h2>${s.minhas.map((x) => `<div class="minha"><div><b>${esc(x.rot)} · ${esc(x.ini)} às ${esc(x.fim)}</b><br>${esc(x.local)}<br><small>${esc(x.prazo)}</small></div>${x.pode ? (sel?.sair === x.id ? "" : `<button class="sair" data-sair="${esc(x.id)}">Sair</button>`) : ""}${sel?.sair === x.id ? `<div class="conf" style="grid-column:1/-1"><p><b>Tirar o teu nome deste dia?</b> A vaga fica livre para outro colega.</p><div class="duo"><button data-a="nao">Não</button><button class="sair" data-a="sair-ok" ${indo ? "disabled" : ""}>Tirar meu nome</button></div></div>` : ""}</div>`).join("")}</section>` : ""}
+  ${s.dias.map((d) => `<section class="dia"><h2>${esc(d.rot)}</h2>${d.vagas.map((v) => `<div class="vaga"><div class="vt"><b>${esc(v.local)}${v.sub ? `<small>${esc(v.sub)}</small>` : ""}</b><span class="liv ${v.livres ? "" : "zero"}">${v.meu ? "✓ Inscrito" : v.livres ? `${v.livres} ${v.livres === 1 ? "vaga" : "vagas"}` : "Lotado"}</span></div>
+    ${v.meu ? "" : v.livres ? `<div class="hs">${v.hs.map((h, i) => `<button data-v="${esc(v.id)}" data-h="${i}" class="${sel?.v === v.id && sel.h === i ? "on" : ""}" ${h.motivo ? "disabled" : ""}>${esc(h.ini)} às ${esc(h.fim)}<small>${esc(h.motivo || h.dur)}</small></button>`).join("")}</div>` : ""}
+    ${sel?.v === v.id && v.hs[sel.h] && !v.hs[sel.h].motivo ? `<div class="conf"><p><b>${esc(d.rot)}, ${esc(v.hs[sel.h].ini)} às ${esc(v.hs[sel.h].fim)}</b><br>${esc(v.local)}<br><span class="m">${esc(v.hs[sel.h].prazo)}</span></p><div class="duo"><button data-a="nao">Voltar</button><button class="pri" data-a="entrar-ok" ${indo ? "disabled" : ""}>${indo ? "Enviando…" : "Confirmar"}</button></div></div>` : ""}
+    ${v.nomes.length ? `<details ${abertos.has(v.id) ? "open" : ""} data-d="${esc(v.id)}"><summary>${v.nomes.length === 1 ? "1 inscrito" : `${v.nomes.length} inscritos`}</summary><ul>${v.nomes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}</div>`).join("")}</section>`).join("")}
+  ${total ? "" : `<section><p>Nenhum dia aberto por enquanto.</p></section>`}`;
+}
+async function carregar(quieto) { try { const r = await api(`ver?gm=${encodeURIComponent(gm)}&v=${encodeURIComponent(quieto && s ? s.v : "")}`); if (r.igual) return; s = r; tela(); } catch (e) { if (!quieto) { erro = e.message; $("#m").innerHTML = `<section>${avisos()}<button data-a="de-novo">Tentar de novo</button></section>`; erro = ""; } } }
+async function mandar(corpo, ok) { indo = true; erro = feito = ""; tela(); try { s = await api("mudar", { gm, ...corpo }); feito = ok; sel = null; } catch (e) { erro = e.message; sel = null; indo = false; const m = erro; await carregar(); erro = m; } indo = false; tela(); scrollTo(0, 0); }
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b || indo || b.disabled) return; const a = b.dataset.a;
+  if (b.dataset.gm) { erro = feito = ""; sel = null; gm = b.dataset.gm; mem.por("insc-gm", gm); await carregar(); scrollTo(0, 0); return; }
+  if (b.dataset.v) { feito = erro = ""; const h = Number(b.dataset.h); sel = sel?.v === b.dataset.v && sel.h === h ? null : { v: b.dataset.v, h }; tela(); $(".conf")?.scrollIntoView({ block: "nearest" }); return; }
+  if (b.dataset.sair) { feito = erro = ""; sel = { sair: b.dataset.sair }; tela(); return; }
+  if (a === "nao") { sel = null; tela(); } else if (a === "de-novo") iniciar(); else if (a === "trocar") { erro = feito = ""; sel = null; gm = ""; mem.por("insc-gm", ""); telaNome(); }
+  else if (a === "entrar-ok") await mandar({ a: "entrar", vaga: sel.v, h: sel.h }, "Inscrição confirmada. Teu nome já está na escala."); else if (a === "sair-ok") await mandar({ a: "sair", vaga: sel.sair }, "Teu nome saiu deste dia.");
+});
+document.addEventListener("toggle", (e) => { const d = e.target.dataset?.d; if (d) e.target.open ? abertos.add(d) : abertos.delete(d); }, true);
+for (const e of ["pointerdown", "keydown", "scroll"]) document.addEventListener(e, () => { uso = Date.now(); }, { passive: true, capture: true });
+const atualizar = () => { if (s && !document.hidden && !indo && !sel && !erro && !feito) carregar(true); };
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { uso = Date.now(); feito = erro = ""; atualizar(); } });
+setInterval(() => { if (Date.now() - uso < 300000) { if (Date.now() - uso > 8000) feito = erro = ""; atualizar(); } }, 20000);
+async function iniciar() { try { const r = await api("nomes"); gms = r.gms; cab(r.pagina); gm = mem.ler("insc-gm"); if (gms.some((g) => g.id === gm)) await carregar(); else telaNome(); } catch (e) { $("#m").innerHTML = `<section><p class="erro">${esc(e.message)}</p></section>`; } }
+iniciar();
+})();
+</script></body></html>

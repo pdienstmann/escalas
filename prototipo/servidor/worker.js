@@ -5,11 +5,13 @@
 // - Histórico de alterações append-only (tabela eventos).
 import pagina from "./pagina.html";
 import paginaGm from "./g2-gm.html";
+import paginaInsc from "./inscricao-gm.html";
+import { inscAplicar, inscEntrar, inscSair, inscVisao } from "../inscricao.js";
 import { g2Aplicar, g2DoGm, g2Itens, g2Normal, g2NomePosto, g2EhVtr, G2_MATERIAIS } from "../g2.js";
-import { calcularDia } from "../engine.js";
+import { calcularDia, foraDoQuadro } from "../engine.js";
 
 const COLECOES = ["gms", "ocorrencias", "controle"];
-const DOCS = ["postos", "secoes", "equipes", "config", "requerimentos", "inspetores", "frota", "folgasSync"];
+const DOCS = ["postos", "secoes", "equipes", "config", "requerimentos", "inspetores", "frota", "folgasSync", "inscricoes"];
 const DIA_SEG = 60 * 60 * 24;
 const enc = new TextEncoder();
 
@@ -107,7 +109,7 @@ async function definirAcesso(env, sessao, corpo) {
 // e o texto livre de atestados e licenças.
 function estadoParaPerfil(r, perfil) {
   if (perfil === "escalante") return r;
-  const e = { ...r.estado, controle: r.estado.controle.filter((c) => c.tipo === "FECHADO").map((c) => ({ id: c.id, tipo: c.tipo, dia: c.dia, ...(c.cel ? { cel: c.cel } : {}) })), requerimentos: {}, folgasSync: {} }; // só quais dias foram finalizados
+  const e = { ...r.estado, controle: r.estado.controle.filter((c) => c.tipo === "FECHADO").map((c) => ({ id: c.id, tipo: c.tipo, dia: c.dia, ...(c.cel ? { cel: c.cel } : {}) })), requerimentos: {}, folgasSync: {}, inscricoes: [] }; // só quais dias foram finalizados
   e.ocorrencias = e.ocorrencias.map((o) => ["ATESTADO", "LICENCA"].includes(o.tipo) ? { id: o.id, tipo: o.tipo, gm: o.gm, de: o.de, ate: o.ate } : o);
   return { ...r, estado: e };
 }
@@ -138,12 +140,13 @@ async function lerRevisao(env) {
   return { bruto: v, numero: Number(String(v).split(":")[0]) };
 }
 async function lerEstado(env) {
-  const [regs, docs, rev] = await Promise.all([
-    env.DB.prepare("SELECT colecao, valor FROM registros ORDER BY rowid").all(),
-    env.DB.prepare("SELECT chave, valor FROM docs").all(),
-    lerRevisao(env),
-  ]);
-  const estado = { gms: [], ocorrencias: [], controle: [], postos: [], secoes: [], equipes: [], config: {}, requerimentos: {}, inspetores: {}, frota: [], folgasSync: {} };
+  // tudo na mesma transação: os dados lidos são exatamente os desta revisão, mesmo com gente salvando
+  const [regs, docs, rv] = await env.DB.batch([
+    env.DB.prepare("SELECT colecao, valor FROM registros ORDER BY rowid"),
+    env.DB.prepare("SELECT chave, valor FROM docs"),
+    env.DB.prepare("SELECT valor FROM meta WHERE chave = 'revisao'"),
+  ]), rev = { numero: Number(String(rv.results[0].valor).split(":")[0]) };
+  const estado = { gms: [], ocorrencias: [], controle: [], postos: [], secoes: [], equipes: [], config: {}, requerimentos: {}, inspetores: {}, frota: [], folgasSync: {}, inscricoes: [] };
   for (const r of regs.results) estado[r.colecao].push(JSON.parse(r.valor));
   for (const d of docs.results) estado[d.chave] = JSON.parse(d.valor);
   return { revisao: rev.numero, estado, vazio: !estado.gms.length };
@@ -206,6 +209,34 @@ async function rotaGm(req, env, url) {
   const p = data.postos.find((x) => x.id === corpo.posto); if (!p || g2EhVtr(p)) return json({ erro: "Escolha o posto." }, 400);
   if (!Array.isArray(corpo.mat) || !corpo.mat.some((m) => G2_MATERIAIS.includes(m))) return json({ erro: "Marque pelo menos um material." }, 400);
   return json(situacao((await g2Gravar(env, dia, [{ a: "marcar", dia, posto: p.id, fim: corpo.fim, gm, mat: corpo.mat, obs: corpo.obs }], g.nome, "gm")).linhas));
+}
+
+// ---------- INSCRIÇÕES ----------
+// Página dos GMs: sem senha, só pelo link com a chave de cada página (a escalante pode trocar). O GM escolhe o nome e se inscreve.
+// Cada aparelho tem um número sorteado; a escala guarda só o HMAC dele, para que só o mesmo aparelho possa tirar o nome.
+const inscPagina = (data, k) => (data.inscricoes || []).find((p) => p.chave && !p.apagada && iguais(p.chave, k));
+async function rotaInsc(req, env, url) {
+  const k = url.searchParams.get("k") || "", rota = url.pathname.slice("/inscricao".length).replace(/^\//, "");
+  let data = await estadoDaRevisao(env), p = k && inscPagina(data, k); const fora = "Este link não vale mais. Peça o novo para a escalante.";
+  if (!p) return rota ? json({ erro: fora }, 404) : new Response(`<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><p style='font:18px system-ui;padding:24px'>${fora}</p>`, { status: 404, headers: { "content-type": "text/html; charset=utf-8" } });
+  if (!rota) return new Response(paginaInsc, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY", "referrer-policy": "no-referrer", "x-robots-tag": "noindex" } });
+  const { hoje } = agoraBrasil(), acha = (id) => data.gms.find((g) => g.id === id && !foraDoQuadro(g, hoje)), ap = req.headers.get("x-aparelho") || "";
+  if (rota === "nomes") return json({ pagina: { nome: p.nome }, gms: data.gms.filter((g) => !foraDoQuadro(g, hoje)).map((g) => ({ id: g.id, nome: g.nome })).sort((a, b) => a.nome.localeCompare(b.nome)) });
+  const corpo = req.method === "POST" ? await req.json() : null, g = acha(String((corpo ? corpo.gm : url.searchParams.get("gm")) || "")); if (!g) return json({ erro: "GM não encontrado." }, 400);
+  const disp = /^[\w-]{16,64}$/.test(ap) ? (await assinar(`insc:${ap}`, env.SEGREDO)).slice(0, 16) : "";
+  const v = () => `${estadoGuardado.revisao}.${Math.floor(Date.now() / 600e3)}`, ver = (x) => ({ v: v(), ...inscVisao(data, p, x, Date.now(), disp) });
+  if (rota === "ver") return json(v() === url.searchParams.get("v") ? { igual: true } : ver(g));
+  if (rota !== "mudar" || !corpo) return json({ erro: "Não encontrado." }, 404);
+  if (!disp) return json({ erro: "Abre a página de novo pelo link, por favor." }, 400);
+  for (let t = 0; t < 10; t++) { // alguém salvou no meio: relê a escala e confere tudo de novo (a última vaga é de quem gravou primeiro)
+    if (t) { await new Promise((ok) => setTimeout(ok, Math.random() * 120 * t)); data = await estadoDaRevisao(env); p = inscPagina(data, k); if (!p) return json({ erro: fora }, 404); }
+    const rev = Number(data._versao.slice(1)), eu = acha(g.id); if (!eu) return json({ erro: "Fala com a escalante." }, 400);
+    const x = corpo.a === "sair" ? inscSair(data, p, String(corpo.vaga || ""), eu, Date.now(), disp) : inscEntrar(data, p, String(corpo.vaga || ""), Number(corpo.h) || 0, eu, Date.now(), "i" + crypto.randomUUID().slice(0, 13), { disp });
+    const r = await aplicarComando(env, { nome: `${g.nome} (inscrição)`, perfil: "escalante" }, { revisao: rev, cmd: "i" + crypto.randomUUID(), resumo: x.resumo, ops: x.ops, celulas: x.celulas });
+    if (r.status === 409) continue; if (r.status !== 200) return r;
+    data = { ...inscAplicar(data, x.ops), _versao: `r${rev + 1}` }; estadoGuardado = { revisao: rev + 1, estado: data }; return json(ver(eu));
+  }
+  return json({ erro: "Muita gente se inscrevendo ao mesmo tempo. Tenta de novo." }, 503);
 }
 
 // Sistema de Folgas (outro app da mesma conta): só leitura, e só quando o escalante pede.
@@ -307,6 +338,7 @@ export default {
     }
     if (url.pathname === "/sair") return new Response(null, { status: 303, headers: { location: "/login", "set-cookie": "sessao=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0" } });
     if (url.pathname === "/g2" || url.pathname.startsWith("/g2/")) { try { return await rotaGm(req, env, url); } catch (e) { return json({ erro: String(e?.message || "Tente de novo.").slice(0, 160) }, 400); } }
+    if (url.pathname === "/inscricao" || url.pathname.startsWith("/inscricao/")) { try { return await rotaInsc(req, env, url); } catch (e) { const m = String(e?.message || ""), nosso = e?.constructor === Error && m && !/D1_|SQL/.test(m); if (!nosso) console.error(e); return json({ erro: nosso ? m.slice(0, 200) : "Não deu certo. Tenta de novo." }, nosso ? 400 : 500); } }
     const sessao = await lerSessao(req, env);
     if (!sessao) return url.pathname.startsWith("/api/") ? json({ erro: "Entre novamente." }, 401) : Response.redirect(new URL("/login", url), 303);
 
