@@ -14,7 +14,7 @@ Edição direta no quadro, como planilha (clicar no horário ou no nome edita al
 Regras: reserva técnica é um posto que não gera furo e é a primeira opção para cobrir faltas (remanejar, sem HE); a alternância 12x36 vem de um único dia de referência configurável em Ajustes.
 
 ```bash
-node --test prototipo/engine.test.mjs prototipo/comando.test.mjs   # testes
+cd prototipo && npm test                # bateria completa (cerca de 1 minuto); ver testes/LEIAME.md
 node prototipo/build.mjs                # gera prototipo/escala-gm.html (arquivo único)
 ```
 

@@ -3168,7 +3168,7 @@ function diaVizinho(n) { // as setas pulam os dias que ainda não foram finaliza
 }
 // ações que quem só visualiza pode usar (navegar, buscar, imprimir)
 const LIVRES = new Set(["g2-dia", "g2-passo", "g2-turno", "g2-cont", "g2-mudar", "g2-outras", "g2-lista", "g2-abrir", "g2-hora", "g2-resp", "g2-resto", "g2-avulso", "g2-avulso-ok", "g2-tirar", "g2-mat", "g2-sug1", "g2-msg", "g2-zap", "g2-usando", "g2-usando-ok", "g2-dispensar", "g2-link", "g2-link-novo", "g2-copiar-link", "g2-sempre", "g2-sempre-todos", "g2-area", "g2-varea", "g2-nunca", "g2-ir", "inteira", "ver-modo", "ver-per", "cel-per", "imprimir-folha", "mb-abrir", "perfil-menu", "mb", "letra-nomes", "zoom", "folha-dia", "dica-ok", "dia", "ir-hoje", "imprimir", "letra", "busca-gm", "cmd-gm", "bg-escolher", "bg-limpar", "bg-mostrar", "pop-fechar", "so-furos", "mn-proxy", "mn-nova-aba", "mn-busca-gm", "ed-nada", "ver-todos", "lemb-todos", "perfil-sair", "fechar"]);
-const LIVRES_TRANCADA = /^(mu-|msg-|msgs-|fin-|tr-|ms-|desfazer$|abrir-ficha$|at-ir$|ir-dia$|ver-aviso)/; // o que não muda a escala
+const LIVRES_TRANCADA = /^(mu-|msg-|msgs-|fin-|tr-|ms-|desfazer$|abrir-ficha$|at-ir$|ir-dia$|ver-aviso|perfil-ver$|dica-todas$)/; // o que não muda a escala
 function bloqueadoParaPerfil(a) { return soVer() && !LIVRES.has(a) && !(editaFrota() && (a.startsWith("fr-") || a.startsWith("rv-") || a === "desfazer" || a === "refazer")); }
 const DOCS_SYNC = ["postos", "secoes", "equipes", "config", "requerimentos", "inspetores", "frota", "folgasSync"];
 const srv = { revisao: 0, foto: null, enviando: false, pendente: false, resumos: [], celulas: [], estado: "ok" };

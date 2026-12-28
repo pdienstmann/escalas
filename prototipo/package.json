@@ -1,0 +1,8 @@
+{
+  "name": "escala-gm-prototipo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node testes/rodar.mjs"
+  }
+}
