@@ -73,7 +73,7 @@ async function mandar(corpo, ok) { indo = true; erro = feito = ""; tela(); try {
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("button"); if (!b || indo || b.disabled) return; const a = b.dataset.a;
   if (b.dataset.gm) { erro = feito = ""; sel = null; gm = b.dataset.gm; mem.por("insc-gm", gm); await carregar(); scrollTo(0, 0); return; }
-  if (b.dataset.v) { feito = erro = ""; const v = b.dataset.v, h = Number(b.dataset.h), y = scrollY; if (marc.get(v) === h) marc.delete(v); else marc.set(v, h); tela(); scrollTo(0, y); $(`[data-v="${CSS.escape(v)}"][data-h="${h}"]`)?.focus({ preventScroll: true }); return; }
+  if (b.dataset.v) { feito = erro = ""; const v = b.dataset.v, h = Number(b.dataset.h), y = scrollY; if (marc.get(v) === h) marc.delete(v); else { if (s.umPorDia) for (const x of achaVaga(v).d.vagas) marc.delete(x.id); marc.set(v, h); } tela(); scrollTo(0, y); $(`[data-v="${CSS.escape(v)}"][data-h="${h}"]`)?.focus({ preventScroll: true }); return; }
   if (b.dataset.sair) { feito = erro = ""; sel = { sair: b.dataset.sair }; tela(); return; }
   if (a === "nao") { sel = null; tela(); } else if (a === "de-novo") iniciar(); else if (a === "nome") { erro = feito = ""; telaNome(); } else if (a === "painel") { if (s) tela(); else iniciar(); } else if (a === "limpar") { marc.clear(); tela(); }
   else if (a === "trocar") { erro = feito = ""; sel = null; gm = ""; mem.por("insc-gm", ""); marc.clear(); await carregar(); if (s) telaNome(); }

@@ -3,7 +3,7 @@ import {
   mesDe, mesSeguinte, fmtHm, fmtHoras, intervalo, sobrepoe, trabalhaNoDia, hm, planejarCobertura, vigente, TIPOS_REQ, montarSegmentos, lerFaixas, descreverSegmentos,
   limitarExtensao, cargoProprio, parseData, horasParaSugestao, postoAtivoEm, podeUmGm, viaturaDoInspetor, secaoOperacao, horarioEja, horarioProposto, pendencias, diaFinalizado, afastamentoNoDia, heDoDia, controleMes, previstaMes, horasDoMes, definirHoje, feriasNoMes, preferePorFerias, FERIAS_LONGAS
 } from "./engine.js";
-import { INSC_REGRAS, inscAplicar, inscDia, inscEntrar, inscInicio, inscInscritos, inscLivres, inscMotivo, inscRegras, inscSair, inscSituacao, inscTextoRegras, inscVisao } from "./inscricao.js";
+import { INSC_REGRAS, inscAplicar, inscDia, inscEntrar, inscInicio, inscInscritos, inscLivres, inscMotivo, inscTemLocal, inscRegras, inscSair, inscSituacao, inscTextoRegras, inscVisao } from "./inscricao.js";
 import { criarExemplo } from "./seed.js";
 import { interpretar, norm } from "./comando.js";
 import { G2_MATERIAIS, G2_AREAS, G2_PODE, g2Aplicar, g2AreasPosto, g2Nunca, g2Turno, g2DoTurno, g2PostoAvulso, g2SemResposta, g2Normal, g2Diferencas, g2EmServico, g2Gente, g2Itens, g2Lembretes, g2Mensagem, g2Retrato, g2Saidas, g2Sugerir, g2Viaturas } from "./g2.js";
@@ -1926,6 +1926,8 @@ function lembretesMes() {
   const faVtr = new Map();
   for (const d of semana) { const cd = calcularDia(data, d); for (const p of data.postos) { const fv = viaturaNaFrota(numeroDe(nomeNoDia(p, cd))); if (fv && fv.situacao !== "QAP" && !cd.fa.some((o) => o.posto === p.id) && cd.designacoes.some((x) => x.posto === p.id)) if (!faVtr.has(fv.prefixo)) faVtr.set(fv.prefixo, d); } }
   if (faVtr.size) li("🚓", `<b>${plural(faVtr.size, "Viatura parada", "Viaturas paradas")} na oficina, mas com gente escalada:</b> ${[...faVtr].map(([v, d]) => `${v}${d === ui.dia ? "" : ` (dia ${ddmm(d)})`}`).join(", ")}`, bt("ir-frota", "Ver viaturas"));
+  const sobra = inscPaginas().filter((p) => p.aberta).map((p) => [p, (p.vagas || []).filter((v) => semana.includes(v.dia) && v.dia >= hojeBase()).map((v) => [v.dia, inscLivres(data, v)]).filter(([, n]) => n)]).filter(([, l]) => l.length);
+  if (sobra.length) { const m = new Map(); for (const [, l] of sobra) for (const [d, n] of l) m.set(d, (m.get(d) || 0) + n); li("🙋", `<b>Inscrições com vaga sobrando</b> nos próximos dias: ${[...m].sort().map(([d, n]) => `${inscDia(d)} (${n})`).join(", ")}`, `<button class="btn mini" data-act="ir-insc" data-p="${sobra[0][0].id}">Ver</button>`); }
   const limbo = semPadrao(ui.dia);
   if (limbo.length) li("❓", `<b>${limbo.length} GM${plural(limbo.length, "", "s")} sem posto no padrão</b> (${plural(limbo.length, "não aparece", "não aparecem")} na escala): ${nomesAviso("limbo", limbo)}`, bt("ir-efetivo", "Resolver"));
   return `<section class="painel lembretes"><h3>Não esqueça</h3>${it.length ? `<ul>${it.join("")}</ul>` : `<p class="tudo-ok">✓ Nada pendente.</p>`}</section>`;
@@ -2137,7 +2139,7 @@ function vAjustes() {
 const EXEMPLOS = ["folga {A} 28/11", "férias {A} 1/12 a 30/12 req 1402", "he {A} hoje 19-01 vtr 1317 req 1504", "troca {A} por {B} 29/11", "remanejar {A} parcão amanhã", "fa vtr 1281 26/11 a 30/11"];
 // ---------- CHAMADOS PARA HORA EXTRA DE UM GM ----------
 // Tudo o que foi oferecido ou lançado (sem a HE fixa), para responder "para que dia eu chamei fulano?"
-const EST_CHAM = { oferecida: ["Sem resposta", "esp"], confirmou: ["Aceitou", "ok"], recusou: ["Recusou", "nao"], escalado: ["Na escala", "ok"], nada: ["Não respondeu", ""], saiu: ["Aceitou, mas saiu da escala", "nao"] };
+const EST_CHAM = { oferecida: ["Sem resposta", "esp"], confirmou: ["Aceitou", "ok"], recusou: ["Recusou", "nao"], escalado: ["Na escala", "ok"], inscrito: ["Se inscreveu", "ok"], nada: ["Não respondeu", ""], saiu: ["Aceitou, mas saiu da escala", "nao"] };
 function chamadosHE(gm) {
   const hj = hojeBase(), hes = data.ocorrencias.filter((o) => (o.tipo === "HE" || o.tipo === "BH_MAIS") && o.gm === gm), usadas = new Set(), l = [];
   for (const o of data.ocorrencias) if (o.tipo === "OFERTA") for (const x of o.gms || []) {
@@ -2147,14 +2149,14 @@ function chamadosHE(gm) {
     const y = h || o, aberta = x.estado === "oferecida" && !o.fechada && o.de >= hj;
     l.push({ dia: y.de, posto: y.posto, ini: y.ini, fim: y.fim, bh: h ? h.tipo === "BH_MAIS" : o.nat === "bh", em: x.em || o.criada || "", id: aberta ? o.id : "", of: o, estado: x.estado === "oferecida" ? (aberta ? "oferecida" : "nada") : x.estado === "confirmou" && !h ? "saiu" : x.estado });
   }
-  for (const h of hes) if (!usadas.has(h.id)) l.push({ dia: h.de, posto: h.posto, ini: h.ini, fim: h.fim, bh: h.tipo === "BH_MAIS", em: "", id: "", estado: "escalado" });
+  for (const h of hes) if (!usadas.has(h.id)) l.push({ dia: h.de, posto: h.posto, ini: h.ini, fim: h.fim, bh: h.tipo === "BH_MAIS", em: h.insc?.d ? h.insc.em : "", id: "", estado: h.insc?.d ? "inscrito" : "escalado" });
   return { prox: l.filter((x) => x.dia >= hj).sort((a, b) => a.dia.localeCompare(b.dia)), antes: l.filter((x) => x.dia < hj).sort((a, b) => b.dia.localeCompare(a.dia)) };
 }
 const quandoChamou = (em) => { const t = new Date(em); return !em || isNaN(t) ? "" : `chamado em ${String(t.getDate()).padStart(2, "0")}/${String(t.getMonth() + 1).padStart(2, "0")} às ${String(t.getHours()).padStart(2, "0")}:${String(t.getMinutes()).padStart(2, "0")}`; };
 function linhaChamado(gm, x) {
   const [t, c] = EST_CHAM[x.estado], fn = x.id && emVtr(x.posto) ? funcaoQueFalta(x.posto, x.dia, x.ini, x.fim) : "", bt = (e, rot, cls) => `<button class="btn mini ${cls}" data-act="of-resp" data-id="${x.id}" data-gm="${gm}" data-e="${e}"${e === "confirmou" && fn ? ` data-fn="${fn}"` : ""}>${rot}</button>`;
   return `<li><button class="ch-dia" data-act="vaga-quadro" data-dia="${x.dia}" data-posto="${x.posto}" title="Ver no quadro"><b>${ddmm(x.dia)}</b><small>${x.dia === hojeBase() ? "hoje" : SEMANA[diaSemana(x.dia)].slice(0, 3).toLowerCase()}</small></button>
-    <span class="ch-onde"><b>${esc(postoPorId(x.posto)?.nome || "")}</b><small>${[`${x.ini} às ${x.fim}`, x.bh && "banco de horas", quandoChamou(x.em)].filter(Boolean).join(" · ")}</small></span>
+    <span class="ch-onde"><b>${esc(postoPorId(x.posto)?.nome || "")}</b><small>${[`${x.ini} às ${x.fim}`, x.bh && "banco de horas", quandoChamou(x.em).replace("chamado", x.estado === "inscrito" ? "se inscreveu" : "chamado")].filter(Boolean).join(" · ")}</small></span>
     <span class="ch-st"><b class="hr-s ${c}">${t}</b>${x.id && !somenteLeitura() ? `<span class="ch-bts">${bt("confirmou", "✓ Aceitou", "of-sim")}${bt("recusou", "Recusou", "")}</span>` : ""}</span></li>`;
 }
 // max = quantos dos que já passaram aparecem
@@ -2786,8 +2788,17 @@ function popNovo(s) {
 }
 // complemento (área / finalidade) do posto naquele dia: o do dia, se houver, senão o do cadastro
 const subNoDia = (p, cd) => { const a = cd?.ajustesPosto?.get(p.id)?.area; return a ? a.sub : p.sub || ""; };
-const postoDoDia = (p, dia) => postoAtivoEm(p, dia);
-const opNoDia = (s, dia) => !s.operacao || (s.operacao.de <= dia && dia <= s.operacao.ate);
+// O local criado por uma inscrição só aparece nos dias em que tem vaga aberta ou alguém escalado
+let cacheUso = {};
+function usoInscricao() {
+  if (cacheUso.d === data && cacheUso.v === data._versao && cacheUso.o === data.ocorrencias) return cacheUso.m;
+  const secs = new Set((data.inscricoes || []).map((x) => x.secao).filter(Boolean)), m = new Map(data.postos.filter((p) => secs.has(p.secao) && !Object.values(p.vagas || {}).some(Boolean)).map((p) => [p.id, new Set()]));
+  for (const x of inscPaginas()) for (const v of x.vagas || []) m.get(v.posto)?.add(v.dia);
+  for (const o of m.size ? data.ocorrencias : []) if (o.posto && m.has(o.posto)) diasDe(o, m.get(o.posto));
+  cacheUso = { d: data, v: data._versao, o: data.ocorrencias, m, secs }; return m;
+}
+const postoDoDia = (p, dia) => { if (!postoAtivoEm(p, dia)) return false; const u = usoInscricao().get(p.id); return !u || u.has(dia); };
+const opNoDia = (s, dia) => !s.operacao || (s.operacao.de <= dia && dia <= s.operacao.ate && (usoInscricao(), !cacheUso.secs.has(s.id) || data.postos.some((p) => p.secao === s.id && postoDoDia(p, dia))));
 const textoOp = (o) => `${o.local ? `${o.local} · ` : ""}${o.de === o.ate ? ddmm(o.de) : `${ddmm(o.de)} a ${ddmm(o.ate)}`} · ${o.ini}–${o.fim}`;
 // ---------- BUSCAR GM ----------
 // Onde o GM está no dia (ou por que não está), o padrão dele, horas e folgas do mês
@@ -3325,11 +3336,11 @@ function vInscricoes() {
   if (!p) return `${topo}<section class="painel in-vazio"><h2>Deixe os GMs se inscreverem sozinhos</h2><ol><li>Coloque o dia, o horário, o local e as vagas.</li><li>Mande o link no grupo.</li><li>Cada GM vê o painel com todos os dias, escolhe o horário e já entra na escala.</li></ol></section>`;
   const agora = inscAgora(), sit = inscSituacao(p, agora), vs = [...(p.vagas || [])].sort((a, b) => a.dia.localeCompare(b.dia) || a.hs[0][0].localeCompare(b.hs[0][0])), hj = hojeBase(), abertas = p.aberta, r = inscRegras(p);
   const ins = vs.map((v) => [v, inscInscritos(data, v)]), total = vs.reduce((n, v) => n + v.qtd, 0), cheias = ins.reduce((n, [, l]) => n + l.length, 0), passadas = ins.filter(([v]) => v.dia < hj).length;
-  const linha = ([v, l], i, arr) => { const pt = postoPorId(v.posto), livres = inscLivres(data, v), novoDia = i === 0 || arr[i - 1][0].dia !== v.dia;
-    return `<tr class="${novoDia ? "in-dia" : ""} ${v.dia < hj ? "passou" : ""}" data-v="${v.id}"><th scope="row">${novoDia ? `<button class="link" data-act="ir-dia" data-dia="${v.dia}" title="Abrir este dia no quadro">${esc(inscDia(v.dia))}</button>` : ""}</th>
-      <td class="in-loc"><b>${esc(pt?.nome || "Local excluído")}</b><span class="hr">${v.hs.map((h) => `${h[0]}–${h[1]}`).join(" ou ")}</span></td>
+  const linha = ([v, l], i, arr) => { const pt = postoPorId(v.posto), sem = !inscTemLocal(data, v), livres = inscLivres(data, v), novoDia = i === 0 || arr[i - 1][0].dia !== v.dia;
+    return `<tr class="${novoDia ? "in-dia" : ""} ${v.dia < hj ? "passou" : ""}" data-v="${v.id}"><th scope="row">${novoDia ? `<button class="link" data-act="ir-dia" data-dia="${v.dia}" title="Abrir este dia no quadro">${esc(inscDia(v.dia))}</button>${v.dia >= hj && diaFinalizado(data, v.dia) ? `<small class="meta">finalizado: ninguém mais entra</small>` : ""}` : ""}</th>
+      <td class="in-loc"><b>${esc(pt?.nome || "Local excluído")}</b>${sem ? `<small class="in-sem">saiu da escala: os GMs não veem esta vaga</small>` : ""}<span class="hr">${v.hs.map((h) => `${h[0]}–${h[1]}`).join(" ou ")}</span></td>
       <td class="in-qtd"><b class="${livres ? "" : "cheia"}">${l.length}</b> de <input type="number" min="${Math.max(1, l.length)}" max="99" value="${v.qtd}" data-inqtd="${v.id}" aria-label="Vagas em ${esc(inscDia(v.dia))}, ${esc(pt?.nome || "")}"></td>
-      <td class="in-gms">${l.map((x) => `<button class="in-gm" data-act="in-gm" data-v="${v.id}" data-gm="${x.gm}" title="${x.ini}–${x.fim}${x.em ? ` · ${ddmm(new Date(Date.parse(x.em) - 108e5).toISOString().slice(0, 10))} às ${new Date(Date.parse(x.em) - 108e5).toISOString().slice(11, 16)}` : ""}">${esc(nomeGm(x.gm))}${v.hs.length > 1 ? ` <small>${x.ini}</small>` : ""}</button>`).join("")}${v.dia >= hj && livres ? `<button class="link in-por" data-act="in-por" data-v="${v.id}">+ pôr GM</button>` : ""}${!livres && l.length < v.qtd ? `<span class="meta">coberta no quadro</span>` : ""}</td>
+      <td class="in-gms">${l.map((x) => `<button class="in-gm" data-act="in-gm" data-v="${v.id}" data-gm="${x.gm}" title="${x.ini}–${x.fim}${x.em ? ` · ${ddmm(new Date(Date.parse(x.em) - 108e5).toISOString().slice(0, 10))} às ${new Date(Date.parse(x.em) - 108e5).toISOString().slice(11, 16)}` : ""}">${esc(nomeGm(x.gm))}${v.hs.length > 1 ? ` <small>${x.ini}</small>` : ""}${x.posto !== v.posto ? ` <small>→ ${esc(postoPorId(x.posto)?.nome || "")}</small>` : ""}</button>`).join("")}${v.dia >= hj && livres && !sem ? `<button class="link in-por" data-act="in-por" data-v="${v.id}">+ pôr GM</button>` : ""}${!livres && l.length < v.qtd ? `<span class="meta">coberta no quadro</span>` : ""}</td>
       <td><button class="ic" data-act="in-vaga" data-v="${v.id}" aria-label="Opções da vaga" title="Fechar ou tirar esta vaga">⋯</button></td></tr>`; };
   const vis = ins.filter(([v]) => ui.insc.passadas || v.dia >= hj);
   const nAdd = ui.insc.add ?? !vs.length;
@@ -3337,13 +3348,13 @@ function vInscricoes() {
   <section class="painel in-cab"><div class="in-t"><label>Nome <input id="in-nome" value="${esc(p.nome)}" maxlength="50"></label></div>
     <div class="in-st"><span class="in-sel ${INSC_SIT[sit][1]}">${INSC_SIT[sit][0]}</span><span class="meta">${vs.length ? `${cheias} de ${total} vagas preenchidas${abertas ? "" : ". Os GMs ainda não conseguem se inscrever"}` : "Coloque o primeiro dia aqui embaixo"}</span>
       <span class="in-bts">${abertas ? `<button class="btn pri" data-act="in-zap">Mandar no WhatsApp</button><button class="btn" data-act="in-ver">Ver o painel</button>` : vs.length ? `<button class="btn pri" data-act="in-abrir">Abrir inscrições</button>` : ""}<button class="ic" data-act="in-mais" aria-label="Mais opções" title="Mais opções">⋯</button></span></div></section>
-  <details class="painel in-add" data-ind="add" ${nAdd ? "open" : ""}><summary>+ Colocar um dia</summary>${inscFormHtml(p)}</details>
+  <details class="painel in-add" data-ind="add" ${nAdd ? "open" : ""}><summary>${ui.insc.edit ? "Corrigir a vaga" : "+ Colocar um dia"}</summary>${inscFormHtml(p)}</details>
   ${vs.length ? `<section class="painel in-lista">${passadas ? `<button class="link" data-act="in-passadas">${ui.insc.passadas ? "Esconder" : "Mostrar"} ${passadas} ${plural(passadas, "vaga que já passou", "vagas que já passaram")}</button>` : ""}<table class="in-tab"><thead><tr><th>Dia</th><th>Local e horário</th><th>Vagas</th><th>Inscritos</th><th></th></tr></thead><tbody>${vis.map(linha).join("") || `<tr><td colspan="5" class="meta">Nenhum dia daqui para a frente.</td></tr>`}</tbody></table></section>` : ""}
   <details class="painel in-reg" data-ind="reg" ${ui.insc.reg ? "open" : ""}><summary>Regras e recado <span class="meta">${esc(inscTextoRegras(p, agora).join(" · "))}</span></summary><label class="in-rec">Recado para os GMs <input id="in-texto" value="${esc(p.texto || "")}" maxlength="240" placeholder="opcional: apresentar-se na sede 15 min antes"></label>${inscRegrasHtml(r)}</details>
   <datalist id="in-gms">${data.gms.filter((g) => g.ativo !== false).map((g) => `<option value="${esc(g.nome)}">`).join("")}</datalist>`;
 }
 const inscEscolhidos = (f) => (f.varios ? f.dias : f.dia ? [f.dia] : []).filter((x) => x >= hojeBase());
-const inscBotao = (f) => { const l = inscEscolhidos(f), v = `${f.qtd} ${plural(f.qtd, "vaga", "vagas")}`; return !l.length ? "Escolha o dia" : `Colocar ${v} em ${l.length === 1 ? inscDia(l[0]) : `${l.length} dias`}`; };
+const inscBotao = (f) => { if (ui.insc.edit) return "Salvar a correção"; const l = inscEscolhidos(f), v = `${f.qtd} ${plural(f.qtd, "vaga", "vagas")}`; return !l.length ? "Escolha o dia" : `Colocar ${v} em ${l.length === 1 ? inscDia(l[0]) : `${l.length} dias`}`; };
 function inscFormHtml(p) { // um dia por vez; vários dias e repetição só para quem pedir
   const f = inscForm(), hj = hojeBase(), ds = diasDoMes(f.mes), tem = new Set((p.vagas || []).map((v) => v.dia)), n = f.dias.length;
   return `<div class="in-form ${f.varios ? "varios" : ""}">${f.varios ? `<section class="in-cal"><h3>Dias</h3><div class="in-mes"><button class="ic" data-act="in-mes" data-n="-1" aria-label="Mês anterior" ${f.mes <= mesDe(hj) ? "disabled" : ""}>‹</button><b>${nomeMes(f.mes)}</b><button class="ic" data-act="in-mes" data-n="1" aria-label="Próximo mês">›</button></div>
@@ -3352,8 +3363,8 @@ function inscFormHtml(p) { // um dia por vez; vários dias e repetição só par
     : `<section><h3>Dia</h3><input type="date" data-inf="dia" value="${f.dia}" min="${hj}" aria-label="Dia"><button class="link" data-act="in-varios">Vários dias ou repetir…</button></section>`}
     <section><h3>Horário</h3>${f.hs.map((h, i) => `<div class="in-h">${i ? `<span>ou</span>` : ""}<input type="time" data-inh="${i}|0" value="${h[0]}" aria-label="Início"><span>às</span><input type="time" data-inh="${i}|1" value="${h[1]}" aria-label="Fim">${i ? `<button class="ic" data-act="in-h-tirar" data-i="${i}" aria-label="Tirar este horário">×</button>` : ""}</div>`).join("")}${f.hs.length < 5 ? `<button class="link" data-act="in-h-mais">+ outro horário, para o GM escolher</button>` : ""}</section>
     <section class="in-onde"><h3>Local</h3><input data-inf="local" list="in-locais" value="${esc(f.local)}" maxlength="60" placeholder="ex.: PRAÇA DO IMIGRANTE" autocomplete="off" aria-label="Local"><datalist id="in-locais">${inscLocais(p).map(([, x]) => `<option value="${esc(x)}">`).join("")}</datalist><p class="meta" id="in-dloc">${inscDicaLocal(p, f.local)}</p></section>
-    <section><h3>Vagas</h3><div class="in-stp"><button class="ic" data-act="in-n" data-n="-1" aria-label="Menos uma vaga">−</button><b>${f.qtd}</b><button class="ic" data-act="in-n" data-n="1" aria-label="Mais uma vaga">+</button></div></section>
-    <button class="btn pri in-ok" data-act="in-add" ${inscEscolhidos(f).length ? "" : "disabled"}>${inscBotao(f)}</button></div>`;
+    <section><h3>Vagas</h3><div class="in-stp"><button class="ic" data-act="in-n" data-n="-1" aria-label="Menos uma vaga">−</button><input type="number" data-inf="qtd" value="${f.qtd}" min="1" max="99" inputmode="numeric" aria-label="Quantas vagas"><button class="ic" data-act="in-n" data-n="1" aria-label="Mais uma vaga">+</button></div></section>
+    <button class="btn pri in-ok" data-act="in-add" ${ui.insc.edit ? `style="margin:0"` : ""} ${inscEscolhidos(f).length ? "" : "disabled"}>${inscBotao(f)}</button>${ui.insc.edit ? `<button class="link" data-act="in-corr-nao">Cancelar</button>` : ""}</div>`;
 }
 function inscRegrasHtml(r) { // cada regra é uma escolha pronta; valor fora da lista continua aparecendo
   const dias = (n) => `${n} ${plural(n, "dia", "dias")}`, hr = (n) => (n >= 48 && n % 24 === 0 ? dias(n / 24) : `${n} ${plural(n, "hora", "horas")}`), sel = (k, atual, ops) => `<select data-inr="${k}">${(ops.some(([v]) => v === atual) ? ops : [...ops, [atual, k === "maxPessoa" ? `até ${atual}` : k === "maxSeguidas" ? `até ${atual}h` : `até ${atual.startsWith?.("d") ? dias(Number(atual.slice(1))) : hr(Number(String(atual).replace(/\D/g, "")))} antes`]]).map(([v, t]) => `<option value="${esc(v)}" ${v === atual ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
@@ -3403,29 +3414,32 @@ function inscAcao(a, el) {
     case "in-h-tirar": f.hs.splice(Number(d.i), 1); render(); return;
     case "in-add": { const dias = inscEscolhidos(f), hs = f.hs.filter((h) => h[0] || h[1]), qtd = f.qtd;
       if (!dias.length) return void toast("Escolha um dia de hoje em diante."); if (!hs.length || hs.some((h) => !h[0] || !h[1] || h[0] === h[1])) return void toast("Complete o horário."); if (!f.local.trim()) { toast("Diga onde vai ser."); $("[data-inf=local]")?.focus(); return; }
-      const exist = inscAcha(p, f.local), novos = dias.filter((dia) => !(p.vagas || []).some((x) => x.dia === dia && x.posto === exist && JSON.stringify(x.hs) === JSON.stringify(hs)));
-      if (!novos.length) return void toast("Esses dias já têm esse horário nesse local."); ui.insc.add = true;
-      inscMudar(`${p.nome}: ${qtd} ${plural(qtd, "vaga", "vagas")} em ${novos.length === 1 ? inscDia(novos[0]) : `${novos.length} dias`}`, (x) => { const id = exist || inscLocal(x, novos, f); inscEsticar(x, id, novos); novos.forEach((dia, i) => x.vagas.push({ id: `v${novoId()}${i}`, dia, posto: id, hs: hs.map((h) => [...h]), qtd })); f.dias = []; }); render(); return; }
+      const edit = ui.insc.edit, exist = inscAcha(p, f.local); if (edit && inscInscritos(data, { id: edit }).length) { ui.insc.edit = ""; render(); return void toast("Alguém acabou de se inscrever nesta vaga. Tire o nome antes de corrigir."); }
+      const novos = dias.filter((dia) => !(p.vagas || []).some((x) => x.id !== edit && x.dia === dia && x.posto === exist && JSON.stringify(x.hs) === JSON.stringify(hs)));
+      if (!novos.length) return void toast("Esses dias já têm esse horário nesse local."); ui.insc.add = true; ui.insc.edit = "";
+      inscMudar(edit ? `${p.nome}: vaga corrigida, agora em ${novos.length === 1 ? inscDia(novos[0]) : `${novos.length} dias`}` : `${p.nome}: ${qtd} ${plural(qtd, "vaga", "vagas")} em ${novos.length === 1 ? inscDia(novos[0]) : `${novos.length} dias`}`, (x) => { if (edit) x.vagas = x.vagas.filter((y) => y.id !== edit); const id = exist || inscLocal(x, novos, f); inscEsticar(x, id, novos); novos.forEach((dia, i) => x.vagas.push({ id: `v${novoId()}${i}`, dia, posto: id, hs: hs.map((h) => [...h]), qtd })); f.dias = []; }); render(); return; }
     case "in-gm": abrirMenu([{ t: `Tirar ${nomeGm(d.gm)} deste dia`, act: "in-gm-tirar", d: { v: d.v, gm: d.gm } }, { t: "Ver ficha", act: "abrir-ficha", d: { gm: d.gm } }], r.left, r.bottom + 2, el, {}); return;
     case "in-gm-tirar": fecharMenu(); mudar(`${nomeGm(d.gm)} saiu da inscrição de ${ddmm(v.dia)}`, () => { data.ocorrencias = data.ocorrencias.filter((o) => !(o.insc?.v === d.v && o.gm === d.gm)); }); return;
     case "in-por": { const td = el.closest("td"); el.outerHTML = `<span class="in-novo"><input list="in-gms" data-inpor="${d.v}" placeholder="nome do GM" aria-label="Nome do GM">${v.hs.length > 1 ? `<select aria-label="Horário">${v.hs.map((h, i) => `<option value="${i}">${h[0]}–${h[1]}</option>`).join("")}</select>` : ""}<button class="btn mini" data-act="in-por-ok" data-v="${d.v}">Pôr</button></span>`; td.querySelector("input").focus(); return; }
     case "in-por-ok": { const cx = el.closest(".in-novo"), g = data.gms.find((x) => norm(x.nome) === norm(cx.querySelector("input").value.trim()) && x.ativo !== false), h = Number(cx.querySelector("select")?.value || 0); if (!g) return void toast("Escolha um nome da lista.");
       if (inscInscritos(data, v).some((x) => x.gm === g.id)) return void toast(`${g.nome} já está nesta vaga.`); const m = inscMotivo(data, { ...p, aberta: true, regras: { ...inscRegras(p), abre: "", fecha: "", antecede: 0 } }, v, h, g, Math.min(inscAgora(), inscInicio(v.dia, ...v.hs[h])));
       const x = inscEntrar(data, p, v.id, h, g, inscAgora(), novoId(), { forcar: true }); mudar(`${g.nome} inscrito em ${ddmm(v.dia)}${m ? `. Atenção, pela regra não poderia: ${m.toLowerCase()}` : ""}`, () => { data.ocorrencias = inscAplicar(data, x.ops).ocorrencias; }); return; }
-    case "in-vaga": { const n = inscInscritos(data, v).length; abrirMenu(n ? [{ t: "Não aceitar mais ninguém aqui", act: "in-vaga-fechar", d: { v: v.id } }, { t: "Tirar a vaga da página", sub: [{ t: `${n} ${plural(n, "inscrito continua", "inscritos continuam")} na escala`, act: "in-vaga-del", d: { v: v.id } }, { t: `Tirar também ${n} ${plural(n, "inscrito", "inscritos")} da escala`, act: "in-vaga-del", d: { v: v.id, gms: 1 } }] }] : [{ t: "Tirar esta vaga", act: "in-vaga-del", d: { v: v.id } }], r.right - 240, r.bottom + 2, el, {}); return; }
+    case "in-vaga": { const n = inscInscritos(data, v).length; abrirMenu(n ? [{ t: "Não aceitar mais ninguém aqui", act: "in-vaga-fechar", d: { v: v.id } }, { t: "Tirar a vaga da página", sub: [{ t: `${n} ${plural(n, "inscrito continua", "inscritos continuam")} na escala`, act: "in-vaga-del", d: { v: v.id } }, { t: `Tirar também ${n} ${plural(n, "inscrito", "inscritos")} da escala`, act: "in-vaga-del", d: { v: v.id, gms: 1 } }] }] : [{ t: "Corrigir dia, horário ou local", act: "in-corr", d: { v: v.id } }, { t: "Tirar esta vaga", act: "in-vaga-del", d: { v: v.id } }], r.right - 240, r.bottom + 2, el, {}); return; }
+    case "in-corr": fecharMenu(); Object.assign(ui.insc, { add: true, edit: v.id, f: { ...f, varios: false, dias: [], dia: v.dia, hs: v.hs.map((h) => [...h]), local: inscLocais(p).find(([x]) => x === v.posto)?.[1] || postoPorId(v.posto)?.nome || "", qtd: v.qtd } }); render(); $(".in-add")?.scrollIntoView({ block: "center" }); return;
+    case "in-corr-nao": ui.insc.edit = ""; ui.insc.f = null; render(); return;
     case "in-vaga-fechar": fecharMenu(); inscMudar(`${p.nome}: vaga de ${ddmm(v.dia)} fechada com quem já está`, (x) => { x.vagas.find((y) => y.id === d.v).qtd = Math.max(1, inscInscritos(data, v).length); }); return;
     case "in-vaga-del": fecharMenu(); inscMudar(`${p.nome}: vaga de ${ddmm(v.dia)} tirada`, (x) => { x.vagas = x.vagas.filter((y) => y.id !== d.v); if (d.gms) data.ocorrencias = data.ocorrencias.filter((o) => o.insc?.v !== d.v); }); return;
   }
 }
 function inscCampo(e) { // campos da tela de inscrições: o formulário fica guardado; nome, regras e vagas salvam ao sair do campo
   const el = e.target, d = el.dataset, muda = e.type === "change"; if (ui.view !== "inscricoes" || somenteLeitura()) return;
-  if (d.inf) { inscForm()[d.inf] = el.value; const x = $("#in-dloc"); if (x && d.inf === "local") x.textContent = inscDicaLocal(inscAtual(), el.value); const b = $("[data-act=in-add]"); if (b) { b.textContent = inscBotao(inscForm()); b.disabled = !inscEscolhidos(inscForm()).length; } return; }
+  if (d.inf) { inscForm()[d.inf] = d.inf === "qtd" ? Math.max(1, Math.min(99, Math.round(Number(el.value)) || 1)) : el.value; if (d.inf === "qtd" && muda) el.value = inscForm().qtd; const x = $("#in-dloc"); if (x && d.inf === "local") x.textContent = inscDicaLocal(inscAtual(), el.value); const b = $("[data-act=in-add]"); if (b) { b.textContent = inscBotao(inscForm()); b.disabled = !inscEscolhidos(inscForm()).length; } return; }
   if (d.inh) { const [i, k] = d.inh.split("|").map(Number); inscForm().hs[i][k] = el.value; return; }
   if (!muda) return; const p = inscAtual();
   if (el.id === "in-nome") { const n = el.value.trim().toUpperCase(); if (n && n !== p.nome) setTimeout(() => inscMudar(`Inscrição agora se chama ${n}`, (x) => { x.nome = n; const s = data.secoes.find((y) => y.id === x.secao); if (s) s.nome = n; })); else el.value = p.nome; return; }
   if (el.id === "in-texto") { setTimeout(() => inscMudar("Recado da inscrição mudado", (x) => { x.texto = el.value.trim(); })); return; }
   if (d.inqtd) { const v = p.vagas.find((x) => x.id === d.inqtd), n = Math.round(Number(el.value)), min = Math.max(1, inscInscritos(data, v).length); if (!(n >= min && n <= 99)) { toast(n < min ? `Já tem ${min} ${plural(min, "inscrito", "inscritos")}. Para diminuir, tire alguém antes.` : "O máximo é 99 vagas."); el.value = v.qtd; return; } setTimeout(() => inscMudar(`${p.nome}: ${n} ${plural(n, "vaga", "vagas")} em ${ddmm(v.dia)}`, (x) => { x.vagas.find((y) => y.id === v.id).qtd = n; })); return; }
-  if (d.inr) { const k = d.inr, t = el.type; ui.insc.reg = true; setTimeout(() => inscMudar(`Regra de ${p.nome} mudada`, (x) => { const r = (x.regras = { ...inscRegras(x) });
+  if (d.inr) { const k = d.inr, t = el.type, r0 = inscRegras(p); if (["abre", "fecha"].includes(k) && el.value) { const a = k === "abre" ? el.value : r0.abre, b = k === "fecha" ? el.value : r0.fecha; if (a && b && a >= b) { toast("Tem que fechar depois de abrir."); el.value = r0[k]; return; } } ui.insc.reg = true; setTimeout(() => inscMudar(`Regra de ${p.nome} mudada`, (x) => { const r = (x.regras = { ...inscRegras(x) });
     if (k === "sair") { r.cancela = el.value === "nao" ? null : Number(el.value.slice(1)); r.cancelaUn = el.value[0] === "h" ? "horas" : "dias"; } else r[k] = t === "checkbox" ? el.checked : ["antecede", "maxPessoa", "maxSeguidas"].includes(k) ? Number(el.value) : el.value; })); }
 }
 if (typeof document !== "undefined") { document.addEventListener("input", inscCampo); document.addEventListener("change", inscCampo); document.addEventListener("toggle", (e) => { const k = e.target.dataset?.ind; if (k && ui.insc) ui.insc[k] = e.target.open; }, true); document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.dataset?.inpor) { e.preventDefault(); e.target.closest(".in-novo").querySelector("button").click(); } }); }
@@ -4508,7 +4522,7 @@ function escolherEditor(i) {
     } else lancarHE(X, vi, vf, ctx.posto, ctx.nat, reqEd);
     return;
   }
-  if (ehHeLancada(d)) { mudar(`Hora extra passou para ${nomeGm(X)}`, () => { data.ocorrencias.find((o) => o.id === d.origem).gm = X; }); return; }
+  if (ehHeLancada(d)) { mudar(`Hora extra passou para ${nomeGm(X)}`, () => { const o = data.ocorrencias.find((y) => y.id === d.origem); o.gm = X; if (o.insc) delete o.insc.d; }); return; }
   if (d.nat === "troca") { mudar(`Troca: agora ${nomeGm(X)} cobre ${nomeGm(d.titular)}`, () => { data.ocorrencias.find((o) => o.id === d.origem).substituto = X; }); return; }
   const T = nomeGm(d.gm), r = el.getBoundingClientRect();
   abrirMenu([
@@ -5305,7 +5319,7 @@ document.addEventListener("click", (e) => {
     case "conta-como": { const d = ui.menu?.des || (ui.pop && !$("#pop").hidden ? ui.pop.des : ed.modo ? ed.d : null), nat = el.dataset.nat; fecharMenu(); fecharPop(); fecharEditor(); if (d) contarComo(d, nat); return; }
     case "mn-remover-turno": { const d = ui.menu.des, t = el.dataset.turno; fecharMenu(); removerTurnoHE(d, t); return; }
     case "mn-remover-he": { const d = ui.menu.des; fecharMenu(); mudar(`Hora extra de ${nomeGm(d.gm)} removida`, () => { data.ocorrencias = data.ocorrencias.filter((o) => o.id !== d.origem); }); return; }
-    case "mn-drawer": { const d = ui.menu.des; fecharMenu(); ui.drawer = { tipo: "gm", gm: d.gm, acao: el.dataset.acao }; render(); if (el.dataset.acao === "lotacao") previaHorarioFixo(); return; }
+    case "mn-drawer": { const d = ui.menu.des; fecharMenu(); ui.drawer = { tipo: "gm", gm: d.gm, acao: el.dataset.acao, ...(ehHeLancada(d) ? { he: d.origem } : {}) }; render(); if (el.dataset.acao === "lotacao") previaHorarioFixo(); return; }
     case "mn-ficha": { const d = ui.menu.des; fecharMenu(); ui.gm = d.gm; ui.mes = mesDe(ui.dia); ui.view = "ficha"; ui.drawer = null; location.hash = "ficha"; render(); window.scrollTo(0, 0); return; }
     case "mn-req": { const r = el.dataset.req; fecharMenu(); ui.filtroLanc.req = r; ui.view = "lancamentos"; location.hash = "lancamentos"; render(); return; }
     case "msg-gm": copiarTexto(mensagemGm(el.dataset.dia, el.dataset.gm)); return;
@@ -5624,12 +5638,13 @@ document.addEventListener("click", (e) => {
       const s = data.secoes.find((x) => x.id === el.dataset.secao), ps = new Set(data.postos.filter((p) => p.secao === s.id).map((p) => p.id));
       const ocs = data.ocorrencias.filter((o) => ps.has(o.posto)), gms = new Set(ocs.filter((o) => o.gm).map((o) => o.gm));
       fecharMenu();
-      if (!confirm(`Excluir a operação ${s.nome}?\n\n${gms.size ? `${gms.size} GM(s) escalados nela voltam para onde estavam (remanejamentos e HE da operação são desfeitos).` : "Ninguém está escalado nela."}`)) return;
+      if (!confirm(`Excluir a operação ${s.nome}?\n\n${gms.size ? `${gms.size} GM(s) escalados nela voltam para onde estavam (remanejamentos e HE da operação são desfeitos).` : "Ninguém está escalado nela."}${inscPaginas().some((x) => (x.vagas || []).some((v) => ps.has(v.posto) && v.dia >= hojeBase())) ? "\n\nAs vagas dela também saem do painel de inscrições." : ""}`)) return;
       ui.drawer = null;
       mudar(`Operação ${s.nome} excluída${gms.size ? ` · ${gms.size} GM(s) voltaram ao lugar de origem` : ""}`, () => {
         data.ocorrencias = data.ocorrencias.filter((o) => !ps.has(o.posto));
         data.postos = data.postos.filter((p) => !ps.has(p.id));
         data.secoes = data.secoes.filter((x) => x !== s);
+        for (const x of data.inscricoes || []) { x.vagas = (x.vagas || []).filter((v) => !ps.has(v.posto)); if (x.secao === s.id) delete x.secao; }
       });
       return;
     }
@@ -6078,6 +6093,7 @@ document.addEventListener("click", (e) => {
     case "so-furos": fecharMenu(); ui.soFuros = el.closest("#menu") ? !ui.soFuros : true; render(); return;
     case "lemb-todos": { const k = el.dataset.k, a = (ui.lembAberto ||= new Set()); a.has(k) ? a.delete(k) : a.add(k); render(); return; }
     case "ir-efetivo": ui.view = "padroes"; (ui.padrao ||= { aba: "efetivo", mes: mesDe(ui.dia), desde: ui.dia }).aba = "efetivo"; ui.efetivo = { busca: "", so: "sem" }; location.hash = "padroes"; render(); return;
+    case "ir-insc": ui.insc = { p: el.dataset.p }; ui.view = "inscricoes"; location.hash = "inscricoes"; render(); return;
     case "ir-frota": ui.view = "frota"; location.hash = "frota"; render(); return;
 
     case "pend-abrir": fecharMenu(); ui.dia = el.dataset.dia; ui.mes = mesDe(ui.dia); ui.view = "quadro"; location.hash = "quadro"; abrirFuro(el.dataset.posto, el.dataset.turno); break;
@@ -6111,6 +6127,10 @@ document.addEventListener("click", (e) => {
     case "salvar-remanej": {
       const posto = $("#r-posto").value; if (!posto) { toast("Escolha para qual posto."); $("#r-posto").focus(); return; }
       if (!postoAtivoEm(postoPorId(posto), $("#r-de").value)) { toast(`${postoPorId(posto).nome} não está ativo nesse dia. Escolha outro posto.`); return; }
+      const rDe = $("#r-de").value, rAte = $("#r-ate").value || rDe, rFn = $("#r-fn").value.trim(); if (rAte < rDe) { toast("A data final é anterior à inicial."); return; }
+      // hora extra tem o posto no próprio lançamento: muda nele (o remanejamento só mexe no serviço normal)
+      const hes = data.ocorrencias.filter((o) => ["HE", "BH_MAIS"].includes(o.tipo) && o.gm === d.gm && o.de >= rDe && o.de <= rAte && (d.he ? o.id === d.he : true)), normal = calcularDia(data, ui.dia).designacoes.some((x) => x.gm === d.gm && !ehHeLancada(x));
+      if (hes.length && (d.he || !normal)) { mudar(`Hora extra de ${nomeGm(d.gm)} movida para ${postoPorId(posto).nome}`, () => { for (const o of hes) { o.posto = posto; if (rFn) o.funcao = rFn; else delete o.funcao; } ui.drawer = null; }); return; }
       mudar(`${nomeGm(d.gm)} remanejado para ${postoPorId(posto).nome}`, () => { data.ocorrencias.push({ id: novoId(), tipo: "REMANEJ", gm: d.gm, posto, funcao: $("#r-fn").value.trim(), de: $("#r-de").value, ate: $("#r-ate").value || $("#r-de").value }); ui.drawer = null; });
       break;
     }
@@ -6127,7 +6147,7 @@ document.addEventListener("click", (e) => {
       mudar(`${d.dias.length === 1 ? `Escala de ${ddmm(d.dias[0])} finalizada` : `${d.dias.length} dias finalizados`}: ${fmtHoras(min)} de hora extra`, () => { finalizar(d.dias, fora); ui.drawer = null; });
       return;
     }
-    case "tr-editar": ui.drawer = null; pedirEdicao(); return;
+    case "tr-editar": if (ui.drawer) { ui.drawer = null; render(); } pedirEdicao(); return;
     case "tr-trancar": liberados.delete(ui.dia); render(); toast(`Escala de ${ddmm(ui.dia)} trancada de novo`); return;
     case "fin-reabrir": {
       const dia = ui.dia;

@@ -259,7 +259,7 @@ export function criarExemplo() {
   data.inscricoes = [{ id: "insc1", nome: "FEIRA DE NATAL", texto: "Apresentar-se na sede 15 minutos antes.", chave: "exemplo", aberta: true, secao: "sinsc", regras: { cancela: 5, cancelaUn: "dias" }, vagas }];
   data._versao++;
   const p = data.inscricoes[0], quando = Date.parse("2026-11-25T14:20:00-03:00"), jaEm = []; // alguns já inscritos, pelas mesmas regras
-  for (const [i, quantos] of [[0, 3], [1, 2], [2, 1]]) for (const g of data.gms) { if (inscInscritos(data, vagas[i]).length >= quantos) break; if (g.ativo !== false && !data.ocorrencias.some((o) => o.insc && o.gm === g.id) && !inscMotivo(data, p, vagas[i], 0, g, quando)) data.ocorrencias = inscAplicar(data, inscEntrar(data, p, vagas[i].id, 0, g, quando + jaEm.push(g.id) * 420000, `x90${jaEm.length}`).ops).ocorrencias; }
+  for (const [i, quantos] of [[0, 3], [1, 2], [2, 1]]) for (const g of data.gms) { if (inscInscritos(data, vagas[i]).length >= quantos) break; if (g.ativo !== false && !data.ocorrencias.some((o) => o.insc && o.gm === g.id) && !inscMotivo(data, p, vagas[i], 0, g, quando)) data.ocorrencias = inscAplicar(data, inscEntrar(data, p, vagas[i].id, 0, g, quando + jaEm.push(g.id) * 420000, `x90${jaEm.length}`, { disp: "outro" }).ops).ocorrencias; }
   data._versao++;
   return data;
 }
