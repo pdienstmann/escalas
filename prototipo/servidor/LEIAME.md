@@ -21,7 +21,11 @@ Em Ajustes também há "ver como…", para o escalante conferir a tela de cada p
 
 ## Trocar a senha
 
-Painel da Cloudflare → Workers e Pages → `escala-gm-piloto` → Configurações → Variáveis e segredos → `SENHA` → editar.
+No app: nome no canto superior direito → **Trocar a senha**. Ali também se liga o "esqueci a senha": um Apps Script na conta
+Google da própria pessoa manda o link para o Gmail dela (o app mostra o código e os passos). A senha trocada pelo app fica como
+hash em `acessos` e vale no lugar do segredo `SENHA`; se o `SENHA` for mudado na Cloudflare depois, volta a valer o de lá.
+
+Sem acesso ao app nem ao e-mail: Painel da Cloudflare → Workers e Pages → `escala-gm-piloto` → Configurações → Variáveis e segredos → `SENHA` → editar.
 Ou: `echo -n 'nova-senha' | npx wrangler secret put SENHA`.
 Para derrubar todas as sessões abertas, troque também o `SEGREDO`.
 

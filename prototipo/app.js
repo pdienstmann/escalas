@@ -689,6 +689,7 @@ function vDrawer() {
   if (d.tipo === "gm") return drawerGm(d);
   if (d.tipo === "finalizar") return drawerFinalizar(d);
   if (d.tipo === "mini") return drawerMini(d);
+  if (d.tipo === "senha") return drawerSenha(d);
   if (d.tipo === "inscver") return `<div class="dw-head"><h2>Como o GM vê</h2><button class="ic" data-act="fechar" aria-label="Fechar">×</button></div><iframe id="in-quadro" title="Página do GM"></iframe>`;
   if (d.tipo === "gmnovo") return drawerGmNovo(d);
   if (d.tipo === "resetdia") return drawerResetDia(d);
@@ -3085,7 +3086,7 @@ function itensPerfil() {
   return [...(testandoPerfil() ? [mb("Voltar ao meu acesso", "perfil-sair"), { sep: true }] : []),
     ...(esca ? [{ t: "Ver como outro setor", sub: ["sala", "reserva", "inspetor", "logistica"].map((k) => mb(nomeSetor(k), "perfil-ver", { perfil: k })) }] : []),
     mb(`${document.documentElement.classList.contains("letra-grande") ? "✓ " : ""}Letra maior`, "letra"),
-    ...(esca ? [mb("Ajustes e acessos", "mb-nav", { v: "ajustes" })] : []),
+    ...(esca ? [mb("Ajustes e acessos", "mb-nav", { v: "ajustes" })] : []), ...(esca && SERVIDOR && !testandoPerfil() ? [mb("Trocar a senha", "mb-senha")] : []),
     ...(SERVIDOR ? [{ sep: true }, mb("Sair ou trocar de usuário", "mb-sair")] : [])];
 }
 const MENUS = [["escala", "Escala"], ["inserir", "Inserir"], ["exibir", "Exibir"], ["ferramentas", "Ferramentas"], ["ajuda", "Ajuda"]];
@@ -3435,6 +3436,31 @@ async function iniciarServidor() {
   document.querySelector(".exemplo .ficticio")?.remove(); // "dados fictícios" é só da demonstração
   try { await carregarDoServidor(); }
   catch { $("#main").innerHTML = `<div class="tela-centro"><p class="dica">Não consegui falar com o servidor. Verifique a internet e recarregue a página.</p></div>`; }
+}
+// Trocar a senha da escalante e ligar o "esqueci a senha" pelo Gmail (Apps Script na conta Google da própria pessoa)
+async function abrirSenha() { ui.drawer = { tipo: "senha" }; render(); try { const { corpo } = await api("/api/senha"); if (ui.drawer?.tipo === "senha") { Object.assign(ui.drawer, corpo, { pronto: true }); const e = $("#sn-gmail"); if (e) e.innerHTML = senhaGmail(ui.drawer); } } catch { /* fica com reticências */ } }
+function senhaGmail(d) {
+  if (!d.pronto) return "…";
+  if (d.correio && !d.refazer) return `<p>✓ Ligado. Se esquecer, toque em <b>esqueci a senha</b> na tela de entrada e o link chega no seu Gmail.</p><p><button class="link" data-act="sn-refazer">Ligar de novo ou trocar o Gmail</button></p>`;
+  return `<p>Para receber um link no Gmail se esquecer a senha. Faz uma vez só, de preferência no computador:</p><ol class="sn-passos">
+    <li><button class="btn" data-act="sn-copiar">Copiar o código</button></li>
+    <li>Abra <a href="https://script.new" target="_blank" rel="noopener">script.new</a> com o Gmail que vai receber o link. Apague o que estiver lá, cole o código e salve.</li>
+    <li>Toque em <b>Implantar → Nova implantação</b>. Na engrenagem, escolha <b>App da Web</b>.<br>Executar como: <b>Eu</b>. Quem pode acessar: <b>Qualquer pessoa</b>.</li>
+    <li>Toque em <b>Implantar</b> e autorize. Se o Google avisar que não verificou o app, toque em <b>Avançado</b> e continue: o app é seu.</li>
+    <li>Cole aqui o <b>URL do app da Web</b>:<div class="linha"><input id="sn-url" type="url" placeholder="https://script.google.com/…/exec" aria-label="URL do app da Web"><button class="btn pri" data-act="sn-ligar">Ligar e mandar teste</button></div></li></ol>`;
+}
+function drawerSenha(d) {
+  return `<div class="dw-head"><h2>Trocar a senha</h2><button class="ic" data-act="fechar" aria-label="Fechar">×</button></div><div class="dw-body sn">
+    <label>Senha atual <input id="sn-atual" type="password" autocomplete="current-password"></label><label>Nova senha <input id="sn-nova" type="password" autocomplete="new-password"></label><label>Repita a nova <input id="sn-nova2" type="password" autocomplete="new-password"></label>
+    <p class="dica">Quem mais usa a senha da escalante vai precisar entrar de novo com a nova.</p><button class="btn pri" data-act="sn-trocar">Trocar a senha</button>
+    <h3>Se esquecer a senha</h3><div id="sn-gmail">${senhaGmail(d)}</div></div>`;
+}
+async function senhaAcao(a, el) {
+  if (a === "sn-copiar") { copiarTexto(ui.drawer.codigo); return; } if (a === "sn-refazer") { ui.drawer.refazer = true; $("#sn-gmail").innerHTML = senhaGmail(ui.drawer); return; }
+  const v = (id) => $(id).value; let corpo; if (a === "sn-ligar") corpo = { correio: v("#sn-url").trim() || "vazio" }; else { corpo = { atual: v("#sn-atual"), nova: v("#sn-nova") }; if (corpo.nova.length < 6) return void toast("A nova senha precisa ter pelo menos 6 caracteres."); if (corpo.nova !== v("#sn-nova2")) return void toast("As duas senhas novas não são iguais."); }
+  el.disabled = true; try { const r = await api("/api/senha", { method: "POST", body: JSON.stringify(corpo) }); if (r.status !== 200) return void toast(r.corpo.erro || "Não deu certo. Tente de novo.");
+    if (a === "sn-ligar") { Object.assign(ui.drawer, { correio: true, refazer: false }); $("#sn-gmail").innerHTML = senhaGmail(ui.drawer); toast("Ligado. Mandei um e-mail de teste: confira a caixa de entrada."); } else { ui.drawer = null; render(); toast("Senha trocada."); }
+  } catch { /* sem internet */ } finally { el.disabled = false; }
 }
 // Acessos: uma senha por perfil, definida pelo escalante. A senha nunca volta para a tela (o servidor guarda só o hash).
 function painelAcessos() {
@@ -5143,6 +5169,7 @@ document.addEventListener("click", (e) => {
   const a = el.dataset.act;
   const d = ui.drawer;
   if (a !== "apagar" && a !== "pre-apagar") ui.confirmar = null;
+  if (a.startsWith("sn-")) { senhaAcao(a, el); return; }
   if (a.startsWith("in-")) { inscAcao(a, el); return; }
   switch (a) {
     case "dia": ui.dia = diaVizinho(Number(el.dataset.n)); ui.mes = mesDe(ui.dia); ui.drawer = null; ui.plano = null; render(); break;
@@ -5758,6 +5785,7 @@ document.addEventListener("click", (e) => {
       const ds = { ...el.dataset }, alvo = ui.menu?.alvo || document.body; fecharMenu(); const a = ds.a; delete ds.a; delete ds.act;
       if (a === "mb-nav") { if (ds.aba && ds.v === "lancamentos") (ui.lanc ||= { aba: "ferias", sel: [] }).aba = ds.aba; if (ds.aba && ds.v === "padroes") (ui.padrao ||= { aba: "impar", mes: mesDe(ui.dia), desde: ui.dia }).aba = ds.aba; location.hash = ds.v; if (ui.view === ds.v) render(); return; }
       if (a === "mb-cmd") { document.body.classList.add("cmd-aberto"); setTimeout(() => $("#cmd")?.focus(), 20); return; }
+      if (a === "mb-senha") { abrirSenha(); return; }
       if (a === "mb-sair") { location.href = "/sair"; return; }
       if (a === "mb-restaurar") { if (confirm("Apagar os seus lançamentos neste navegador e restaurar o exemplo?")) { try { localStorage.removeItem(CHAVE); } catch { /* ignora */ } data = criarExemplo(); desfazer.length = 0; refazer.length = 0; render(); toast("Dados de exemplo restaurados"); } return; }
       if (a === "imprimir-folha") { imprimirFolha(); return; }

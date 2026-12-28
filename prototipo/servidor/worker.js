@@ -43,8 +43,9 @@ async function lerSessao(req, env) {
     const s = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(corpo.replace(/-/g, "+").replace(/_/g, "/")), (ch) => ch.charCodeAt(0))));
     if (!(s.exp > Date.now())) return null;
     s.perfil = PERFIS[s.perfil] ? s.perfil : "escalante"; // sessões antigas (antes dos perfis) eram do escalante
-    if (s.perfil !== "escalante") { const a = await lerAcesso(env, s.perfil); if (!a || a.hash.slice(0, 12) !== s.ver) return null; } // senha trocada = sai
-    return s;
+    // senha trocada = sai (antes de recusar, confere no banco: a cópia na memória pode ser a antiga)
+    for (const novo of [false, true]) { if (novo) cacheAcesso.delete(s.perfil); const a = await (s.perfil === "escalante" ? senhaMestra(env) : lerAcesso(env, s.perfil)); if (s.perfil === "escalante" ? (a?.hash.slice(0, 12) || "") === (s.ver || "") : a && a.hash.slice(0, 12) === s.ver) return s; }
+    return null;
   } catch { return null; }
 }
 
@@ -76,8 +77,70 @@ async function hashSenha(senha, sal) {
   const k = await crypto.subtle.importKey("raw", enc.encode(senha), "PBKDF2", false, ["deriveBits"]);
   return b64u(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(sal), iterations: 100000 }, k, 256));
 }
+// Senha do escalante: a trocada pelo app fica como hash em "acessos" e vale no lugar do segredo SENHA. Se depois
+// alguém mudar o SENHA na Cloudflare, a marca não bate mais e volta a valer a de lá (é a saída de emergência).
+const marcaSenha = async (env) => (await assinar(`senha:${env.SENHA}`, env.SEGREDO)).slice(0, 12);
+async function senhaMestra(env, fresca) { if (fresca) cacheAcesso.delete("escalante"); const a = await lerAcesso(env, "escalante"); return a && a.sal.endsWith("." + await marcaSenha(env)) ? a : null; }
+async function ehEscalante(env, senha) { const a = await senhaMestra(env, true); return a ? iguais(await hashSenha(senha, a.sal), a.hash) : iguais(await assinar(senha, env.SEGREDO), await assinar(env.SENHA, env.SEGREDO)); }
+async function trocarSenha(env, nova, quem) { // devolve o erro, ou "" se trocou
+  if (nova.length < 6) return "A senha precisa ter pelo menos 6 caracteres."; if (nova.length > 100) return "Senha comprida demais.";
+  for (const p of Object.keys(PERFIS)) if (p !== "escalante") { const a = await lerAcesso(env, p); if (a && iguais(await hashSenha(nova, a.sal), a.hash)) return `Essa senha já é a de ${PERFIS[p].nome}. Use outra.`; }
+  await garantirTabela(env); const sal = `${b64u(crypto.getRandomValues(new Uint8Array(16)))}.${await marcaSenha(env)}`;
+  await env.DB.prepare("INSERT INTO acessos (perfil, hash, sal, atualizado, quem) VALUES ('escalante', ?, ?, ?, ?) ON CONFLICT (perfil) DO UPDATE SET hash = excluded.hash, sal = excluded.sal, atualizado = excluded.atualizado, quem = excluded.quem").bind(await hashSenha(nova, sal), sal, agora(), quem).run();
+  cacheAcesso.delete("escalante"); return "";
+}
+// "Esqueci a senha": um Apps Script da conta Google do dono manda o e-mail (só para ele mesmo; o endereço não fica aqui).
+const lerMeta = (env, k) => env.DB.prepare("SELECT valor FROM meta WHERE chave = ?").bind(k).first("valor");
+const gravarMeta = (env, k, v) => env.DB.prepare("INSERT INTO meta (chave, valor) VALUES (?, ?) ON CONFLICT (chave) DO UPDATE SET valor = excluded.valor").bind(k, v).run();
+const chaveCorreio = (env) => assinar("correio:v1", env.SEGREDO);
+const codigoCorreio = async (env) => `// Escala GM: manda para o MEU Gmail o link de trocar a senha. Não compartilhe este código.
+const CHAVE = "${await chaveCorreio(env)}";
+function doPost(e) {
+  const d = JSON.parse(e.postData.contents);
+  if (d.chave !== CHAVE) return ContentService.createTextOutput("negado");
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), d.assunto, d.texto, { name: "Escala GM" });
+  return ContentService.createTextOutput("ok");
+}
+`;
+async function mandarEmail(env, url, assunto, texto) { // devolve o erro, ou "" se mandou
+  try {
+    const r = await fetch(env.CORREIO_TESTE || url, { method: "POST", headers: { "content-type": "text/plain;charset=utf-8" }, body: JSON.stringify({ chave: await chaveCorreio(env), assunto, texto }), signal: AbortSignal.timeout(20000) }), t = (await r.text()).trim();
+    if (t === "ok") return ""; if (t === "negado") return "O código colado no Google não é o deste app. Copie e cole de novo, e implante uma nova versão.";
+    return "O Google não deixou o app usar o script. Confira se em “Quem pode acessar” está “Qualquer pessoa”.";
+  } catch { return "O Google não respondeu. Tente de novo em um minuto."; }
+}
+const versaoSenha = async (env) => { const a = await senhaMestra(env, true); return a ? a.hash : await marcaSenha(env); };
+const assinarTroca = async (env, exp) => assinar(`trocar-senha|${exp}|${await versaoSenha(env)}`, env.SEGREDO); // depois de trocar, o link não vale mais
+async function pedirTroca(env, url) {
+  const correio = await lerMeta(env, "correio"); if (!correio) return telaLogin("A recuperação pelo Gmail ainda não foi ligada.");
+  const t = Date.now(), [ult, dia, n] = String((await lerMeta(env, "correio_uso")) || "0|0|0").split("|").map(Number), hj = Math.floor(t / 864e5), q = dia === hj ? n : 0;
+  if (t - ult < 120000) return telaLogin("", "", "Já mandei um e-mail há pouco. Olhe a caixa de entrada e o spam."); if (q >= 8) return telaLogin("Muitos pedidos hoje. Tente amanhã.");
+  await gravarMeta(env, "correio_uso", `${t}|${hj}|${q + 1}`); const exp = t + 1200000;
+  const erro = await mandarEmail(env, correio, "Trocar a senha do Escala GM", `Alguém pediu para trocar a senha da escalante no Escala GM.\n\nPara criar uma nova, abra este link (vale por 20 minutos e uma vez só):\n${url.origin}/senha?t=${exp}.${await assinarTroca(env, exp)}\n\nSe não foi você, ignore: a senha continua a mesma.`);
+  return erro ? telaLogin(erro) : telaLogin("", "", "Pronto. Mandei o link para o Gmail cadastrado. Vale por 20 minutos.");
+}
+async function rotaSenha(req, env, url) {
+  const f = req.method === "POST" ? await req.formData() : null; if (url.pathname === "/senha/pedir") return f ? pedirTroca(env, url) : telaLogin();
+  const t = String((f ? f.get("t") : url.searchParams.get("t")) || ""), [exp, ass] = t.split("."); if (!ass || !(Number(exp) > Date.now()) || !iguais(ass, await assinarTroca(env, exp))) return telaLogin("Este link venceu ou já foi usado. Peça outro em “Esqueci a senha”.");
+  if (!f) return telaNovaSenha(t); const nova = String(f.get("nova") || ""); if (nova !== String(f.get("nova2") || "")) return telaNovaSenha(t, "As duas senhas não são iguais.");
+  const erro = await trocarSenha(env, nova, "e-mail"); return erro ? telaNovaSenha(t, erro) : telaLogin("", "", "Senha trocada. Entre com a nova.");
+}
+async function apiSenha(req, env, sessao) { // só o escalante, já dentro do app
+  if (req.method === "GET") return json({ correio: !!(await lerMeta(env, "correio")), codigo: await codigoCorreio(env) });
+  const c = await req.json();
+  if (c.correio !== undefined) {
+    const u = String(c.correio).trim(); if (!u) { await env.DB.prepare("DELETE FROM meta WHERE chave = 'correio'").run(); return json({ ok: true }); }
+    if (!/^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+|macros)\/s\/[\w-]+\/exec$/.test(u)) return json({ erro: "O endereço começa com https://script.google.com e termina com /exec." }, 400);
+    const erro = await mandarEmail(env, u, "Escala GM: recuperação ligada", "Deu certo! Se esquecer a senha, toque em “Esqueci a senha” na tela de entrada e o link chega neste e-mail."); if (erro) return json({ erro }, 400);
+    await gravarMeta(env, "correio", u); return json({ ok: true });
+  }
+  if (!(await ehEscalante(env, String(c.atual || "")))) return json({ erro: "A senha atual não está certa." }, 400);
+  const erro = await trocarSenha(env, String(c.nova || ""), sessao.nome); if (erro) return json({ erro }, 400);
+  const r = json({ ok: true }); r.headers.set("set-cookie", cookieSessao(await criarSessao(sessao.nome, env, "escalante", (await senhaMestra(env, true)).hash.slice(0, 12)))); return r;
+}
+const cookieSessao = (v) => `sessao=${v}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${30 * DIA_SEG}`;
 async function perfilDaSenha(env, senha) {
-  if (iguais(await assinar(senha, env.SEGREDO), await assinar(env.SENHA, env.SEGREDO))) return { perfil: "escalante", ver: "" };
+  if (await ehEscalante(env, senha)) return { perfil: "escalante", ver: (await senhaMestra(env))?.hash.slice(0, 12) || "" };
   for (const p of Object.keys(PERFIS)) {
     if (p === "escalante") continue;
     const a = await lerAcesso(env, p);
@@ -98,7 +161,7 @@ async function definirAcesso(env, sessao, corpo) {
   cacheAcesso.delete(perfil);
   if (!senha) { await env.DB.prepare("DELETE FROM acessos WHERE perfil = ?").bind(perfil).run(); return json({ ok: true }); }
   if (senha.length < 6) return json({ erro: "A senha precisa ter pelo menos 6 caracteres." }, 400);
-  if (iguais(await assinar(senha, env.SEGREDO), await assinar(env.SENHA, env.SEGREDO))) return json({ erro: "Use uma senha diferente da senha do escalante." }, 400);
+  if (await ehEscalante(env, senha)) return json({ erro: "Use uma senha diferente da senha do escalante." }, 400);
   for (const p of Object.keys(PERFIS)) if (p !== perfil && p !== "escalante") { const a = await lerAcesso(env, p); if (a && iguais(await hashSenha(senha, a.sal), a.hash)) return json({ erro: `Essa senha já é a de ${PERFIS[p].nome}. Use outra.` }, 400); }
   const sal = b64u(crypto.getRandomValues(new Uint8Array(16)));
   await env.DB.prepare("INSERT INTO acessos (perfil, hash, sal, atualizado, quem) VALUES (?, ?, ?, ?, ?) ON CONFLICT (perfil) DO UPDATE SET hash = excluded.hash, sal = excluded.sal, atualizado = excluded.atualizado, quem = excluded.quem")
@@ -116,7 +179,18 @@ function estadoParaPerfil(r, perfil) {
 
 // ---------- páginas ----------
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-function telaLogin(erro = "", nome = "") {
+const telaLogin = (erro = "", nome = "", ok = "") => paginaEntrada(`<form method="post" action="/login"><h1>Escala GM</h1><p>Entre com seu nome e a senha do seu setor (escalante, inspetor, sala de operações, logística ou reserva de armamento).</p>
+${erro ? `<p class="erro">${esc(erro)}</p>` : ""}${ok ? `<p class="ok">${esc(ok)}</p>` : ""}
+<label>Seu nome <input name="nome" autocomplete="name" required value="${esc(nome)}" autofocus></label>
+<label>Senha <input name="senha" type="password" autocomplete="current-password" required></label>
+<button type="submit">Entrar</button>
+<button class="esq" type="submit" formaction="/senha/pedir" formnovalidate>Sou escalante e esqueci a senha</button></form>`, erro ? 401 : 200);
+const telaNovaSenha = (t, erro = "") => paginaEntrada(`<form method="post" action="/senha"><h1>Nova senha</h1><p>É a senha da escalante. Quem já estava dentro com a antiga vai precisar entrar de novo.</p>
+${erro ? `<p class="erro">${esc(erro)}</p>` : ""}<input type="hidden" name="t" value="${esc(t)}">
+<label>Nova senha <input name="nova" type="password" minlength="6" autocomplete="new-password" required autofocus></label>
+<label>Repita <input name="nova2" type="password" minlength="6" autocomplete="new-password" required></label>
+<button type="submit">Trocar a senha</button></form>`, erro ? 400 : 200);
+function paginaEntrada(corpo, status) {
   return new Response(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Entrar · Escala GM</title><style>
 :root{--bg:#eef1f5;--s:#fff;--i:#17212d;--m:#5a6778;--l:#b9c3cf;--a:#1d4f91;--r:#b8232a;color-scheme:light}
@@ -126,12 +200,8 @@ form{background:var(--s);border:1px solid var(--l);border-radius:12px;padding:28
 h1{margin:0;font-size:1.4rem}p{margin:0;color:var(--m)}label{display:grid;gap:4px;font-weight:600}
 input{font:inherit;padding:10px 12px;border:1px solid var(--l);border-radius:8px;background:var(--s);color:var(--i)}
 button{font:inherit;font-weight:700;padding:12px;border:0;border-radius:8px;background:var(--a);color:var(--s);cursor:pointer}
-.erro{color:var(--r);font-weight:600}</style></head><body>
-<form method="post" action="/login"><h1>Escala GM</h1><p>Entre com seu nome e a senha do seu setor (escalante, inspetor, sala de operações, logística ou reserva de armamento).</p>
-${erro ? `<p class="erro">${esc(erro)}</p>` : ""}
-<label>Seu nome <input name="nome" autocomplete="name" required value="${esc(nome)}" autofocus></label>
-<label>Senha <input name="senha" type="password" autocomplete="current-password" required></label>
-<button type="submit">Entrar</button></form></body></html>`, { status: erro ? 401 : 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+.erro{color:var(--r);font-weight:600}.ok{color:var(--i);font-weight:600;border-left:4px solid #2e9d4a;padding-left:10px}.esq{background:none;color:var(--a);font-weight:400;text-decoration:underline;padding:6px}</style></head><body>
+${corpo}</body></html>`, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-frame-options": "DENY" } });
 }
 
 // ---------- dados ----------
@@ -332,10 +402,11 @@ export default {
         const nome = String(f.get("nome") || "").trim().slice(0, 60), senha = String(f.get("senha") || "");
         const acesso = nome && senha ? await perfilDaSenha(env, senha) : null;
         if (!acesso) return telaLogin("Senha incorreta. Tente de novo.", nome);
-        return new Response(null, { status: 303, headers: { location: "/", "set-cookie": `sessao=${await criarSessao(nome, env, acesso.perfil, acesso.ver)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${30 * DIA_SEG}` } });
+        return new Response(null, { status: 303, headers: { location: "/", "set-cookie": cookieSessao(await criarSessao(nome, env, acesso.perfil, acesso.ver)) } });
       }
       return telaLogin();
     }
+    if (url.pathname === "/senha" || url.pathname === "/senha/pedir") return await rotaSenha(req, env, url);
     if (url.pathname === "/sair") return new Response(null, { status: 303, headers: { location: "/login", "set-cookie": "sessao=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0" } });
     if (url.pathname === "/g2" || url.pathname.startsWith("/g2/")) { try { return await rotaGm(req, env, url); } catch (e) { return json({ erro: String(e?.message || "Tente de novo.").slice(0, 160) }, 400); } }
     if (url.pathname === "/inscricao" || url.pathname.startsWith("/inscricao/")) { try { return await rotaInsc(req, env, url); } catch (e) { const m = String(e?.message || ""), nosso = e?.constructor === Error && m && !/D1_|SQL/.test(m); if (!nosso) console.error(e); return json({ erro: nosso ? m.slice(0, 200) : "Não deu certo. Tenta de novo." }, nosso ? 400 : 500); } }
@@ -359,6 +430,7 @@ export default {
       }
       if (url.pathname === "/api/comandos" && req.method === "POST") return await aplicarComando(env, sessao, await req.json());
       if (sessao.perfil !== "escalante") return json({ erro: "Seu acesso não permite isso." }, 403);
+      if (url.pathname === "/api/senha") return await apiSenha(req, env, sessao);
       if (url.pathname === "/api/acessos" && req.method === "GET") return await listarAcessos(env);
       if (url.pathname === "/api/acessos" && req.method === "POST") return await definirAcesso(env, sessao, await req.json());
       if (url.pathname === "/api/importar" && req.method === "POST") return await importar(env, sessao, (await req.json()).estado);
