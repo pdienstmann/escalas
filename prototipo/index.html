@@ -1632,6 +1632,9 @@ body:has(#oque:not([hidden])) #main { padding-bottom: 110px; }
   #rodape .sf-sync.ok { display: none; } #rodape .sf-sync:not(.ok) { padding: .3rem 1rem 0; } body.planilha main { padding-bottom: 7.5rem; }
 }
 @media (max-width: 350px) { body.planilha #rodape .sf-abas { padding-inline: 4px; gap: 0; } body.planilha #rodape .sf-abas :is(a, .sf-mais) { font-size: 11px; } }
+.steppers { grid-template-columns: repeat(4, minmax(0, 1fr)); } .form-pop { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 760px) { .steppers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; } .stp-ctl button { min-width: 44px; min-height: 42px; } .stp-ctl input { min-height: 42px; box-sizing: border-box; }
+  .pop .link, .drawer .link, #drawer .link { min-height: 40px; display: inline-flex; align-items: center; } .modelos-hf .ed-chip, .pop .ed-chip { min-height: 40px; padding-inline: .7rem; } .lt li .btn, .cf li .btn, .ms .btn { min-height: 40px; } }
 </style>
 
 <header class="app">

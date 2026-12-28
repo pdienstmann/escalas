@@ -15,6 +15,7 @@ Precisa do Playwright com o Chromium. O teste do servidor também precisa de `np
 | `abas` | todas as abas e menus no computador e no celular, ficha, folha impressa, ajustes, desfazer |
 | `quadro` | edição no quadro, menus, furos, arrastar, posto fechado, aviso do dia |
 | `efeitos` | cada opção dos menus, do arrastar e do cartão, em 12 situações de serviço: muda a escala de verdade, desfaz e refaz exato, ninguém em dois lugares |
+| `virada` | app aberto de um dia para o outro: “hoje” anda sozinho sem interromper quem trabalha; outros perfis mudam de folha às 7h |
 | `lancamentos` | férias, folgas, trocas, atestados, cursos: lançar, mudar de dia, excluir, e a escala voltando ao normal |
 | `hora-extra` | chamar, aceitar, recusar, calendário e horas dia a dia |
 | `ferias-he` | férias longas no mês pesando na sugestão de hora extra |

@@ -15,7 +15,8 @@ const VIEWS = ["pendencias", "quadro", "padroes", "lancamentos", "mes", "ficha",
 
 // ---------- estado ----------
 let data = carregar();
-const hojeReal = (() => { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; })();
+const dataDeHoje = () => { const d = new Date(), z = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
+let hojeReal = dataDeHoje(); // conferirVirada() atualiza quando passa da meia-noite com o app aberto
 const hojeBase = () => ((typeof window !== "undefined" && window.ESCALA_SERVIDOR) || (hojeReal >= "2026-10-01" && hojeReal <= "2026-12-31") ? hojeReal : "2026-11-26"); // o exemplo fictício só tem dados de out a dez/2026
 definirHoje(hojeBase);
 const ui = {
@@ -573,7 +574,7 @@ function semMotorista(cd) {
 const TURNO_NOITE = ["t4", "t1"];
 function mostrarPeriodo(turno) { if (celular() && turno) ui.celPer = TURNO_NOITE.includes(turno) ? "noite" : "dia"; }
 function vQuadro() {
-  const cp = celular() ? (ui.celPer ||= ui.dia === hojeBase() && (new Date().getHours() >= 19 || new Date().getHours() < 5) ? "noite" : "dia") : "", nC = cp ? 2 : 4;
+  const cp = celular() ? (ui.celPer ||= ui.dia === hojeBase() && new Date().getHours() >= 19 || ui.dia === somaDias(hojeBase(), -1) && new Date().getHours() < 7 ? "noite" : "dia") : "", nC = cp ? 2 : 4;
   const cd = calcularDia(data, ui.dia);
   ui.desMap = new Map(cd.designacoes.map((d) => [d.id, d]));
   const amanha = somaDias(ui.dia, 1);
@@ -1787,7 +1788,7 @@ function frotaVer(cd) {
   return `<table class="pt pt-fora ver-frota"><colgroup><col style="width:18%"><col></colgroup><tr class="sec"><th colspan="2">FROTA</th></tr>${linha("LIVRES (QAP)", (v) => v.situacao === "QAP" && !emUso.has(String(v.prefixo)) && !res.has(v.id))}${linha("RESERVADAS", (v) => res.has(v.id))}${linha("EM FA", (v) => v.situacao === "FA")}${linha("FA PERMANENTE", (v) => v.situacao === "FAP")}</table>`;
 }
 function vVer() {
-  if (!ui.verAberta) { ui.verAberta = true; const o = somaDias(hojeBase(), -1); if (new Date().getHours() < 6 && ui.dia === hojeBase() && diaFinalizado(data, o)) ui.dia = o; } // de madrugada, abre na folha que está valendo
+  if (!ui.verAberta) { ui.verAberta = true; const o = somaDias(hojeBase(), -1); if (new Date().getHours() < 7 && ui.dia === hojeBase() && diaFinalizado(data, o)) ui.dia = diaAuto = o; } // de madrugada, abre na folha que está valendo
   const fin = diaFinalizado(data, ui.dia), h = hojeBase(), ds = diasVisiveis(), rel = ui.dia === h ? "Hoje" : ui.dia === somaDias(h, 1) ? "Amanhã" : ui.dia === somaDias(h, -1) ? "Ontem" : "";
   const tira = `<nav class="ver-dias" aria-label="Dias disponíveis">${[...new Set([...ds, h])].sort().map((x) => `<button data-act="folha-dia" data-dia="${x}" class="${x === ui.dia ? "on" : ""} ${x === h ? "hoje" : ""} ${x < h ? "foi" : ""}" ${x === ui.dia ? `aria-current="date"` : ""}><small>${x === h ? "hoje" : SEMANA[diaSemana(x)].slice(0, 3).toLowerCase()}</small><b>${ddmm(x)}</b></button>`).join("")}</nav>`;
   const cab = `<div class="ver-cab nao-imprimir"><div class="ver-tit"><h2>${rel ? `${rel}, ` : ""}${SEMANA[diaSemana(ui.dia)].toLowerCase()} ${ddmm(ui.dia)}</h2>${datasVer()}`;
@@ -3419,7 +3420,8 @@ function inscAcao(a, el) {
   const d = el.dataset, p = inscAtual(), v = p?.vagas?.find((x) => x.id === d.v), r = el.getBoundingClientRect(), f = ui.insc && inscForm();
   switch (a) {
     case "in-pg": ui.insc = { p: d.p }; render(); return;
-    case "in-nova": { const ant = inscPaginas().at(-1)?.regras, id = "in" + novoId(), nome = `INSCRIÇÃO ${inscPaginas().length + 1}`; ui.insc = { p: id }; mudar(`${nome} criada`, () => (data.inscricoes ||= []).push({ id, nome, texto: "", chave: inscChave(), aberta: false, regras: { ...INSC_REGRAS, ...ant, abre: "", fecha: "" }, vagas: [] })); $("#in-nome")?.select(); return; }
+    case "in-nova": { const vz = inscPaginas().find((x) => !x.vagas.length && /^INSCRIÇÃO \d+$/.test(x.nome)); if (vz) { ui.insc = { p: vz.id }; render(); $("#in-nome")?.select(); return; } // já há uma em branco: usa ela
+      const ant = inscPaginas().at(-1)?.regras, id = "in" + novoId(), nome = `INSCRIÇÃO ${Math.max(inscPaginas().length, ...inscPaginas().map((x) => Number(/^INSCRIÇÃO (\d+)$/.exec(x.nome)?.[1] || 0))) + 1}`; ui.insc = { p: id }; mudar(`${nome} criada`, () => (data.inscricoes ||= []).push({ id, nome, texto: "", chave: inscChave(), aberta: false, regras: { ...INSC_REGRAS, ...ant, abre: "", fecha: "" }, vagas: [] })); $("#in-nome")?.select(); return; }
     case "in-abrir": inscMudar(p.aberta ? `Inscrições de ${p.nome} fechadas` : `Inscrições de ${p.nome} abertas`, (x) => { x.aberta = !x.aberta; }); return;
     case "in-zap": { const t = inscMensagem(p); if (!SERVIDOR) return void toast(INSC_EX); copiarQuieto(t); window.open(`https://wa.me/?text=${encodeURIComponent(t)}`, "_blank", "noopener"); return; }
     case "in-copiar": copiarTexto(inscMensagem(p)); if (!SERVIDOR) toast(INSC_EX); return;
@@ -4609,7 +4611,7 @@ document.addEventListener("toggle", (e) => { if (e.target.id === "pn-mapa" && e.
 document.addEventListener("keydown", (e) => {
   if (!planilha()) return;
   if (e.key === "/" && !e.ctrlKey && !e.altKey && !somenteLeitura() && !e.target.closest?.("input, textarea, select, [contenteditable]")) { e.preventDefault(); document.body.classList.add("cmd-aberto"); $("#cmd").focus(); }
-  if (e.key === "Escape" && e.target.id === "cmd") setTimeout(() => { $("#cmd").blur(); document.body.classList.remove("cmd-aberto"); }, 0);
+  if (e.key === "Escape" && e.target.id === "cmd") document.body.classList.remove("cmd-aberto"); // quem tira o foco é o Esc geral, na hora: com atraso, fechava a lista de quem já voltou a digitar
 }, true);
 document.addEventListener("focusout", (e) => { if (e.target.id === "cmd") setTimeout(() => { if (!$("#cmd").value && document.activeElement?.id !== "cmd") document.body.classList.remove("cmd-aberto"); }, 200); });
 // planilha: Ctrl+PageUp/PageDown troca de aba; Alt abre os menus
@@ -6405,6 +6407,24 @@ document.addEventListener("focusout", (e) => { if (e.target.id === "cmd") setTim
 $("#veu").addEventListener("click", () => { ui.drawer = null; render(); });
 window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (VIEWS.includes(h) && h !== ui.view) { ui.view = h; ui.drawer = null; render(); } });
 
+// App aberto de um dia para o outro: "hoje" anda sozinho. Os outros perfis passam para a folha nova às 7h, na rendição;
+// quem monta a escala só muda de dia se a tela está parada há 10 minutos (nunca no meio de um trabalho).
+let diaAuto = hojeBase(), ultimoToque = Date.now();
+for (const ev of ["pointerdown", "keydown"]) document.addEventListener(ev, () => { ultimoToque = Date.now(); }, { passive: true, capture: true });
+function conferirVirada() {
+  if (SERVIDOR && !ui.pronto) return;
+  const novo = dataDeHoje(), virou = novo !== hojeReal; if (virou) { hojeReal = novo; limparCache(); }
+  const ontem = somaDias(hojeBase(), -1), alvo = somenteLeitura() && new Date().getHours() < 7 && diaFinalizado(data, ontem) ? ontem : hojeBase();
+  if (alvo === diaAuto && !virou) return;
+  const livre = !telaOcupada() && !ui.drawer && !ui.pop;
+  if (ui.dia !== diaAuto) diaAuto = alvo; // está olhando outro dia de propósito: fica
+  else if (alvo !== diaAuto && livre && (somenteLeitura() || Date.now() - ultimoToque > 600e3)) {
+    if (ui.mes === mesDe(ui.dia)) ui.mes = mesDe(alvo); if (ui.filtroLanc.mes === mesDe(ui.dia)) ui.filtroLanc.mes = mesDe(alvo);
+    ui.dia = diaAuto = alvo; ui.celPer = null; render(); toast(`Agora vale a escala de ${SEMANA[diaSemana(alvo)].toLowerCase()} ${ddmm(alvo)}.`); return;
+  }
+  if (virou && livre) render();
+}
+setInterval(conferirVirada, 30000); document.addEventListener("visibilitychange", () => { if (!document.hidden) conferirVirada(); });
 window.addEventListener("scroll", posicionarPop, { passive: true });
 document.addEventListener("scroll", (e) => { if (ui.pop && !celular() && e.target !== document && !e.target.closest?.("#pop")) fecharPop(); }, { passive: true, capture: true });
 window.addEventListener("resize", () => { if (ui.pop) desenharPop(); });
