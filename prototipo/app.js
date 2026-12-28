@@ -2011,7 +2011,7 @@ function calendarioMes(m, modo) {
     const nota = modo === "falta" ? (esp ? 9 : nivelDia(x)) : modo === "fora" ? Math.ceil((x.fora.length / maxF) * 3) : Math.ceil((totHE(x) / maxH) * 3), mudo = passou && modo === "falta";
     const val = modo === "falta" ? (esp ? st.espera : st.chamar) : modo === "fora" ? x.fora.length : fmtHoras(totHE(x)), rot = modo === "falta" ? (esp ? "aguardando" : st.chamar ? "a chamar" : "completo") : modo === "fora" ? "fora" : x.vagaMin ? `já ${fmtHoras(x.heMin)}` : "marcadas";
     const fala = `${SEMANA[diaSemana(x.d)].toLowerCase()} ${ddmm(x.d)}: ${mudo ? "já passou" : modo === "falta" ? situacaoTxt(st) : modo === "fora" ? `${x.fora.length} fora da escala` : `${fmtHoras(x.heMin)} de hora extra marcadas${x.vagaMin ? `, mais ${fmtHoras(x.vagaMin)} se chamar todas as vagas: ${fmtHoras(totHE(x))}` : ""}`}`, marcado = varios ? varios.has(x.d) : x.d === ui.dia;
-    return `<button class="cal-d m-${modo} n${mudo ? "x" : nota} ${passou ? "passou" : ""} ${x.d === hj ? "hoje" : ""} ${marcado ? "sel" : ""}" data-act="${varios ? "pn-marca" : "mini-abrir"}" data-dia="${x.d}" aria-pressed="${marcado}" aria-label="${esc(fala)}" ${modo === "he" ? `style="--k:${Math.round((totHE(x) / maxH) * 100)}%" title="${esc(fala)}"` : ""} ${varios && passou ? "disabled" : ""}><span class="cal-n">${Number(x.d.slice(8))}${x.d === hj ? `<em>hoje</em>` : ""}</span>${mudo ? "" : `${modo === "falta" && !x.falta ? `<b class="cal-ok">✓</b>` : `<b class="${modo === "he" && val.length > 4 ? "cal-lg" : ""}" ${modo === "he" ? `data-c="${Math.round(totHE(x) / 60)}h"` : ""}>${val}</b>`}<small class="${modo === "he" ? "cal-m" : ""}">${rot}</small>${modo === "he" && x.vagaMin ? `<small class="cal-v" data-c="+${fmtHoras(x.vagaMin)}">+${fmtHoras(x.vagaMin)} vagas</small>` : ""}${modo === "falta" && x.falta ? `<small class="cal-c" aria-hidden="true">${esp ? "⏳" : "chamar"}</small>` : ""}`}</button>`;
+    return `<button class="cal-d m-${modo} n${mudo ? "x" : nota} ${passou ? "passou" : ""} ${x.d === hj ? "hoje" : ""} ${marcado ? "sel" : ""}" data-act="${varios ? "pn-marca" : "pn-dia"}" data-dia="${x.d}" aria-pressed="${marcado}" aria-label="${esc(fala)}" ${modo === "he" ? `style="--k:${Math.round((totHE(x) / maxH) * 100)}%" title="${esc(fala)}"` : ""} ${varios && passou ? "disabled" : ""}><span class="cal-n">${Number(x.d.slice(8))}${x.d === hj ? `<em>hoje</em>` : ""}</span>${mudo ? "" : `${modo === "falta" && !x.falta ? `<b class="cal-ok">✓</b>` : `<b class="${modo === "he" && val.length > 4 ? "cal-lg" : ""}" ${modo === "he" ? `data-c="${Math.round(totHE(x) / 60)}h"` : ""}>${val}</b>`}<small class="${modo === "he" ? "cal-m" : ""}">${rot}</small>${modo === "he" && x.vagaMin ? `<small class="cal-v" data-c="+${fmtHoras(x.vagaMin)}">+${fmtHoras(x.vagaMin)} vagas</small>` : ""}${modo === "falta" && x.falta ? `<small class="cal-c" aria-hidden="true">${esp ? "⏳" : "chamar"}</small>` : ""}`}</button>`;
   };
   const leg = { falta: [["n0", "completo"], ["n1", "falta chamar"], ["n9", "só aguardando resposta"], ["n2", reguaDias().corte ? `<span title="O sistema soma as vagas abertas e as cobertas com hora extra de cada dia e compara ${reguaDias().n} dias. Os 20% mais difíceis são críticos.">dia crítico: ${reguaDias().corte} vagas ou mais</span>` : "dia crítico: falta bem mais que o normal"]], fora: [["n1", "pouca gente fora"], ["n3", "muita gente fora"]], he: [["n1", "poucas horas"], ["n3", "muitas horas"], ["nv", "<span class=\"cal-ex\"><b>já</b> = marcadas · <b class=\"v\">+ vagas</b> = se chamar todos os furos em HE</span>"]] }[modo];
   const rest = pan.filter((x) => x.d >= hj), sm = (k) => rest.reduce((t, x) => t + x[k], 0), prev = modo === "he" && rest.length ? `<p class="cal-prev">${rest.length < pan.length ? "De hoje até o fim do mês" : "No mês"}: <b>${fmtHoras(sm("heMin"))}</b> marcadas${sm("vagaMin") ? ` + <b>${fmtHoras(sm("vagaMin"))}</b> em vagas abertas = <b class="t">${fmtHoras(sm("heMin") + sm("vagaMin"))}</b> se todas forem chamadas em HE` : ". Nenhuma vaga aberta"}</p>` : "";
@@ -2034,7 +2034,7 @@ function painelDoDia(x, modo) {
     bt = !passou && situacaoDia(x).chamar && !ui.plano ? `<button class="btn pri grande" data-act="ps-abrir" data-dia="${x.d}">▶ Montar</button>` : "";
     corpo = passou ? `<p class="dica">Para consultar ou corrigir, abra o quadro deste dia.</p>` : ui.plano ? painelPlano() : x.pend.length ? `${nivelDia(x) === 2 && acimaDe(x) ? `<p class="pn-dif">Dia crítico: mais difícil que ${acimaDe(x)}% dos dias.</p>` : ""}${vagasDoDia(x.d, x.pend)}` : `<p class="tudo-ok">✓ Todos os postos têm gente neste dia.</p>`;
   }
-  return `<section class="painel fila pn-dia" aria-live="polite"><header class="pn-cab"><div><h2>${quando}</h2><p class="pn-frase m-${modo} n${modo !== "falta" ? 1 : x.d < hojeBase() ? "x" : x.falta && !situacaoDia(x).chamar ? 9 : nivelDia(x)}">${frase}</p><button class="link" data-act="ir-dia" data-dia="${x.d}">Abrir o quadro</button></div>${bt ? `<div class="pn-bts">${bt}</div>` : ""}</header>${corpo}</section>`;
+  return `<section class="painel fila pn-dia" aria-live="polite"><header class="pn-cab"><div><h2>${quando}</h2><p class="pn-frase m-${modo} n${modo !== "falta" ? 1 : x.d < hojeBase() ? "x" : x.falta && !situacaoDia(x).chamar ? 9 : nivelDia(x)}">${frase}</p><p class="pn-ver"><button class="btn" data-act="mini-abrir" data-dia="${x.d}">Ver resumo<span class="so-pc"> da escala</span></button><button class="btn" data-act="ir-dia" data-dia="${x.d}">Abrir o quadro</button></p></div>${bt ? `<div class="pn-bts">${bt}</div>` : ""}</header>${corpo}</section>`;
 }
 // Vários dias escolhidos no calendário: um botão só monta todos
 function painelVarios() {
@@ -2596,7 +2596,7 @@ function drawerTroca(d) {
 }
 // ---------- DICAS: uma frase na primeira vez em cada tela ----------
 const DICAS = {
-  pendencias: "Clique num dia do calendário para ver a mini escala dele.",
+  pendencias: "Clique num dia do calendário para ver o que falta nele.",
   quadro: "Clique num nome para mudar. O botão direito mostra o que dá para fazer ali.",
   inteira: "O dia todo numa tela só. Clique em \"falta 1\" para escolher quem cobre.",
   padroes: "Aqui você muda o modelo, que vale para todos os dias. Para mudar um dia só, use o Quadro.",
@@ -4017,7 +4017,7 @@ document.addEventListener("contextmenu", (e) => {
 const tituloDia = (dia) => `${SEMANA[diaSemana(dia)].toLowerCase()} ${ddmm(dia)}`;
 function itensDia(dia) { // calendário do Resumo
   const fut = dia >= hojeBase(), fin = diaFinalizado(data, dia);
-  return [{ t: "Ver a escala resumida", act: "mini-abrir", d: { dia }, padrao: true }, { t: "Abrir no quadro", act: "ir-dia", d: { dia } },
+  return [{ t: "Ver resumo da escala", act: "mini-abrir", d: { dia } }, { t: "Abrir no quadro", act: "ir-dia", d: { dia } },
     ...(fut && !fin && semOferta(dia).length ? [{ t: "Montar passo a passo…", act: "ps-abrir", d: { dia } }] : []),
     { sep: true }, fin ? { t: "Reabrir a escala", act: "dia-fin", d: { dia, reabrir: "1" } } : { t: "Conferir e finalizar…", act: "dia-fin", d: { dia } },
     { t: "Imprimir a folha", act: "dia-imprimir", d: { dia } },
@@ -6116,6 +6116,8 @@ document.addEventListener("click", (e) => {
     case "ms-copiar": { const l = ofertasPendentes().find(([g]) => g === el.dataset.gm); if (!l) return; const t = mensagemHE(...l); copiarTexto(t); (ui.msgCop ||= new Map()).set(l[0], t); render(); return; }
     case "inteira": ui.inteira = !modoInteira(); gravarPref("escala-inteira", ui.inteira ? "1" : ""); render(); scrollTo(0, 0); return;
     case "mapa-furos": ui.mapaFuros = el.dataset.m; render(); return;
+    case "pn-dia": { // escolhe o dia: só o painel ao lado muda; no celular ele fica embaixo do calendário, então a tela desce até lá
+      ui.dia = el.dataset.dia; ui.mes = mesDe(ui.dia); ui.plano = null; render(); const pn = $(".pn-dia"); if (pn && pn.getBoundingClientRect().top > innerHeight * 0.6) pn.scrollIntoView({ block: "start", behavior: semAnim() ? "auto" : "smooth" }); return; }
     case "mini-abrir": ui.dia = el.dataset.dia; ui.mes = mesDe(ui.dia); ui.plano = null; ui.drawer = { tipo: "mini", dia: ui.dia }; render(); return;
     case "mini-dia": d.dia = ui.dia = somaDias(d.dia, Number(el.dataset.n)); ui.mes = mesDe(ui.dia); d.furos = d.furos && panoramaDia(d.dia).falta > 0; render(); return;
     case "mini-so": d.furos = !d.furos; render(); return;
