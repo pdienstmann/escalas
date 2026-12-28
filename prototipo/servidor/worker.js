@@ -292,7 +292,7 @@ async function rotaInsc(req, env, url) {
   if (!rota) return new Response(paginaInsc, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-frame-options": "DENY", "referrer-policy": "no-referrer", "x-robots-tag": "noindex" } });
   const { hoje } = agoraBrasil(), acha = (id) => data.gms.find((g) => g.id === id && !foraDoQuadro(g, hoje)), ap = req.headers.get("x-aparelho") || "";
   if (rota === "nomes") return json({ pagina: { nome: p.nome }, gms: data.gms.filter((g) => !foraDoQuadro(g, hoje)).map((g) => ({ id: g.id, nome: g.nome })).sort((a, b) => a.nome.localeCompare(b.nome)) });
-  const corpo = req.method === "POST" ? await req.json() : null, g = acha(String((corpo ? corpo.gm : url.searchParams.get("gm")) || "")); if (!g) return json({ erro: "GM não encontrado." }, 400);
+  const corpo = req.method === "POST" ? await req.json() : null, g = acha(String((corpo ? corpo.gm : url.searchParams.get("gm")) || "")); if (!g && (corpo || url.searchParams.get("gm"))) return json({ erro: "GM não encontrado." }, 400); // sem nome, dá para olhar o painel
   const disp = /^[\w-]{16,64}$/.test(ap) ? (await assinar(`insc:${ap}`, env.SEGREDO)).slice(0, 16) : "";
   const v = () => `${estadoGuardado.revisao}.${Math.floor(Date.now() / 600e3)}`, ver = (x) => ({ v: v(), ...inscVisao(data, p, x, Date.now(), disp) });
   if (rota === "ver") return json(v() === url.searchParams.get("v") ? { igual: true } : ver(g));

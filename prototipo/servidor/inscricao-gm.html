@@ -3,7 +3,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#eef1f5;color:#17212d;font:17px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:light}
 header{background:#10233f;color:#fff;border-bottom:3px solid #d9ae3c;padding:14px 16px;font-weight:700;font-size:1.15rem;overflow-wrap:anywhere}header small{display:block;font-weight:400;font-size:.9rem;opacity:.85}
-main{max-width:560px;margin:0 auto;padding:14px 14px 48px;display:grid;gap:12px}main>*{min-width:0}section{background:#fff;border:1px solid #d3dae3;border-radius:14px;padding:16px;display:grid;gap:12px}
+main{max-width:1180px;margin:0 auto;padding:14px 14px 150px;display:grid;gap:12px}main>*{min-width:0}section{background:#fff;border:1px solid #d3dae3;border-radius:14px;padding:16px;display:grid;gap:12px}
 h1{font-size:1.2rem;margin:0}h2{font-size:1.05rem;margin:0}p{margin:0;overflow-wrap:anywhere}.m{color:#5a6778;font-size:.95rem}label{display:grid;gap:5px;font-weight:600}
 input{font:inherit;width:100%;min-height:50px;padding:10px 12px;border:1px solid #aab6c4;border-radius:10px;background:#fff;color:inherit}
 button{font:inherit;min-height:48px;border-radius:10px;border:1px solid #aab6c4;background:#fff;color:inherit;padding:10px 14px;cursor:pointer}
@@ -12,10 +12,15 @@ button:disabled{background:#f1f4f8;border-color:#d3dae3;color:#5a6778;cursor:def
 #lista{display:grid;gap:6px;max-height:46vh;overflow:auto}#lista button{text-align:left;font-weight:700}
 .topo{display:flex;align-items:center;justify-content:space-between;gap:10px}.aviso{background:#fff6d6;border:1px solid #e5c65a;border-radius:10px;padding:10px 12px}.erro{background:#fde8e8;border:1px solid #e08a8a;color:#8c1218;border-radius:10px;padding:10px 12px;font-weight:600}.feito{background:#e2f3dc;border:1px solid #8cc084;color:#1d5a22;border-radius:10px;padding:10px 12px;font-weight:600}
 .minha{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;border-left:5px solid #2e7d32;background:#f0f8ed;border-radius:8px;padding:10px 12px}.minha small{color:#4b5968}.dia{padding:0;gap:0;overflow:hidden}.dia h2{background:#dfe8f5;padding:10px 16px;text-transform:capitalize}
-.vaga{padding:12px 16px;display:grid;gap:8px;border-top:1px solid #e3e8ee}.dia h2+.vaga{border-top:0}.vt{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.vt b{overflow-wrap:anywhere}.vt small{display:block;font-weight:400;color:#5a6778}.liv{white-space:nowrap;font-weight:700;color:#1d5a22}.liv.zero{color:#5a6778}
-.hs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.hs button{font-weight:700}.hs small{display:block;font-weight:400;font-size:.85rem}.hs .on{border:2px solid #1b58b8;background:#e8f0fc}.conf{background:#e8f0fc;border-radius:10px;padding:12px;display:grid;gap:10px}.duo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dias{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:12px;align-items:start}.dias>*{min-width:0}
+.dia .ct{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#1f4e8c;color:#fff;padding:10px 14px}.dia.fds .ct{background:#8a2d33}.dia .ct h2{background:none;padding:0}.dia .ct span{background:rgba(255,255,255,.2);border-radius:99px;padding:3px 10px;font-weight:700;font-size:.9rem;white-space:nowrap}.barra{height:6px;background:#e3e8ee}.barra i{display:block;height:100%;background:#2e8b45}.cheio .barra i{background:#c0474c}
+.vaga{padding:12px 14px;display:grid;gap:8px;border-top:1px solid #d3dae3}.barra+.vaga{border-top:0}.vt{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.vt b{overflow-wrap:anywhere}.vt small{display:block;font-weight:400;color:#5a6778}.liv{white-space:nowrap;font-weight:700;color:#1d5a22}.liv.zero{color:#5a6778}
+ol{list-style:none;margin:0;padding:0;counter-reset:n}ol li{counter-increment:n;display:flex;gap:8px;align-items:center;min-height:32px;border-bottom:1px dashed #d3dae3;padding:2px 0}ol li::before{content:counter(n);flex:0 0 20px;text-align:right;color:#5a6778;font-size:.85rem}ol li b{flex:1;min-width:0;overflow-wrap:anywhere}ol li span{font-size:.88rem;color:#4b5968;white-space:nowrap}ol li.livre{color:#5a6778}ol li.mais::before{content:""}ol li.eu{background:#fff3cf}
+.hs{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}.hs button{font-weight:700;padding:8px 6px;border:2px solid #1b58b8;color:#14407f}.hs button:disabled{border:1px solid #d3dae3;color:#5a6778}.hs small{display:block;font-weight:400;font-size:.82rem}.hs .on{background:#1b58b8;color:#fff}
+.conf{background:#e8f0fc;border-radius:10px;padding:12px;display:grid;gap:10px}.duo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#pe{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:3px solid #1b58b8;box-shadow:0 -6px 20px rgba(10,20,40,.2);padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px))}#pe[hidden]{display:none}#pe>div{max-width:720px;margin:0 auto;display:grid;gap:8px}#pe ul{list-style:none;padding:0;margin:0;max-height:22vh;overflow:auto}#pe .duo{grid-template-columns:1fr 2fr}
 details summary{cursor:pointer;color:#1b58b8;min-height:32px}ul{margin:4px 0 0;padding-left:20px}
-</style></head><body><header id="h">Inscrição</header><main id="m"><section><p>Carregando…</p></section></main>
+</style></head><body><header id="h">Inscrição</header><main id="m"><section><p>Carregando…</p></section></main><div id="pe" role="region" aria-label="Horários escolhidos" hidden></div>
 <script>
 (() => {
 const k = new URLSearchParams(location.search).get("k") || "", $ = (s) => document.querySelector(s), esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -30,38 +35,56 @@ async function api(a, corpo) {
 }
 const avisos = () => (erro ? `<p class="erro" role="alert">${esc(erro)}</p>` : feito ? `<p class="feito" role="status">✓ ${esc(feito)}</p>` : "");
 const cab = (p) => { $("#h").innerHTML = `${esc(p.nome)}<small>Inscrição · Guarda Municipal</small>`; document.title = p.nome; };
+let nomes = false; const marc = new Map(); // horários marcados: vaga -> índice do horário
 function telaNome() {
-  s = null; $("#m").innerHTML = `<section><h1>Qual é o teu nome?</h1>${avisos()}<input id="q" type="search" placeholder="Digite e toque no teu nome" autocomplete="off" aria-label="Teu nome"><div id="lista"></div></section>`;
+  nomes = true; pe(); $("#m").innerHTML = `<section><div class="topo"><h1>Qual é o teu nome?</h1><button class="link" data-a="painel">Voltar</button></div>${avisos()}<input id="q" type="search" placeholder="Digite e toque no teu nome" autocomplete="off" aria-label="Teu nome"><div id="lista"></div></section>`;
   const lista = () => { const q = norm($("#q").value.trim()), l = gms.filter((g) => !q || norm(g.nome).includes(q)); $("#lista").innerHTML = l.map((g) => `<button data-gm="${esc(g.id)}">${esc(g.nome)}</button>`).join("") || `<p class="m">Nenhum nome com “${esc($("#q").value)}”. Confira se está escrito como na escala.</p>`; };
-  $("#q").oninput = lista; lista();
+  $("#q").oninput = lista; lista(); scrollTo(0, 0);
+}
+const achaVaga = (id) => { for (const d of s.dias) for (const v of d.vagas) if (v.id === id) return { d, v }; };
+function limpar() { // tira da seleção o que deixou de dar; devolve o motivo
+  const fora = []; for (const [id, h] of marc) { const x = achaVaga(id), m = !x ? "não está mais aberto" : x.v.meu ? "tu já estás inscrito" : x.v.hs[h]?.motivo; if (!x || m) { marc.delete(id); fora.push(x ? `${x.d.rot}: ${m}` : m); } } return fora.join(". ");
+}
+function pe() { // barra de confirmar
+  const l = nomes || !s ? [] : [...marc].map(([id, h]) => ({ ...achaVaga(id), h })).sort((a, b) => a.d.dia.localeCompare(b.d.dia)); $("#pe").hidden = !l.length; if (!l.length) { $("#pe").innerHTML = ""; return; }
+  $("#pe").innerHTML = `<div><ul>${l.map(({ d, v, h }) => `<li><b>${esc(d.rot)}, ${esc(v.hs[h].ini)} às ${esc(v.hs[h].fim)}</b> · ${esc(v.local)}<br><span class="m">${esc(v.hs[h].prazo)}</span></li>`).join("")}</ul><div class="duo"><button data-a="limpar" ${indo ? "disabled" : ""}>Limpar</button><button class="pri" data-a="entrar-ok" ${indo ? "disabled" : ""}>${indo ? "Enviando…" : s.gm ? `Confirmar como ${esc(s.gm.nome)}` : "Colocar meu nome"}</button></div></div>`;
+}
+function vaga(v, d) {
+  const livre = v.qtd - v.nomes.length, mostra = Math.min(livre, livre > 3 ? 2 : 3), n = v.nomes.map((x) => `<li class="${x.meu ? "eu" : ""}"><b>${esc(x.n || "Vaga ocupada")}</b><span>${esc(x.h)}</span></li>`).join("");
+  return `<div class="vaga"><div class="vt"><b>${esc(v.local)}${v.sub ? `<small>${esc(v.sub)}</small>` : ""}</b><span class="liv ${v.livres ? "" : "zero"}">${v.livres ? `${v.livres} ${v.livres === 1 ? "vaga" : "vagas"}` : "Lotado"}</span></div>
+    <ol>${n}${v.livres ? `<li class="livre">vaga livre</li>`.repeat(mostra) + (livre > mostra ? `<li class="livre mais">+ ${livre - mostra} vagas livres</li>` : "") : ""}</ol>
+    ${v.meu ? `<p class="feito">✓ Tu estás neste dia</p>` : v.livres ? `<div class="hs">${v.hs.map((h, i) => `<button data-v="${esc(v.id)}" data-h="${i}" class="${marc.get(v.id) === i ? "on" : ""}" aria-pressed="${marc.get(v.id) === i}" aria-label="${esc(`${d.rot}, ${h.ini} às ${h.fim}, ${v.local}`)}" ${h.motivo ? "disabled" : ""}>${esc(h.ini)} às ${esc(h.fim)}<small>${esc(h.motivo || h.dur)}</small></button>`).join("")}</div>` : ""}</div>`;
 }
 function tela() {
-  cab(s.pagina); const total = s.dias.reduce((n, d) => n + d.vagas.length, 0);
-  $("#m").innerHTML = `${avisos()}<section><div class="topo"><h1>${esc(s.gm.nome)}</h1><button class="link" data-a="trocar">Não sou eu</button></div>${s.pagina.texto ? `<p>${esc(s.pagina.texto)}</p>` : ""}${s.pagina.aviso ? `<p class="aviso">${esc(s.pagina.aviso)}</p>` : ""}
+  nomes = false; cab(s.pagina);
+  $("#m").innerHTML = `${avisos()}<section>${s.gm ? `<div class="topo"><h1>${esc(s.gm.nome)}</h1><button class="link" data-a="trocar">Não sou eu</button></div>` : `<div class="topo"><p><b>Toca no horário que tu queres</b> e coloca o teu nome.</p><button data-a="nome">Meu nome</button></div>`}${s.pagina.texto ? `<p>${esc(s.pagina.texto)}</p>` : ""}${s.pagina.aviso ? `<p class="aviso">${esc(s.pagina.aviso)}</p>` : ""}
     <details ${abertos.has("regras") ? "open" : ""} data-d="regras"><summary>Regras</summary><ul>${s.regras.map((r) => `<li>${esc(r)}</li>`).join("")}</ul></details></section>
   ${s.minhas.length ? `<section><h2>Tuas inscrições</h2>${s.minhas.map((x) => `<div class="minha"><div><b>${esc(x.rot)} · ${esc(x.ini)} às ${esc(x.fim)}</b><br>${esc(x.local)}<br><small>${esc(x.prazo)}</small></div>${x.pode ? (sel?.sair === x.id ? "" : `<button class="sair" data-sair="${esc(x.id)}">Sair</button>`) : ""}${sel?.sair === x.id ? `<div class="conf" style="grid-column:1/-1"><p><b>Tirar o teu nome deste dia?</b> A vaga fica livre para outro colega.</p><div class="duo"><button data-a="nao">Não</button><button class="sair" data-a="sair-ok" ${indo ? "disabled" : ""}>Tirar meu nome</button></div></div>` : ""}</div>`).join("")}</section>` : ""}
-  ${s.dias.map((d) => `<section class="dia"><h2>${esc(d.rot)}</h2>${d.vagas.map((v) => `<div class="vaga"><div class="vt"><b>${esc(v.local)}${v.sub ? `<small>${esc(v.sub)}</small>` : ""}</b><span class="liv ${v.livres ? "" : "zero"}">${v.meu ? "✓ Inscrito" : v.livres ? `${v.livres} ${v.livres === 1 ? "vaga" : "vagas"}` : "Lotado"}</span></div>
-    ${v.meu ? "" : v.livres ? `<div class="hs">${v.hs.map((h, i) => `<button data-v="${esc(v.id)}" data-h="${i}" class="${sel?.v === v.id && sel.h === i ? "on" : ""}" ${h.motivo ? "disabled" : ""}>${esc(h.ini)} às ${esc(h.fim)}<small>${esc(h.motivo || h.dur)}</small></button>`).join("")}</div>` : ""}
-    ${sel?.v === v.id && v.hs[sel.h] && !v.hs[sel.h].motivo ? `<div class="conf"><p><b>${esc(d.rot)}, ${esc(v.hs[sel.h].ini)} às ${esc(v.hs[sel.h].fim)}</b><br>${esc(v.local)}<br><span class="m">${esc(v.hs[sel.h].prazo)}</span></p><div class="duo"><button data-a="nao">Voltar</button><button class="pri" data-a="entrar-ok" ${indo ? "disabled" : ""}>${indo ? "Enviando…" : "Confirmar"}</button></div></div>` : ""}
-    ${v.nomes.length ? `<details ${abertos.has(v.id) ? "open" : ""} data-d="${esc(v.id)}"><summary>${v.nomes.length === 1 ? "1 inscrito" : `${v.nomes.length} inscritos`}</summary><ul>${v.nomes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></details>` : ""}</div>`).join("")}</section>`).join("")}
-  ${total ? "" : `<section><p>Nenhum dia aberto por enquanto.</p></section>`}`;
+  ${s.dias.length ? `<div class="dias">${s.dias.map((d) => { const t = d.vagas.reduce((n, v) => n + v.qtd, 0), c = d.vagas.reduce((n, v) => n + v.nomes.length, 0), livres = d.vagas.some((v) => v.livres), fds = [0, 6].includes(new Date(`${d.dia}T12:00:00Z`).getUTCDay()); return `<section class="dia ${fds ? "fds" : ""} ${livres ? "" : "cheio"}"><div class="ct"><h2>${esc(d.rot)}</h2><span>${c} de ${t}</span></div><div class="barra"><i style="width:${Math.min(100, Math.round((c / t) * 100))}%"></i></div>${d.vagas.map((v) => vaga(v, d)).join("")}</section>`; }).join("")}</div>` : `<section><p>Nenhum dia aberto por enquanto.</p></section>`}`;
+  pe();
 }
-async function carregar(quieto) { try { const r = await api(`ver?gm=${encodeURIComponent(gm)}&v=${encodeURIComponent(quieto && s ? s.v : "")}`); if (r.igual) return; s = r; tela(); } catch (e) { if (!quieto) { erro = e.message; $("#m").innerHTML = `<section>${avisos()}<button data-a="de-novo">Tentar de novo</button></section>`; erro = ""; } } }
-async function mandar(corpo, ok) { indo = true; erro = feito = ""; tela(); try { s = await api("mudar", { gm, ...corpo }); feito = ok; sel = null; } catch (e) { erro = e.message; sel = null; indo = false; const m = erro; await carregar(); erro = m; } indo = false; tela(); scrollTo(0, 0); }
+async function carregar(quieto) { try { const r = await api(`ver?gm=${encodeURIComponent(gm)}&v=${encodeURIComponent(quieto && s ? s.v : "")}`); if (r.igual) return; s = r; const m = limpar(); if (m) erro = `${m}.`; tela(); } catch (e) { if (!quieto) { erro = e.message; s = null; pe(); $("#m").innerHTML = `<section>${avisos()}<button data-a="de-novo">Tentar de novo</button></section>`; erro = ""; } } }
+async function confirmar() { // uma inscrição por vez: se uma vaga acabou de lotar, as outras entram assim mesmo
+  indo = true; erro = feito = ""; pe(); const ok = [], ruim = []; const l = [...marc].map(([id, h]) => ({ id, h, rot: achaVaga(id).d.rot, dia: achaVaga(id).d.dia })).sort((a, b) => a.dia.localeCompare(b.dia));
+  for (const x of l) try { s = await api("mudar", { gm, a: "entrar", vaga: x.id, h: x.h }); ok.push(x.rot); } catch (e) { ruim.push(`${x.rot}: ${e.message}`); }
+  marc.clear(); indo = false; if (ruim.length) await carregar(); erro = ruim.length ? `${ok.length ? `Entraste em ${ok.join(", ")}. ` : ""}${ruim.join(" ")}` : ""; feito = ok.length ? `Teu nome já está na escala: ${ok.join(", ")}.` : ""; if (s) tela(); scrollTo(0, 0);
+}
+async function mandar(corpo, ok) { indo = true; erro = feito = ""; tela(); try { s = await api("mudar", { gm, ...corpo }); feito = ok; sel = null; limpar(); } catch (e) { sel = null; indo = false; await carregar(); erro = e.message; } indo = false; if (s) tela(); scrollTo(0, 0); }
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("button"); if (!b || indo || b.disabled) return; const a = b.dataset.a;
   if (b.dataset.gm) { erro = feito = ""; sel = null; gm = b.dataset.gm; mem.por("insc-gm", gm); await carregar(); scrollTo(0, 0); return; }
-  if (b.dataset.v) { feito = erro = ""; const h = Number(b.dataset.h); sel = sel?.v === b.dataset.v && sel.h === h ? null : { v: b.dataset.v, h }; tela(); $(".conf")?.scrollIntoView({ block: "nearest" }); return; }
+  if (b.dataset.v) { feito = erro = ""; const v = b.dataset.v, h = Number(b.dataset.h), y = scrollY; if (marc.get(v) === h) marc.delete(v); else marc.set(v, h); tela(); scrollTo(0, y); $(`[data-v="${CSS.escape(v)}"][data-h="${h}"]`)?.focus({ preventScroll: true }); return; }
   if (b.dataset.sair) { feito = erro = ""; sel = { sair: b.dataset.sair }; tela(); return; }
-  if (a === "nao") { sel = null; tela(); } else if (a === "de-novo") iniciar(); else if (a === "trocar") { erro = feito = ""; sel = null; gm = ""; mem.por("insc-gm", ""); telaNome(); }
-  else if (a === "entrar-ok") await mandar({ a: "entrar", vaga: sel.v, h: sel.h }, "Inscrição confirmada. Teu nome já está na escala."); else if (a === "sair-ok") await mandar({ a: "sair", vaga: sel.sair }, "Teu nome saiu deste dia.");
+  if (a === "nao") { sel = null; tela(); } else if (a === "de-novo") iniciar(); else if (a === "nome") { erro = feito = ""; telaNome(); } else if (a === "painel") { if (s) tela(); else iniciar(); } else if (a === "limpar") { marc.clear(); tela(); }
+  else if (a === "trocar") { erro = feito = ""; sel = null; gm = ""; mem.por("insc-gm", ""); marc.clear(); await carregar(); if (s) telaNome(); }
+  else if (a === "entrar-ok") { if (s.gm) await confirmar(); else telaNome(); } else if (a === "sair-ok") await mandar({ a: "sair", vaga: sel.sair }, "Teu nome saiu deste dia.");
 });
 document.addEventListener("toggle", (e) => { const d = e.target.dataset?.d; if (d) e.target.open ? abertos.add(d) : abertos.delete(d); }, true);
 for (const e of ["pointerdown", "keydown", "scroll"]) document.addEventListener(e, () => { uso = Date.now(); }, { passive: true, capture: true });
-const atualizar = () => { if (s && !document.hidden && !indo && !sel && !erro && !feito) carregar(true); };
+const atualizar = () => { if (s && !nomes && !document.hidden && !indo && !sel && !erro && !feito) carregar(true); };
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { uso = Date.now(); feito = erro = ""; atualizar(); } });
 setInterval(() => { if (Date.now() - uso < 300000) { if (Date.now() - uso > 8000) feito = erro = ""; atualizar(); } }, 20000);
-async function iniciar() { try { const r = await api("nomes"); gms = r.gms; cab(r.pagina); gm = mem.ler("insc-gm"); if (gms.some((g) => g.id === gm)) await carregar(); else telaNome(); } catch (e) { $("#m").innerHTML = `<section><p class="erro">${esc(e.message)}</p></section>`; } }
+async function iniciar() { try { const r = await api("nomes"); gms = r.gms; cab(r.pagina); gm = mem.ler("insc-gm"); if (!gms.some((g) => g.id === gm)) gm = ""; await carregar(); } catch (e) { $("#m").innerHTML = `<section><p class="erro">${esc(e.message)}</p></section>`; } }
 iniciar();
 })();
 </script></body></html>

@@ -690,7 +690,7 @@ function vDrawer() {
   if (d.tipo === "finalizar") return drawerFinalizar(d);
   if (d.tipo === "mini") return drawerMini(d);
   if (d.tipo === "senha") return drawerSenha(d);
-  if (d.tipo === "inscver") return `<div class="dw-head"><h2>Como o GM vê</h2><button class="ic" data-act="fechar" aria-label="Fechar">×</button></div><iframe id="in-quadro" title="Página do GM"></iframe>`;
+  if (d.tipo === "inscver") return `<div class="dw-head"><h2>Painel dos GMs</h2><button class="ic" data-act="fechar" aria-label="Fechar">×</button></div><iframe id="in-quadro" title="Painel dos GMs"></iframe>`;
   if (d.tipo === "gmnovo") return drawerGmNovo(d);
   if (d.tipo === "resetdia") return drawerResetDia(d);
   if (d.tipo === "operacao") return drawerOperacao(d);
@@ -3309,7 +3309,7 @@ const inscAgora = () => (SERVIDOR || hojeBase() === hojeReal ? Date.now() : Date
 const inscAtual = () => inscPaginas().find((p) => p.id === ui.insc?.p) || inscPaginas().at(-1);
 const inscChave = () => [...crypto.getRandomValues(new Uint8Array(12))].map((x) => "abcdefghijkmnpqrstuvwxyz23456789"[x % 32 % 31]).join("");
 const inscLink = (p) => (SERVIDOR ? `${location.origin}/inscricao?k=${p.chave}` : "(aqui vai o link, no app de verdade)"); // o exemplo não tem servidor: nunca gera um link que não abre
-const INSC_EX = "Este é o exemplo: o link só existe no app de verdade. Para ver a página, use “Ver como GM”.";
+const INSC_EX = "Este é o exemplo: o link só existe no app de verdade. Para ver a página, use “Ver o painel”.";
 const inscForm = () => (ui.insc.f ||= { dia: somaDias(hojeBase(), 1), varios: false, mes: mesDe(hojeBase()), dias: [], hs: [["19:00", "01:00"]], local: "", qtd: 2 });
 const inscLocais = (p) => data.postos.filter((x) => x.ativo !== false && !x.apagado && x.tipo !== "reserva" && !x.so && !(x.ate && x.ate < hojeBase()) && (!x.de || x.secao === p.secao)).map((x) => [x.id, `${x.nome}${x.sub ? ` · ${x.sub}` : ""}`]);
 const inscAcha = (p, txt) => inscLocais(p).find(([, n]) => norm(n) === norm(txt.trim()))?.[0]; // digitou um posto que já existe? usa ele
@@ -3317,12 +3317,12 @@ const inscDicaLocal = (p, txt) => (!txt.trim() ? "Escolha da lista ou digite um 
 const INSC_SIT = { aberta: ["Aberta", "ok"], fechada: ["Fechada", ""], espera: ["Vai abrir", "esp"], encerrada: ["Prazo encerrado", ""] };
 function inscMensagem(p) {
   const ds = [...new Set((p.vagas || []).map((v) => v.dia))].sort(), r = inscTextoRegras(p, inscAgora());
-  return `*${p.nome}*\nInscrição para ${inscRegras(p).nat === "bh" ? "banco de horas" : "hora extra"}${ds.length ? `, ${ds.length === 1 ? `dia ${ddmm(ds[0])}` : `de ${ddmm(ds[0])} a ${ddmm(ds.at(-1))}`}` : ""}.${p.texto ? `\n${p.texto}` : ""}\n\nAbre o link, escolhe o teu nome e o horário:\n${inscLink(p)}\n\n${r.map((x) => `• ${x}`).join("\n")}`;
+  return `*${p.nome}*\nInscrição para ${inscRegras(p).nat === "bh" ? "banco de horas" : "hora extra"}${ds.length ? `, ${ds.length === 1 ? `dia ${ddmm(ds[0])}` : `de ${ddmm(ds[0])} a ${ddmm(ds.at(-1))}`}` : ""}.${p.texto ? `\n${p.texto}` : ""}\n\nAbre o painel, escolhe o dia e o horário e coloca o teu nome:\n${inscLink(p)}\n\n${r.map((x) => `• ${x}`).join("\n")}`;
 }
 function vInscricoes() {
   ui.insc ||= {}; const p = inscAtual(); if (p) ui.insc.p = p.id;
   const topo = `<div class="barra"><div class="datas"><h2 class="titulo-mes">Inscrições</h2></div><div class="filtros in-pgs">${inscPaginas().map((x) => `<button class="btn ${x === p ? "on" : ""}" data-act="in-pg" data-p="${x.id}" aria-pressed="${x === p}">${esc(x.nome)}</button>`).join("")}<button class="btn ${p ? "" : "pri"}" data-act="in-nova">+ Nova inscrição</button></div></div>`;
-  if (!p) return `${topo}<section class="painel in-vazio"><h2>Deixe os GMs se inscreverem sozinhos</h2><ol><li>Coloque o dia, o horário, o local e as vagas.</li><li>Mande o link no grupo.</li><li>Cada GM escolhe o próprio nome e o horário, e já entra na escala.</li></ol></section>`;
+  if (!p) return `${topo}<section class="painel in-vazio"><h2>Deixe os GMs se inscreverem sozinhos</h2><ol><li>Coloque o dia, o horário, o local e as vagas.</li><li>Mande o link no grupo.</li><li>Cada GM vê o painel com todos os dias, escolhe o horário e já entra na escala.</li></ol></section>`;
   const agora = inscAgora(), sit = inscSituacao(p, agora), vs = [...(p.vagas || [])].sort((a, b) => a.dia.localeCompare(b.dia) || a.hs[0][0].localeCompare(b.hs[0][0])), hj = hojeBase(), abertas = p.aberta, r = inscRegras(p);
   const ins = vs.map((v) => [v, inscInscritos(data, v)]), total = vs.reduce((n, v) => n + v.qtd, 0), cheias = ins.reduce((n, [, l]) => n + l.length, 0), passadas = ins.filter(([v]) => v.dia < hj).length;
   const linha = ([v, l], i, arr) => { const pt = postoPorId(v.posto), livres = inscLivres(data, v), novoDia = i === 0 || arr[i - 1][0].dia !== v.dia;
@@ -3336,7 +3336,7 @@ function vInscricoes() {
   return `${topo}
   <section class="painel in-cab"><div class="in-t"><label>Nome <input id="in-nome" value="${esc(p.nome)}" maxlength="50"></label></div>
     <div class="in-st"><span class="in-sel ${INSC_SIT[sit][1]}">${INSC_SIT[sit][0]}</span><span class="meta">${vs.length ? `${cheias} de ${total} vagas preenchidas${abertas ? "" : ". Os GMs ainda não conseguem se inscrever"}` : "Coloque o primeiro dia aqui embaixo"}</span>
-      <span class="in-bts">${abertas ? `<button class="btn pri" data-act="in-zap">Mandar no WhatsApp</button><button class="btn" data-act="in-ver">Ver como GM</button>` : vs.length ? `<button class="btn pri" data-act="in-abrir">Abrir inscrições</button>` : ""}<button class="ic" data-act="in-mais" aria-label="Mais opções" title="Mais opções">⋯</button></span></div></section>
+      <span class="in-bts">${abertas ? `<button class="btn pri" data-act="in-zap">Mandar no WhatsApp</button><button class="btn" data-act="in-ver">Ver o painel</button>` : vs.length ? `<button class="btn pri" data-act="in-abrir">Abrir inscrições</button>` : ""}<button class="ic" data-act="in-mais" aria-label="Mais opções" title="Mais opções">⋯</button></span></div></section>
   <details class="painel in-add" data-ind="add" ${nAdd ? "open" : ""}><summary>+ Colocar um dia</summary>${inscFormHtml(p)}</details>
   ${vs.length ? `<section class="painel in-lista">${passadas ? `<button class="link" data-act="in-passadas">${ui.insc.passadas ? "Esconder" : "Mostrar"} ${passadas} ${plural(passadas, "vaga que já passou", "vagas que já passaram")}</button>` : ""}<table class="in-tab"><thead><tr><th>Dia</th><th>Local e horário</th><th>Vagas</th><th>Inscritos</th><th></th></tr></thead><tbody>${vis.map(linha).join("") || `<tr><td colspan="5" class="meta">Nenhum dia daqui para a frente.</td></tr>`}</tbody></table></section>` : ""}
   <details class="painel in-reg" data-ind="reg" ${ui.insc.reg ? "open" : ""}><summary>Regras e recado <span class="meta">${esc(inscTextoRegras(p, agora).join(" · "))}</span></summary><label class="in-rec">Recado para os GMs <input id="in-texto" value="${esc(p.texto || "")}" maxlength="240" placeholder="opcional: apresentar-se na sede 15 min antes"></label>${inscRegrasHtml(r)}</details>
@@ -3388,7 +3388,7 @@ function inscAcao(a, el) {
     case "in-zap": { const t = inscMensagem(p); if (!SERVIDOR) return void toast(INSC_EX); copiarQuieto(t); window.open(`https://wa.me/?text=${encodeURIComponent(t)}`, "_blank", "noopener"); return; }
     case "in-copiar": copiarTexto(inscMensagem(p)); if (!SERVIDOR) toast(INSC_EX); return;
     case "in-ver": if (SERVIDOR) window.open(inscLink(p), "_blank", "noopener"); else { ui.drawer = { tipo: "inscver" }; render(); inscExemplo(p.id); } return;
-    case "in-mais": abrirMenu([...(p.aberta ? [{ t: "Fechar as inscrições", act: "in-abrir" }, { sep: true }, { t: "Copiar a mensagem", act: "in-copiar" }, { t: "Copiar só o link", act: "in-link" }] : [{ t: "Ver como GM", act: "in-ver" }]), { t: "Trocar o link (o antigo para de funcionar)", act: "in-chave" }, { sep: true }, { t: "Excluir esta inscrição", sub: [{ t: "Os inscritos continuam na escala", act: "in-excluir" }, { t: "Tirar também os inscritos dos próximos dias", act: "in-excluir", d: { gms: 1 } }] }], r.left, r.bottom + 2, el, {}); return;
+    case "in-mais": abrirMenu([...(p.aberta ? [{ t: "Fechar as inscrições", act: "in-abrir" }, { sep: true }, { t: "Copiar a mensagem", act: "in-copiar" }, { t: "Copiar só o link", act: "in-link" }] : [{ t: "Ver o painel", act: "in-ver" }]), { t: "Trocar o link (o antigo para de funcionar)", act: "in-chave" }, { sep: true }, { t: "Excluir esta inscrição", sub: [{ t: "Os inscritos continuam na escala", act: "in-excluir" }, { t: "Tirar também os inscritos dos próximos dias", act: "in-excluir", d: { gms: 1 } }] }], r.left, r.bottom + 2, el, {}); return;
     case "in-link": fecharMenu(); if (!SERVIDOR) return void toast(INSC_EX); copiarTexto(inscLink(p)); return;
     case "in-chave": fecharMenu(); inscMudar(`Link de ${p.nome} trocado. Mande o novo no grupo`, (x) => { x.chave = inscChave(); }); return;
     case "in-excluir": { fecharMenu(); const n = new Set((p.vagas || []).map((x) => x.id)); ui.insc = {}; mudar(`Inscrição ${p.nome} excluída`, () => { const x = data.inscricoes.find((y) => y.id === p.id); if (d.gms) data.ocorrencias = data.ocorrencias.filter((o) => !(n.has(o.insc?.v) && o.de >= hojeBase())); x.apagada = true; x.aberta = false; }); return; }
@@ -3433,7 +3433,7 @@ if (typeof document !== "undefined") { document.addEventListener("input", inscCa
 function inscExemplo(id) {
   const p = () => (data.inscricoes || []).find((x) => x.id === id), acha = (g) => data.gms.find((x) => x.id === g), ver = (g) => ({ v: data._versao, ...inscVisao(data, p(), g, inscAgora(), "exemplo") });
   window.__inscDemo = async (a, c) => { if (a === "nomes") return { pagina: { nome: p().nome }, gms: data.gms.filter((g) => g.ativo !== false).map((g) => ({ id: g.id, nome: g.nome })).sort((x, y) => x.nome.localeCompare(y.nome)) };
-    const g = acha(c ? c.gm : new URLSearchParams(a.split("?")[1]).get("gm")); if (!c) return ver(g); const x = c.a === "sair" ? inscSair(data, p(), c.vaga, g, inscAgora(), "exemplo") : inscEntrar(data, p(), c.vaga, c.h, g, inscAgora(), novoId(), { disp: "exemplo" });
+    const g = acha(c ? c.gm : new URLSearchParams(a.split("?")[1]).get("gm")) || null; if (!c) return ver(g); const x = c.a === "sair" ? inscSair(data, p(), c.vaga, g, inscAgora(), "exemplo") : inscEntrar(data, p(), c.vaga, c.h, g, inscAgora(), novoId(), { disp: "exemplo" });
     ui.drawer = null; onde.semRender = true; try { mudar(x.resumo, () => { data.ocorrencias = inscAplicar(data, x.ops).ocorrencias; }); } finally { onde.semRender = false; ui.drawer = { tipo: "inscver" }; } return ver(g); };
   const q = $("#in-quadro"); if (q) q.srcdoc = typeof __INSC_PAGINA__ === "string" ? __INSC_PAGINA__ : "";
 }

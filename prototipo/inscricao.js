@@ -53,15 +53,19 @@ function seguidas(lista, a, b) { // emenda serviços com menos de 1h de interval
   let mudou = true, x = a, y = b; while (mudou) { mudou = false; for (const [i, f] of lista) if (f > x - 60 && i < y + 60 && (i < x || f > y)) { x = Math.min(x, i); y = Math.max(y, f); mudou = true; } } return y - x;
 }
 const AFAST = { FERIAS: "Tu estás de férias neste dia", LICENCA: "Tu estás de licença neste dia", ATESTADO: "Tu estás de atestado neste dia", CURSO: "Tu tens curso neste dia", FALTA: "Fala com a escalante sobre este dia" };
+// O que impede qualquer um de pegar este horário (a página mostra antes mesmo de a pessoa dizer o nome)
+function motivoGeral(data, p, vaga, par, agora, livres) {
+  if (inscSituacao(p, agora) !== "aberta") return inscAviso(p, agora).replace(/\.$/, "");
+  if (diaFinalizado(data, vaga.dia)) return "A escala deste dia já foi fechada";
+  if (agora > inscInicio(vaga.dia, ...par) - (inscRegras(p).antecede || 0) * 60 * MIN) return "Passou do prazo para este dia";
+  return livres <= 0 ? "Sem vaga" : "";
+}
 // Por que este GM não pode pegar este horário ("" = pode). "so" é o recorte de inscSoDoGm.
 export function inscMotivo(data, p, vaga, h, gm, agora, so = inscSoDoGm(data, gm.id), livres = inscLivres(data, vaga), sv = null) {
   const r = inscRegras(p), par = vaga.hs[h]; if (!par) return "Horário não encontrado";
   const [a, b] = intervalo(...par), minhas = data.ocorrencias.filter((o) => o.insc && o.gm === gm.id);
   if (minhas.some((o) => o.insc.v === vaga.id)) return "Tu já estás nesta vaga";
-  if (inscSituacao(p, agora) !== "aberta") return inscAviso(p, agora).replace(/\.$/, "");
-  if (diaFinalizado(data, vaga.dia)) return "A escala deste dia já foi fechada";
-  if (agora > inscInicio(vaga.dia, ...par) - (r.antecede || 0) * 60 * MIN) return "Passou do prazo para este dia";
-  if (livres <= 0) return "Sem vaga";
+  const geral = motivoGeral(data, p, vaga, par, agora, livres); if (geral) return geral;
   if (foraDoQuadro(gm, vaga.dia)) return "Fala com a escalante";
   if (gm.naoFazHE) return "No teu cadastro consta que não fazes hora extra";
   if (!podeCobrir(data, gm, vaga.dia, vaga.posto)) return "Vaga só para guardas";
@@ -99,16 +103,16 @@ export function inscSair(data, p, vagaId, gm, agora, disp = "") {
 export function inscAplicar(data, ops) { // as mesmas operações do servidor, na memória
   const fora = new Set(ops.map((x) => x.id)); return { ...data, ocorrencias: [...data.ocorrencias.filter((o) => !fora.has(o.id)), ...ops.filter((x) => x.t === "put").map((x) => x.v)] };
 }
-// O que a página do GM mostra
+// O painel dos GMs: todos os dias, com quem está em cada um. Sem "gm" (ainda não disse o nome), só o que vale para todos.
 export function inscVisao(data, p, gm, agora, disp = "") {
-  const r = inscRegras(p), so = inscSoDoGm(data, gm.id), nome = new Map(data.gms.map((g) => [g.id, g.nome])), dias = new Map(), minhas = [];
+  const r = inscRegras(p), so = gm && inscSoDoGm(data, gm.id), nome = new Map(data.gms.map((g) => [g.id, g.nome])), dias = new Map(), minhas = [];
   for (const v of [...(p.vagas || [])].sort((a, b) => a.dia.localeCompare(b.dia) || intervalo(...a.hs[0])[0] - intervalo(...b.hs[0])[0])) {
     if (Math.max(...v.hs.map((x) => inscInicio(v.dia, ...x))) < agora) continue;
-    const l = inscInscritos(data, v), livres = inscLivres(data, v), sv = servicos(so, gm.id, v.dia), meu = l.find((x) => x.gm === gm.id);
+    const l = inscInscritos(data, v), livres = inscLivres(data, v), sv = gm && servicos(so, gm.id, v.dia), meu = gm && l.find((x) => x.gm === gm.id);
     if (meu) { const ate = inscPrazo(p, meu.dia, meu.ini, meu.fim), dentro = ate !== null && agora <= ate && !diaFinalizado(data, meu.dia), pode = dentro && !!disp && meu.d === disp; minhas.push({ id: v.id, dia: meu.dia, rot: inscDia(meu.dia), ini: meu.ini, fim: meu.fim, local: nomePosto(data, v.posto), pode, prazo: pode ? `Dá para sair até ${quando(ate)}` : dentro ? `${OUTRO}. Para sair, fala com a escalante` : "Para sair, fala com a escalante" }); }
     if (!dias.has(v.dia)) dias.set(v.dia, { dia: v.dia, rot: inscDia(v.dia), vagas: [] });
-    dias.get(v.dia).vagas.push({ id: v.id, local: nomePosto(data, v.posto), sub: subPosto(data, v.posto), qtd: v.qtd, livres, meu: !!meu, nomes: r.nomes ? l.map((x) => `${nome.get(x.gm) || "?"} ${x.ini}–${x.fim}`) : [],
-      hs: v.hs.map((x, h) => { const [a, b] = intervalo(...x), ate = inscPrazo(p, v.dia, ...x); return { ini: x[0], fim: x[1], dur: fmtHoras(b - a), motivo: inscMotivo(data, p, v, h, gm, agora, so, livres, sv), prazo: ate !== null && ate > agora ? `Depois dá para sair até ${quando(ate)}, por este mesmo aparelho.` : "Depois de confirmar, só a escalante tira o teu nome." }; }) });
+    dias.get(v.dia).vagas.push({ id: v.id, local: nomePosto(data, v.posto), sub: subPosto(data, v.posto), qtd: v.qtd, livres, meu: !!meu, nomes: l.map((x) => ({ n: r.nomes || x === meu ? nome.get(x.gm) || "?" : "", h: `${x.ini}–${x.fim}`, meu: x === meu })),
+      hs: v.hs.map((x, h) => { const [a, b] = intervalo(...x), ate = inscPrazo(p, v.dia, ...x); return { ini: x[0], fim: x[1], dur: fmtHoras(b - a), motivo: gm ? inscMotivo(data, p, v, h, gm, agora, so, livres, sv) : motivoGeral(data, p, v, x, agora, livres), prazo: ate !== null && ate > agora ? `Depois dá para sair até ${quando(ate)}, por este mesmo aparelho.` : "Depois de confirmar, só a escalante tira o teu nome." }; }) });
   }
-  return { gm: { id: gm.id, nome: gm.nome }, pagina: { nome: p.nome, texto: p.texto || "", aviso: inscAviso(p, agora) }, regras: inscTextoRegras(p, agora), minhas, dias: [...dias.values()] };
+  return { gm: gm ? { id: gm.id, nome: gm.nome } : null, pagina: { nome: p.nome, texto: p.texto || "", aviso: inscAviso(p, agora) }, regras: inscTextoRegras(p, agora), minhas, dias: [...dias.values()] };
 }
