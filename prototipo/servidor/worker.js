@@ -6,9 +6,11 @@
 import pagina from "./pagina.html";
 import paginaGm from "./g2-gm.html";
 import paginaInsc from "./inscricao-gm.html";
+import { ICONE_PNG } from "./icone.js";
 import { inscAplicar, inscEntrar, inscSair, inscVisao } from "../inscricao.js";
 import { g2Aplicar, g2DoGm, g2Itens, g2Normal, g2NomePosto, g2EhVtr, g2Postos, g2Negado, g2Ate, g2Fechado, G2_MATERIAIS } from "../g2.js";
 import { calcularDia, foraDoQuadro } from "../engine.js";
+const ICONE = paginaGm.match(/<link rel="icon"[^>]*><link rel="apple-touch-icon"[^>]*>/)?.[0] || "";
 
 const COLECOES = ["gms", "ocorrencias", "controle"];
 const DOCS = ["postos", "secoes", "equipes", "config", "requerimentos", "inspetores", "frota", "folgasSync", "inscricoes"];
@@ -192,7 +194,7 @@ ${erro ? `<p class="erro">${esc(erro)}</p>` : ""}<input type="hidden" name="t" v
 <button type="submit">Trocar a senha</button></form>`, erro ? 400 : 200);
 function paginaEntrada(corpo, status) {
   return new Response(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Entrar · Escala GM</title><style>
+${ICONE}<title>Entrar · Escala GM</title><style>
 :root{--bg:#eef1f5;--s:#fff;--i:#17212d;--m:#5a6778;--l:#b9c3cf;--a:#1d4f91;--r:#b8232a;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#0e131a;--s:#161d27;--i:#e5eaf1;--m:#95a2b4;--l:#3a4657;--a:#82b2f2;--r:#ff8086;color-scheme:dark}}
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--i);font:17px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px}
@@ -398,6 +400,7 @@ export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (!env.SENHA || !env.SEGREDO) return new Response("Servidor sem senha configurada.", { status: 500 });
+    if (url.pathname === "/icone.png" || url.pathname === "/favicon.ico") return new Response(Uint8Array.from(atob(ICONE_PNG), (c) => c.charCodeAt(0)), { headers: { "content-type": "image/png", "cache-control": "public, max-age=604800" } });
     if (url.pathname === "/login") {
       if (req.method === "POST") {
         const f = await req.formData();
