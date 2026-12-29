@@ -1,7 +1,7 @@
 // Inscrições: a escalante abre uma página com dias, horários e locais; o GM entra pelo link e se inscreve.
 // A inscrição É um lançamento de HE (ou BH+) na escala, com { insc: { p: página, v: vaga, em } }: não há duas listas para combinar.
 // Regras puras, usadas pelo servidor (que decide) e pela tela.
-import { calcularDia, postoAtivoEm, intervalo, fmtHm, fmtHoras, somaDias, sobrepoe, diaSemana, parseData, diaFinalizado, afastamentoNoDia, foraDoQuadro, podeCobrir, gmDoGrupo, habExigida, TURNOS } from "./engine.js";
+import { calcularDia, postoAtivoEm, intervalo, fmtHm, fmtHoras, somaDias, sobrepoe, diaSemana, parseData, diaFinalizado, afastamentoNoDia, foraEmParte, foraDoQuadro, podeCobrir, gmDoGrupo, habExigida, TURNOS } from "./engine.js";
 
 export const INSC_REGRAS = { abre: "", fecha: "", cancela: 5, cancelaUn: "dias", antecede: 2, maxPessoa: 0, umPorDia: true, maxSeguidas: 18, grupo: "", nat: "he", nomes: true };
 export const inscRegras = (p) => ({ ...INSC_REGRAS, ...(p.regras || {}) });
@@ -53,7 +53,7 @@ const servicos = (so, gm, dia) => [-1, 0, 1].flatMap((k) => calcularDia(so, soma
 function seguidas(lista, a, b) { // emenda serviços com menos de 1h de intervalo
   let mudou = true, x = a, y = b; while (mudou) { mudou = false; for (const [i, f] of lista) if (f > x - 60 && i < y + 60 && (i < x || f > y)) { x = Math.min(x, i); y = Math.max(y, f); mudou = true; } } return y - x;
 }
-const AFAST = { FERIAS: "Tu estás de férias neste dia", LICENCA: "Tu estás de licença neste dia", ATESTADO: "Tu estás de atestado neste dia", CURSO: "Tu tens curso neste dia", FALTA: "Fala com a escalante sobre este dia" };
+const AFAST = { FERIAS: "Tu estás de férias neste dia", LICENCA: "Tu estás de licença neste dia", ATESTADO: "Tu estás de atestado neste dia", CURSO: "Tu tens curso neste dia", DISPENSA: "Tu estás de dispensa neste dia", FALTA: "Fala com a escalante sobre este dia" };
 // O que impede qualquer um de pegar este horário (a página mostra antes mesmo de a pessoa dizer o nome)
 function motivoGeral(data, p, vaga, par, agora, livres) {
   if (inscSituacao(p, agora) !== "aberta") return inscAviso(p, agora).replace(/\.$/, "");
@@ -77,6 +77,7 @@ export function inscMotivo(data, p, vaga, h, gm, agora, so = inscSoDoGm(data, gm
   if (r.umPorDia && minhas.some((o) => o.de === vaga.dia)) return "Tu já tens inscrição neste dia";
   if (r.maxPessoa && new Set(minhas.filter((o) => o.insc.p === p.id).map((o) => o.insc.v)).size >= r.maxPessoa) return `Já chegaste ao máximo de ${r.maxPessoa} ${r.maxPessoa === 1 ? "inscrição" : "inscrições"}`;
   sv ||= servicos(so, gm.id, vaga.dia); if (sv.some(([i, f]) => sobrepoe(i, f, a, b) > 0)) return "Tu já estás de serviço nesse horário";
+  if (foraEmParte(so, gm.id, vaga.dia).some(([i, f]) => sobrepoe(i, f, a, b) > 0)) return "Tu tens curso ou dispensa nesse horário";
   if (r.maxSeguidas) { const s = seguidas(sv, a, b); if (s > r.maxSeguidas * 60) return `Darias ${fmtHoras(s)} seguidas (o máximo é ${r.maxSeguidas}h)`; }
   return "";
 }

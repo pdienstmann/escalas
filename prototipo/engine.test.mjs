@@ -634,3 +634,34 @@ test("operação que pega só um pedaço do turno: com a equipe completa não pe
     if (ini === "19:00") { data.ocorrencias.at(-1).fim = "01:00"; data._versao++; limparCache(); assert.deepEqual([pend()[0].ini, pend()[0].fim, pend()[0].faltam], [1500, 1620, 1], "quem sai antes deixa só o resto"); }
   }
 });
+
+// ---------- curso ou dispensa em parte do turno ----------
+const parte = (o, extra = []) => { const data = base(), d = diaDe(data, o.eq || "D1"); data.ocorrencias.push({ id: "p", tipo: "PARTE", gm: o.gm || "a", de: d, ate: d, ini: o.ini, fim: o.fim, ...(o.mais || {}) }, ...extra.map((x) => ({ de: d, ate: d, ...x }))); data._versao++; return { data, d, cd: calcularDia(data, d) }; };
+test("curso de manhã: trabalha à tarde no próprio posto e a vaga abre só de manhã", () => {
+  const { data, d, cd } = parte({ ini: "07:00", fim: "13:00", mais: { curso: "TIRO" } });
+  assert.deepEqual(cd.designacoes.filter((x) => x.gm === "a").map((x) => [x.posto, x.ini, x.fim, x.nat]), [["vtr", 780, 1140, "normal"]]);
+  assert.ok(!cd.afastados.some((x) => x.gm === "a")); assert.equal(cd.partes[0].tipo, "CURSO"); assert.equal(cd.partes[0].minutos, 360);
+  const sem = base(), f0 = calcularDia(sem, d).furos.filter((x) => x.posto === "vtr"), f = cd.furos.filter((x) => x.posto === "vtr"); assert.equal(f.reduce((t, x) => t + x.faltam, 0), f0.reduce((t, x) => t + x.faltam, 0) + 1); assert.ok(f.some((x) => x.turno === "t2")); assert.ok(!f.some((x) => x.turno === "t3") || f0.some((x) => x.turno === "t3"));
+  limparCache(); assert.ok(!sugerir(data, d, "hosp", 420, 780).he.some((x) => x.gm.id === "a"), "não é sugerido no horário do curso");
+  const l = livroMes(data, d.slice(0, 7)).get("a").normal; limparCache(); assert.equal(l, livroMes(base(), d.slice(0, 7)).get("a").normal, "as horas contam como trabalhadas");
+});
+test("dispensa a partir da meia-noite: a vaga vale da 00:00 às 07:00, sem perder a hora entre 00h e 01h", () => {
+  const data = criarExemplo(); data.ocorrencias = []; data._versao = 1; const D = "2026-11-26", c0 = calcularDia(data, D);
+  const a = c0.designacoes.find((x) => x.nat === "normal" && x.ini === 1140 && x.fim === 1860 && x.posto && data.postos.find((p) => p.id === x.posto).tipo !== "vtr" && !c0.furos.some((f) => f.posto === x.posto) && c0.designacoes.filter((y) => y.posto === x.posto && y.fim > 1140 && y.ini >= 1080).length === 1);
+  data.ocorrencias.push({ id: "p", tipo: "PARTE", gm: a.gm, de: D, ate: D, ini: "00:00", fim: "07:00", obs: "Teste psicológico", evento: somaDias(D, 1) }); data._versao++;
+  const cd = calcularDia(data, D), fs = cd.furos.filter((f) => f.posto === a.posto); assert.deepEqual(fs.map((f) => [f.turno, f.ini, f.fim, f.faltam]), [["t4", 1440, 1500, 1], ["t1", 1500, 1860, 1]]);
+  const p = pendencias(data, D).filter((x) => x.posto === a.posto); assert.equal(p.length, 1); assert.deepEqual([p[0].ini, p[0].fim], [1440, 1860]);
+  const outro = sugerir(data, D, a.posto, 1440, 1860).he[0].gm.id; data.ocorrencias.push({ id: "h", tipo: "HE", gm: outro, de: D, posto: a.posto, ini: "00:00", fim: "07:00" }); data._versao++;
+  const c2 = calcularDia(data, D); assert.ok(!c2.furos.some((f) => f.posto === a.posto), "coberta com hora extra das 00 às 07, fecha a vaga"); assert.ok(!c2.alertas.some((x) => x.nivel === "erro"));
+});
+test("dispensa no meio do turno, turno inteiro em pedaço único e hora extra por cima", () => {
+  const m = parte({ ini: "09:00", fim: "11:00" }).cd.designacoes.filter((x) => x.gm === "a"); assert.deepEqual(m.map((x) => [x.ini, x.fim]), [[420, 540], [660, 1140]]);
+  assert.equal(m.filter((x) => x.partes).length, 1);
+  const t = parte({ ini: "07:00", fim: "19:00" }).cd; assert.ok(!t.designacoes.some((x) => x.gm === "a") && t.afastados.some((x) => x.gm === "a" && x.tipo === "DISPENSA"));
+  const h = parte({ ini: "07:00", fim: "13:00" }, [{ id: "h", tipo: "HE", gm: "a", posto: "hosp", ini: "08:00", fim: "12:00" }]).cd; assert.ok(h.alertas.some((x) => x.nivel === "erro"));
+  const r = parte({ ini: "13:00", fim: "19:00" }, [{ id: "r", tipo: "REMANEJ", gm: "a", posto: "hosp" }]).cd.designacoes.filter((x) => x.gm === "a"); assert.deepEqual(r.map((x) => [x.posto, x.ini, x.fim]), [["hosp", 420, 780]]);
+});
+test("dispensa do turno inteiro tira da escala e conta como trabalhada", () => {
+  const data = base(), d = diaDe(data, "D1"), n = livroMes(data, d.slice(0, 7)).get("a").normal; data.ocorrencias.push({ id: "p", tipo: "DISPENSA", gm: "a", de: d, ate: d }); data._versao++;
+  assert.ok(!calcularDia(data, d).designacoes.some((x) => x.gm === "a")); assert.equal(livroMes(data, d.slice(0, 7)).get("a").normal, n); assert.ok(!sugerir(data, d, "hosp", 1140, 1500).he.some((x) => x.gm.id === "a"));
+});

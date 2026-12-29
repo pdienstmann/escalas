@@ -175,7 +175,7 @@ async function definirAcesso(env, sessao, corpo) {
 function estadoParaPerfil(r, perfil) {
   if (perfil === "escalante") return r;
   const e = { ...r.estado, controle: r.estado.controle.filter((c) => c.tipo === "FECHADO").map((c) => ({ id: c.id, tipo: c.tipo, dia: c.dia, ...(c.cel ? { cel: c.cel } : {}) })), requerimentos: {}, folgasSync: {}, inscricoes: [] }; // só quais dias foram finalizados
-  e.ocorrencias = e.ocorrencias.map((o) => ["ATESTADO", "LICENCA"].includes(o.tipo) ? { id: o.id, tipo: o.tipo, gm: o.gm, de: o.de, ate: o.ate } : o);
+  e.ocorrencias = e.ocorrencias.map((o) => ["ATESTADO", "LICENCA"].includes(o.tipo) ? { id: o.id, tipo: o.tipo, gm: o.gm, de: o.de, ate: o.ate } : ["DISPENSA", "PARTE"].includes(o.tipo) ? (({ obs, req, evento, ...x }) => x)(o) : o); // o motivo da dispensa (teste, consulta…) fica só com a escalante
   return { ...r, estado: e };
 }
 

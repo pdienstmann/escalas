@@ -15,16 +15,17 @@ const PALAVRAS = [
   [/\blicenca\b/, "LICENCA"],
   [/\batestado\b/, "ATESTADO"],
   [/\bcurso\b/, "CURSO"],
+  [/\bdispensa\w*|\bteste psicologico\b/, "DISPENSA"],
   [/\btroca\b/, "TROCA"],
   [/\bremaneja\w*/, "REMANEJ"],
   [/\bfa\b|\bfora de atividade\b|\bbaixada\b/, "FA"],
 ];
 const PRECISA_POSTO = ["HE", "BH_MAIS", "REMANEJ", "FA"];
-const PERIODO = ["FERIAS", "LICENCA", "ATESTADO", "CURSO", "REMANEJ", "FA"];
+const PERIODO = ["FERIAS", "LICENCA", "ATESTADO", "CURSO", "DISPENSA", "REMANEJ", "FA"];
 const VAZIAS = new Set(["de", "da", "do", "das", "dos", "no", "na", "em", "para", "pra", "por", "com", "o", "a", "e", "vtr", "posto", "ate", "as", "hoje", "amanha", "ontem", "noite", "dia", "turno"]);
 
 const DIAS = ["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"];
-const SEM_POSTO = ["FOLGA", "FALTA", "FERIAS", "LICENCA", "ATESTADO", "CURSO", "TROCA"];
+const SEM_POSTO = ["FOLGA", "FALTA", "FERIAS", "LICENCA", "ATESTADO", "CURSO", "DISPENSA", "TROCA"];
 const existe = (d) => { const x = new Date(`${d}T12:00:00Z`); return !Number.isNaN(+x) && x.toISOString().slice(0, 10) === d; };
 
 // aberto = dia que está na tela (vale quando não se escreve data); hoje = o dia de verdade, para "hoje", "amanhã", "sexta"
@@ -42,6 +43,16 @@ export function interpretar(texto, data, aberto, hoje = aberto) {
   // "15 dias", "por 3 dias"
   let quantos = 0;
   t = t.replace(/\b(?:por )?(\d{1,3}) dias?\b/, (_, n) => { quantos = Number(n); return " "; });
+
+  // curso ou dispensa em parte do turno: "de manhã", "à tarde", "a partir da meia-noite", "a partir das 10h", "até as 12h"
+  if (["CURSO", "DISPENSA"].includes(r.tipo)) {
+    if (/teste psicologico/.test(norm(texto))) { r.obs = "Teste psicológico"; t = t.replace(/\bteste\b|\bpsicologico\b/g, " "); }
+    const h = (x) => `${String(Number(x) % 24).padStart(2, "0")}:00`, poe = (a, b) => { if (r.ini) return; r.ini = a; r.fim = b; };
+    t = t.replace(/ (?:a partir )?(?:da |de |a |na )?(meia[ -]noite|manha|tarde)\b/, (_, q) => { poe(...(q === "manha" ? ["07:00", "13:00"] : q === "tarde" ? ["13:00", "19:00"] : ["00:00", "07:00"])); return " "; });
+    t = t.replace(/ a partir d?[aeo]s? (\d{1,2})(?::00)?h?\b(?![/:])/, (m, x) => { if (Number(x) > 24) return m; poe(h(x), Number(x) % 24 < 7 || Number(x) >= 19 ? "07:00" : "19:00"); return " "; });
+    t = t.replace(/ (\d{1,2})h? ate as (\d{1,2})h?\b/, " $1-$2 "); // "das 8 até as 12"
+    if (!/ \d{1,2}h? ate /.test(t)) t = t.replace(/ ate (?:as (\d{1,2})|(\d{1,2})h)(?::00)?h?\b(?![/:])/, (m, x, y) => { const n = Number(x || y); if (n > 24) return m; poe(n > 7 && n <= 19 ? "07:00" : "19:00", h(n)); return " "; });
+  }
 
   // datas
   const datas = [];
@@ -113,6 +124,7 @@ export function interpretar(texto, data, aberto, hoje = aberto) {
   const semFim = r.tipo === "FERIAS" && !r.ate;
   if (PERIODO.includes(r.tipo) && !r.ate) r.ate = r.de;
 
+  if (r.ini && ["CURSO", "DISPENSA"].includes(r.tipo)) { if (r.tipo === "CURSO") r.curso = "CURSO"; r.tipo = "PARTE"; delete r.posto; } // com horário, é só aquele pedaço
   if (r.tipo === "BH_COMP" && r.posto && r.ini && !/\bcompensa|\bbh\s*-/.test(norm(texto))) r.tipo = "BH_MAIS"; // "bh fulano upa 19-01": com posto e horário, é serviço em banco de horas
   if (!r.tipo) r.faltando.push("tipo");
   if (r.tipo !== "FA" && !r.gm) r.faltando.push("GM");

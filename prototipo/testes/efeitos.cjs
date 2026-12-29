@@ -53,7 +53,7 @@ teste("efeitos", async ({ ok, abre }) => {
   const pagina = async () => { const p = await abre(); await p.evaluate(PREPARA); await p.evaluate(VER); return p; };
   const conta = (p) => p.evaluate(() => K.feitas || 0), diz = (r, onde) => ok(!r.length, onde, r.join(" | "));
   const menu = async () => {
-    const p = await pagina(), cls = await p.evaluate(() => Object.keys(K.C)); ok(cls.length === 12, "12 situações montadas", cls);
+    const p = await pagina(), cls = await p.evaluate(() => { K.hash = "quadro"; return Object.keys(K.C); }); ok(cls.length === 12, "12 situações montadas", cls);
     for (const cl of cls) {
       const its = await p.evaluate(async ([cl, pula]) => { K.volta(); if (!K.abre(cl)) return null; await K.pausa(); return [...document.querySelectorAll("#menu button")].map((e, i) => ({ i, t: e.innerText.trim().split("\n")[0], act: e.dataset.act || "", fora: e.disabled || !e.dataset.act || new RegExp(pula).test(e.dataset.act) })).filter((x) => !x.fora); }, [cl, PULA]);
       ok(its?.length > 3, `${cl}: menu do nome abre`);

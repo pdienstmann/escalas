@@ -18,9 +18,12 @@ export const AFASTAMENTOS = {
   LICENCA: "Licença",
   ATESTADO: "Atestado",
   CURSO: "Curso",
+  DISPENSA: "Dispensa",
   FALTA: "Falta",
   BH_COMP: "Banco de horas (compensação)",
 };
+// Afastamentos por período: valem mesmo nos dias em que o GM não trabalharia
+export const LONGOS = ["FERIAS", "LICENCA", "ATESTADO", "CURSO", "DISPENSA"];
 // Afastamentos de um dia só (valem apenas se o GM estaria de serviço)
 export const DE_UM_DIA = ["FOLGA", "FALTA", "BH_COMP"];
 export const FOLGA_TRABALHA = ["FOLGA", "BH_COMP"]; // nesses dias a pessoa pode, se quiser, trabalhar de hora extra ou banco de horas
@@ -48,6 +51,7 @@ export const TIPOS = {
   DISP_FERIAS: "Declarou férias (folgas)",
   SEM_HE_REC: "HE recorrente suspensa no dia",
   HORARIO: "Horário alterado",
+  PARTE: "Dispensa em parte do turno",
 };
 
 // ---------- datas ----------
@@ -201,7 +205,7 @@ export function calcularDia(data, dia) {
     const escalado = trabalhaNoDia(data, gm, dia);
     if (cobre.has(gm.id) && (!escalado || !FOLGA_TRABALHA.includes(oc.tipo))) foraDaTroca.set(gm.id, oc); // folga do próprio serviço não impede de cobrir o de outro
     if (DE_UM_DIA.includes(oc.tipo) && !escalado) continue;
-    if (!escalado && !["FERIAS", "LICENCA", "ATESTADO", "CURSO"].includes(oc.tipo)) continue;
+    if (!escalado && (!LONGOS.includes(oc.tipo) || oc.evento)) continue; // a dispensa da noite anterior só existe se havia serviço
     afastadoHoje.set(gm.id, oc);
     if (escalado) afastados.push({ gm: gm.id, tipo: oc.tipo, oc, minutos: base.filter((d) => d.gm === gm.id && d.nat === "normal").reduce((t, d) => t + d.fim - d.ini, 0) });
   }
@@ -244,11 +248,35 @@ export function calcularDia(data, dia) {
     des = novos;
   }
 
+  // 4b. Curso ou dispensa em parte do turno: tira só o horário informado; o resto do serviço continua igual
+  const partes = [], cortes = [];
+  for (const oc of ocs.filter((o) => o.tipo === "PARTE")) {
+    let [a, b] = intervalo(oc.ini, oc.fim); const meus = des.filter((d) => d.gm === oc.gm), toca = (n) => meus.some((d) => sobrepoe(d.ini, d.fim, a + n, b + n) > 0);
+    if (!toca(0) && toca(1440)) { a += 1440; b += 1440; } // "06:00–07:00" de quem entrou à noite é na manhã seguinte
+    if (!toca(0)) continue;
+    const novos = []; let min = 0;
+    for (const d of des) {
+      if (d.gm !== oc.gm || sobrepoe(d.ini, d.fim, a, b) <= 0) { novos.push(d); continue; }
+      const x = Math.max(a, d.ini), y = Math.min(b, d.fim), alvo = d.alvo || `${d.ini}-${d.fim}`;
+      if (d.nat !== "he") min += y - x; // a hora extra que deixou de fazer não conta; o serviço normal conta como trabalhado
+      if (d.posto) cortes.push({ posto: d.posto, gm: d.gm, ini: x, fim: y });
+      if (d.ini < x) novos.push({ ...d, alvo, id: d.id + "p0", fim: x });
+      if (d.fim > y) novos.push({ ...d, alvo, id: d.id + "p1", ini: y });
+    }
+    des = novos;
+    const sobra = des.filter((d) => d.gm === oc.gm).sort((x, y) => x.ini - y.ini), perto = sobra.find((d) => d.ini >= b) || sobra.filter((d) => d.fim <= a).at(-1);
+    if (perto) perto.partes = [...(perto.partes || []), oc.id];
+    partes.push({ gm: oc.gm, tipo: oc.curso ? "CURSO" : "DISPENSA", oc, ini: a, fim: b, minutos: min, parte: true });
+    if (!sobra.length) afastados.push({ gm: oc.gm, tipo: oc.curso ? "CURSO" : "DISPENSA", oc, minutos: 0 }); // não sobrou nada do turno
+  }
+
   // 5. Acréscimos: HE e BH+
   for (const oc of ocs.filter((o) => o.tipo === "HE" || o.tipo === "BH_MAIS")) {
     if (oc.de !== dia) continue;
     const [ini, fim] = intervalo(oc.ini, oc.fim);
     des.push({ id: `o${oc.id}`, gm: oc.gm, posto: oc.posto, funcao: oc.funcao || "", ini, fim, nat: oc.tipo === "HE" ? "he" : "bh", req: oc.req || "", origem: oc.id });
+    const pt = partes.find((x) => x.gm === oc.gm && sobrepoe(ini, fim, x.ini, x.fim) > 0);
+    if (pt) alertas.push({ nivel: "erro", texto: `${nomeDoMapa(gmPorId, oc.gm)} tem ${TIPOS[oc.tipo].toLowerCase()} no horário em que está em ${TIPOS[pt.tipo].toLowerCase()}.` });
     const af = afastadoHoje.get(oc.gm);
     if (af && FOLGA_TRABALHA.includes(af.tipo)) { const a = afastados.find((x) => x.oc === af); if (a) a.trabalha = oc.tipo === "HE" || a.trabalha === "he" ? "he" : "bh"; } // folga usada e serviço extra no mesmo dia: pode
     else if (af) alertas.push({ nivel: "erro", texto: `${nomeDoMapa(gmPorId, oc.gm)} tem ${TIPOS[oc.tipo].toLowerCase()} mas está afastado (${TIPOS[afastadoHoje.get(oc.gm).tipo]}).` });
@@ -330,11 +358,27 @@ export function calcularDia(data, dia) {
       if (p.tipo === "vtr" && !ajV && !dupla) vagas = Math.min(vagas, 1); // pode andar com 1: com um GM já está completa
       if (!vagasDia.has(p.id)) vagasDia.set(p.id, {});
       vagasDia.get(p.id)[t.id] = vagas;
+      const cp = cortes.filter((c) => c.posto === p.id && sobrepoe(c.ini, c.fim, t.ini, t.fim) > 0);
+      if (cp.length) { // alguém dispensado em parte do turno: a vaga tem a hora exata em que falta gente
+        for (const c of cp) somaGm.set(c.gm, (somaGm.get(c.gm) || 0) + sobrepoe(c.ini, c.fim, t.ini, t.fim));
+        const semCorte = [...somaGm].filter(([, m]) => m >= minimo).length;
+        if (semCorte >= vagas) {
+          const marcos = [...new Set([t.ini, t.fim, ...cp.flatMap((c) => [c.ini, c.fim]), ...des.filter((d) => d.posto === p.id).flatMap((d) => [d.ini, d.fim])])].filter((m) => m >= t.ini && m <= t.fim).sort((x, y) => x - y);
+          let ini = null, fim = null, tem = 99;
+          for (let i = 1; i < marcos.length; i++) {
+            const [a, b] = [marcos[i - 1], marcos[i]]; if (!cp.some((c) => c.ini <= a && c.fim >= b)) continue;
+            const n = new Set(des.filter((d) => (d.posto === p.id || d.levouVtr === p.id) && d.ini <= a && d.fim >= b).map((d) => d.gm)).size;
+            if (n < vagas) { ini ??= a; fim = b; tem = Math.min(tem, n); }
+          }
+          if (ini != null && fim - ini >= 30) furos.push({ posto: p.id, turno: t.id, faltam: vagas - tem, tem, ini, fim });
+          continue;
+        }
+      }
       if (ocupantes.size < vagas) furos.push({ posto: p.id, turno: t.id, faltam: vagas - ocupantes.size, tem: ocupantes.size });
     }
   }
 
-  const res = { dia, vagasDia, inspetores, designacoes: des, afastados, furos, alertas, fa: [...fa.values()].filter((o) => o.tipo !== "INATIVO"), ajustesPosto,
+  const res = { dia, vagasDia, inspetores, designacoes: des, afastados, partes, furos, alertas, fa: [...fa.values()].filter((o) => o.tipo !== "INATIVO"), ajustesPosto,
     disposicao: des.filter((d) => d.posto === null), equipes: equipesDoDia(data, dia) };
   void postoPorId;
   cacheDia.set(chave, res);
@@ -349,8 +393,14 @@ export function ocupacao(data, gmId, dia) {
   return [...ontem, ...hoje];
 }
 export function afastamentoNoDia(data, gmId, dia) {
-  return data.ocorrencias.find((o) => o.gm === gmId && ["FERIAS", "LICENCA", "ATESTADO", "CURSO"].includes(o.tipo) && ocorrenciaCobre(o, dia))
+  return data.ocorrencias.find((o) => o.gm === gmId && LONGOS.includes(o.tipo) && ocorrenciaCobre(o, dia))
     || data.ocorrencias.find((o) => o.gm === gmId && DE_UM_DIA.includes(o.tipo) && o.de === dia);
+}
+
+// Horários em que o GM está em curso ou dispensado, em minutos do dia D (conta também o que passou da meia-noite)
+export function foraEmParte(data, gmId, dia) {
+  const r = []; for (const o of data.ocorrencias) if (o.tipo === "PARTE" && o.gm === gmId) for (const k of [-1, 0, 1]) if (ocorrenciaCobre(o, somaDias(dia, k))) { const [a, b] = intervalo(o.ini, o.fim); r.push([a + k * 1440, b + k * 1440]); }
+  return r;
 }
 
 // ---------- sugestão para cobrir furo ----------
@@ -481,7 +531,7 @@ export function sugerir(data, dia, postoId, ini, fim) {
   const hab = regraHab(data, dia, postoId); // quem tem a habilitação vem antes; quem não tem a exigida vai para o fim
   const daEscala = (d) => op && d.nat !== "he" && d.nat !== "bh" && d.posto && d.posto !== postoId && !secaoOperacao(data, d.posto);
   const remanejar = [], he = [];
-  const afastados = new Set(data.ocorrencias.filter((o) => (["FERIAS", "LICENCA", "ATESTADO", "CURSO"].includes(o.tipo) && ocorrenciaCobre(o, dia)) || (o.tipo === "FALTA" && o.de === dia)).map((o) => o.gm));
+  const afastados = new Set(data.ocorrencias.filter((o) => (LONGOS.includes(o.tipo) && ocorrenciaCobre(o, dia)) || (o.tipo === "FALTA" && o.de === dia)).map((o) => o.gm));
   const folgaLancada = new Map(data.ocorrencias.filter((o) => FOLGA_TRABALHA.includes(o.tipo) && o.de === dia).map((o) => [o.gm, o.tipo]));
   const ontem = calcularDia(data, somaDias(dia, -1)).designacoes;
   const ontemNoite = ontem.filter((d) => d.fim - 1440 > ini && d.ini - 1440 < fim).map((d) => d.gm);
@@ -507,7 +557,7 @@ export function sugerir(data, dia, postoId, ini, fim) {
       }
       continue;
     }
-    if (ontemNoite.includes(gm.id)) continue;
+    if (ontemNoite.includes(gm.id) || foraEmParte(data, gm.id, dia).some(([a, b]) => sobrepoe(a, b, ini, fim) > 0)) continue;
     const teto = (data.config?.tetoHE ?? 60) * 60, total = base.heMes + base.transporte;
     const notas = [];
     const eja = op ? null : horarioEja(data, dia, gm.id, postoId, ini, fim);
@@ -530,6 +580,7 @@ export function sugerir(data, dia, postoId, ini, fim) {
     if (total >= teto) notas.push("já chegou ao teto de HE");
     else if (total + (fim - ini) > teto) notas.push("vai passar do teto de HE");
     if (folgaLancada.has(gm.id)) notas.unshift(folgaLancada.get(gm.id) === "FOLGA" ? "está de folga lançada neste dia" : "está compensando banco de horas neste dia");
+    const ev = data.ocorrencias.find((o) => o.gm === gm.id && o.evento === dia); if (ev) notas.unshift(`tem ${(ev.obs || ev.curso || "compromisso").toLowerCase()} neste dia`);
     if (gm.naoFazHE) notas.push("não realiza HE");
     he.push({ ...base, folgaLancada: folgaLancada.has(gm.id), notas, bloqueado: !!gm.naoFazHE });
   }
@@ -557,6 +608,8 @@ export function resumoMes(data, mes) {
       else if (d.nat === "bh") { x.bhMais += min; marca.push("BH+"); }
       else { x.normal += min; x.bhMenos += d.bhDebito || 0; trabalhouNormal.add(d.gm); if (d.nat === "troca") marca.push("TR"); else marca.push("S"); }
     }
+    for (const p of cd.partes) { get(p.gm).normal += p.minutos; if (p.minutos) trabalhouNormal.add(p.gm); } // dispensado conta como trabalhado
+    for (const a of cd.afastados) if (a.tipo === "DISPENSA" && a.oc.tipo === "DISPENSA") get(a.gm).normal += a.minutos;
     for (const id of trabalhouNormal) get(id).servicos++;
     for (const a of cd.afastados) {
       const x = get(a.gm);
@@ -567,7 +620,7 @@ export function resumoMes(data, mes) {
       else x.afastDias++;
     }
     // afastamentos longos em dias sem serviço
-    for (const o of data.ocorrencias) if (["FERIAS", "LICENCA", "ATESTADO", "CURSO"].includes(o.tipo) && ocorrenciaCobre(o, dia)) {
+    for (const o of data.ocorrencias) if (LONGOS.includes(o.tipo) && ocorrenciaCobre(o, dia)) {
       const x = get(o.gm); const m = x.dias[dia] || (x.dias[dia] = []);
       if (!m.includes(o.tipo)) m.push(o.tipo);
     }
@@ -696,7 +749,7 @@ export function pendencias(data, dia) {
     }
     const fs = cd.furos.filter((f) => f.posto === p.id && ts.includes(f.turno));
     if (!fs.length) continue;
-    const t0 = TURNOS.find((x) => x.id === fs[0].turno), t1 = TURNOS.find((x) => x.id === fs[fs.length - 1].turno);
+    const [t0, t1] = [fs[0], fs.at(-1)].map((f) => { const t = TURNOS.find((x) => x.id === f.turno); return { ini: f.ini ?? t.ini, fim: f.fim ?? t.fim }; });
     // posto de reforço (ex.: EJA 19–23) cobre só o horário do reforço
     const [ri, rf] = p.reforco ? intervalo(p.reforco.ini, p.reforco.fim) : [t0.ini, t1.fim];
     out.push({ dia, posto: p.id, per, turnos: fs.map((f) => f.turno), faltam: Math.max(...fs.map((f) => f.faltam)), tem: Math.min(...fs.map((f) => f.tem)), ini: ri, fim: rf });
@@ -713,11 +766,12 @@ export function planejarCobertura(data, dias) {
   for (const dia of dias) {
     const cd = calcularDia(data, dia);
     const livro = horasParaSugestao(data, mesDe(dia)), ferias = feriasNoMes(data, mesDe(dia));
-    const afast = new Set(data.ocorrencias.filter((o) => (["FERIAS", "LICENCA", "ATESTADO", "CURSO"].includes(o.tipo) && ocorrenciaCobre(o, dia)) || (DE_UM_DIA.includes(o.tipo) && o.de === dia)).map((o) => o.gm));
+    const afast = new Set(data.ocorrencias.filter((o) => (LONGOS.includes(o.tipo) && ocorrenciaCobre(o, dia)) || (DE_UM_DIA.includes(o.tipo) && o.de === dia)).map((o) => o.gm));
     const ocup = new Map();
     const marca = (g, a, b) => { if (!ocup.has(g)) ocup.set(g, []); ocup.get(g).push([a, b]); };
     for (const d of cd.designacoes) marca(d.gm, d.ini, d.fim);
     for (const d of calcularDia(data, somaDias(dia, -1)).designacoes) if (d.fim > 1440) marca(d.gm, d.ini - 1440, d.fim - 1440);
+    for (const g of new Set(data.ocorrencias.filter((o) => o.tipo === "PARTE").map((o) => o.gm))) for (const [a, b] of foraEmParte(data, g, dia)) marca(g, a, b);
     const livres = cd.designacoes.filter((d) => d.nat === "normal" && (d.posto === null || reserva.has(d.posto)));
     const usados = new Set();
     const teto = (data.config?.tetoHE ?? 60) * 60;
