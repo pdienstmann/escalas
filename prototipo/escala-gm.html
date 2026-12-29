@@ -1688,6 +1688,9 @@ body table.quadro tr.em-op th.posto { box-shadow: inset 5px 0 0 var(--op); backg
 .papel-op { display: inline-block; font: 700 9px/13px Arial, sans-serif; letter-spacing: .02em; white-space: nowrap; padding: 0 4px; border-radius: 3px; vertical-align: 1px; background: var(--op); color: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 body table.quadro .chip .nm:has(.papel-op), .int-gm .nm:has(.papel-op) { white-space: normal; } .papel.fl .pt .papel-op { font-size: .85em; line-height: 1.4; }
 .op-quem { display: grid; gap: .25rem; } .op-quem label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: .5rem; margin: 0; } .op-quem span { color: var(--ink, #1a2433); font-weight: 600; font-size: .85rem; } .op-quem input { min-height: 34px; padding: .2rem .5rem; font-size: .85rem; text-transform: uppercase; } .op-quem input::placeholder { text-transform: none; }
+.mi-t thead.op th { background: var(--op) !important; color: #fff !important; } .mi-t thead.op small { display: block; font-size: .85em; font-weight: 600; letter-spacing: 0; }
+@media (max-width: 760px) { body:has(#toast:not([hidden])) #dica-tela { visibility: hidden; } }
+.insp-lado :is(input, select) { min-height: 38px; padding: .4rem .6rem; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 7px; } .insp-lado label { color: var(--muted); font-size: .85rem; } .insp-lado :is(input, select) { color: var(--ink); font-size: .95rem; margin-top: .2rem; }
 </style>
 
 <header class="app">
@@ -2259,7 +2262,7 @@ function sugerir(data, dia, postoId, ini, fim) {
     if (doGrupo) notas.unshift(`do ${grupoVaga}`);
     if (base.semExigida) notas.unshift(`sem a habilitação ${base.semExigida.join(", ")}`);
     else if (base.habilitado) notas.unshift(`habilitado: ${base.habs.join(", ")}`);
-    if (total >= teto) notas.push("já passou do teto de HE");
+    if (total >= teto) notas.push("já chegou ao teto de HE");
     else if (total + (fim - ini) > teto) notas.push("vai passar do teto de HE");
     if (folgaLancada.has(gm.id)) notas.unshift(folgaLancada.get(gm.id) === "FOLGA" ? "está de folga lançada neste dia" : "está compensando banco de horas neste dia");
     if (gm.naoFazHE) notas.push("não realiza HE");
@@ -2938,7 +2941,12 @@ const PRECISA_POSTO = ["HE", "BH_MAIS", "REMANEJ", "FA"];
 const PERIODO = ["FERIAS", "LICENCA", "ATESTADO", "CURSO", "REMANEJ", "FA"];
 const VAZIAS = new Set(["de", "da", "do", "das", "dos", "no", "na", "em", "para", "pra", "por", "com", "o", "a", "e", "vtr", "posto", "ate", "as", "hoje", "amanha", "ontem", "noite", "dia", "turno"]);
 
-function interpretar(texto, data, hoje) {
+const DIAS = ["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"];
+const SEM_POSTO = ["FOLGA", "FALTA", "FERIAS", "LICENCA", "ATESTADO", "CURSO", "TROCA"];
+const existe = (d) => { const x = new Date(`${d}T12:00:00Z`); return !Number.isNaN(+x) && x.toISOString().slice(0, 10) === d; };
+
+// aberto = dia que está na tela (vale quando não se escreve data); hoje = o dia de verdade, para "hoje", "amanhã", "sexta"
+function interpretar(texto, data, aberto, hoje = aberto) {
   let t = " " + norm(texto).replace(/\s+/g, " ") + " ";
   const r = { faltando: [] };
 
@@ -2949,8 +2957,13 @@ function interpretar(texto, data, hoje) {
   // tipo
   for (const [re, tipo] of PALAVRAS) { const m = t.match(re); if (m) { r.tipo = tipo; t = t.replace(m[0], " "); break; } }
 
+  // "15 dias", "por 3 dias"
+  let quantos = 0;
+  t = t.replace(/\b(?:por )?(\d{1,3}) dias?\b/, (_, n) => { quantos = Number(n); return " "; });
+
   // datas
   const datas = [];
+  t = t.replace(/(?<![\d/])(\d{1,2}) (a|ate) (\d{1,2})\/(\d{1,2})\b/, (m, a, l, b, mes) => (Number(a) <= Number(b) ? `${a}/${mes} ${l} ${b}/${mes}` : m)); // "1 a 10/12"
   const ano = Number(hoje.slice(0, 4)), mesHoje = Number(hoje.slice(5, 7));
   t = t.replace(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/g, (_, d, m, a) => {
     let y = a ? Number(a.length === 2 ? "20" + a : a) : ano;
@@ -2960,6 +2973,10 @@ function interpretar(texto, data, hoje) {
     return " ";
   });
   t = t.replace(/\b(hoje|amanha|ontem)\b/g, (w) => { datas.push(somaDias(hoje, { hoje: 0, amanha: 1, ontem: -1 }[w])); return " "; });
+  t = t.replace(/\b(?:proxim[ao] )?(domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:[ -]feira)?( que vem)?\b/g, (_, d, vem) => { const n = (DIAS.indexOf(d) - new Date(`${hoje}T12:00:00Z`).getUTCDay() + 7) % 7; datas.push(somaDias(hoje, n || !vem ? n : 7)); return " "; });
+  const noMes = (n) => { for (let i = 0, d = hoje; i < 62; i++, d = somaDias(d, 1)) if (Number(d.slice(8)) === n) return d; return ""; }; // "dia 30": o próximo dia 30
+  t = t.replace(/\bdia (\d{1,2})\b(?!\s*(?:h|:))/g, (m, n) => { const d = noMes(Number(n)); if (!d) return m; datas.push(d); return " "; });
+  if (!datas.length && SEM_POSTO.includes(r.tipo)) t = t.replace(/ (\d{1,2}) (?!(?:-|–|as|ate|a) ?\d)/, (m, n) => { const d = noMes(Number(n)); if (!d) return m; datas.push(d); return " "; });
 
   // horário
   const mH = t.match(/\b(\d{1,2})(?:[:h](\d{2}))?h?\s*(?:-|–|as|ate|a)\s*(\d{1,2})(?:[:h](\d{2}))?h?\b/);
@@ -3008,16 +3025,22 @@ function interpretar(texto, data, hoje) {
   // datas e padrões
   if (datas[0]) r.de = datas[0];
   if (datas[1]) r.ate = datas[1];
-  if (!r.de) { r.de = hoje; r.dataPresumida = true; }
+  if (!r.de) { r.de = aberto; r.dataPresumida = true; }
+  const invalida = datas.find((d) => !existe(d));
+  if (quantos && !r.ate && !invalida && PERIODO.includes(r.tipo)) r.ate = somaDias(r.de, quantos - 1);
+  const semFim = r.tipo === "FERIAS" && !r.ate;
   if (PERIODO.includes(r.tipo) && !r.ate) r.ate = r.de;
 
   if (r.tipo === "BH_COMP" && r.posto && r.ini && !/\bcompensa|\bbh\s*-/.test(norm(texto))) r.tipo = "BH_MAIS"; // "bh fulano upa 19-01": com posto e horário, é serviço em banco de horas
   if (!r.tipo) r.faltando.push("tipo");
   if (r.tipo !== "FA" && !r.gm) r.faltando.push("GM");
   if (r.tipo === "TROCA" && !r.substituto) r.faltando.push("substituto");
+  if (r.tipo && r.tipo !== "TROCA" && achados.length > 1) r.faltando.push(`lançar um GM por vez (${achados.map((a) => a.g.nome).join(", ")})`);
+  if (invalida) r.faltando.push(`uma data que exista (${invalida.slice(8)}/${invalida.slice(5, 7)} não existe)`);
+  if (semFim) r.faltando.push("até quando (ex.: 01/12 a 15/12, ou 15 dias)");
   if (PRECISA_POSTO.includes(r.tipo) && !r.posto) r.faltando.push(r.tipo === "FA" ? "viatura" : "posto");
   if ((r.tipo === "HE" || r.tipo === "BH_MAIS") && !r.ini) r.faltando.push("horário");
-  if (r.ate && r.ate < r.de) r.faltando.push("data final depois da inicial");
+  if (!invalida && r.ate && r.ate < r.de) r.faltando.push("data final depois da inicial");
   r.completo = !r.faltando.length;
   return r;
 }
@@ -4385,6 +4408,10 @@ function impedeLancar(o) {
     if (data.ocorrencias.some((x) => x.tipo === o.tipo && x.gm === o.gm && x.de === o.de)) return `${n} já tem ${TIPOS[o.tipo].toLowerCase()} em ${dia}`;
     if (!servicoDe(o.gm, o.de).length) return `${n} não está de serviço em ${dia}`;
   }
+  if (["FERIAS", "ATESTADO", "LICENCA", "CURSO"].includes(o.tipo)) { // o mesmo afastamento duas vezes: melhor mudar o que já existe
+    const x = data.ocorrencias.find((y) => y.id !== o.id && y.tipo === o.tipo && y.gm === o.gm && y.de <= (o.ate || o.de) && ATE(y) >= o.de);
+    if (x) return `${n} já tem ${TIPOS[o.tipo].toLowerCase()} ${ATE(x) !== x.de ? `de ${ddmm(x.de)} a ${ddmm(ATE(x))}` : `em ${ddmm(x.de)}`}: mude as datas em Lançamentos`;
+  }
   if (o.tipo === "TROCA") {
     if (!servicoDe(o.gm, o.de).length) return `${n} não está escalado em ${dia}`;
     if (/já trabalha/.test(checarTroca(o.gm, o.substituto, o.de))) return checarTroca(o.gm, o.substituto, o.de);
@@ -4456,11 +4483,11 @@ function lancFolgas() {
   const disp = data.ocorrencias.filter((o) => o.tipo === "DISP_HE" && o.de.startsWith(m));
   const porGm = new Map();
   for (const o of fs) { if (!porGm.has(o.gm)) porGm.set(o.gm, []); porGm.get(o.gm).push(o); }
-  const alternados = data.gms.filter((g) => g.ativo !== false && equipe(vigente(g, m + "-15").equipe)?.tipo === "alternado");
-  const faltam = alternados.filter((g) => (porGm.get(g.id) || []).length < 2);
   const imp = L.import, doSis = (os) => os.some((o) => o.origem === "folgas-gmnh"), temSis = doSis(fs);
-  return `<div class="cols-lanc largo"><section class="painel form-lanc"><h2>Sistema de Folgas</h2>
-    <p class="dica">No Sistema de Folgas, exporte o CSV da competência e escolha o arquivo aqui. As folgas entram na escala, e quem se ofereceu para HE passa a aparecer primeiro nas sugestões daquele dia.</p>
+  return `<div class="cols-lanc largo"><section class="painel form-lanc"><h2>Lançar folga</h2>${seletorGms("lg-gm", "GM")}<label>Dia <input type="date" id="lg-de" value="${ui.dia.startsWith(m) ? ui.dia : m + "-01"}"></label>
+    <button class="btn pri" data-act="lg-lancar" data-tipo="FOLGA">Lançar folga</button>
+    <h3>Sistema de Folgas</h3>
+    <p class="dica">${SERVIDOR ? "" : "No Sistema de Folgas, exporte o CSV da competência e escolha o arquivo aqui. "}As folgas entram na escala, e quem se ofereceu para HE aparece primeiro nas sugestões daquele dia.</p>
     ${SERVIDOR ? `<button class="btn pri" data-act="fg-buscar">Buscar do Sistema de Folgas (${MESES[Number(m.slice(5)) - 1]})</button><p class="dica">Consulta direto o Sistema de Folgas, só para leitura. Depois de aplicar uma vez, a escala avisa (selo no topo) quando algo mudar lá.</p>
     ${syncFolgas.comp[m]?.situacao === "OPEN" ? `<p class="meta">Escolha de folgas aberta no sistema${syncFolgas.comp[m].fecha ? ` até ${ddmm(syncFolgas.comp[m].fecha.slice(0, 10))}` : ""}: o ideal é trazer depois que fechar.</p>` : ""}
     ${data.folgasSync?.[m] ? `<p class="meta">Sincronizado com o Sistema de Folgas · ${Object.keys(data.folgasSync[m].linhas).length} pedidos. <button class="link" data-act="fm-conferir">Conferir alterações agora</button></p>` : ""}
@@ -4472,9 +4499,7 @@ function lancFolgas() {
         <td><select data-imp="${i}"><option value="">— ignorar —</option>${data.gms.filter((g) => g.ativo !== false).map((g) => `<option value="${g.id}" ${g.id === x.gm ? "selected" : ""}>${esc(g.nome)}</option>`).join("")}</select></td>
         <td class="num">${x.folgas.map(ddmm).join(", ")}${x.ferias ? " · férias" : ""}</td><td class="num">${x.he.length || ""}</td></tr>`).join("")}</tbody></table>
       <button class="btn pri" data-act="fg-aplicar">Aplicar na escala</button> <button class="link" data-act="fg-cancelar">Cancelar</button>
-      <p class="dica">Aplicar de novo substitui o que veio do sistema de folgas nesses dias (folgas lançadas à mão ficam).</p></div>` : ""}
-    <h3>Folga lançada à mão</h3>${seletorGms("lg-gm", "GM")}<label>Dia <input type="date" id="lg-de" value="${ui.dia.startsWith(m) ? ui.dia : m + "-01"}"></label>
-    <button class="btn pri" data-act="lg-lancar" data-tipo="FOLGA">Lançar folga</button></section>
+      <p class="dica">Aplicar de novo substitui o que veio do sistema de folgas nesses dias (folgas lançadas à mão ficam).</p></div>` : ""}</section>
   <section class="painel"><div class="cab-lista"><h2>Folgas em ${nomeMes(m).toLowerCase()} <span class="n">${fs.length}</span></h2>${porGm.size ? `<div class="filtros"><input type="search" id="lf-busca" placeholder="Buscar GM" aria-label="Buscar GM"></div>` : ""}</div>
     ${porGm.size ? `<div class="tabela-wrap"><table class="lanc"><thead><tr><th>GM</th><th>Folgas</th>${disp.length ? "<th>Disponível p/ HE</th>" : ""}</tr></thead><tbody>
       ${[...porGm].sort((a, b) => nomeGm(a[0]).localeCompare(nomeGm(b[0]))).map(([g, os]) => `<tr data-nome="${esc(nomeGm(g).toLowerCase())}"><td><button class="link" data-act="abrir-ficha" data-gm="${g}">${esc(nomeGm(g))}</button></td>
@@ -5170,8 +5195,8 @@ function juntarPlano(plano) {
 // Horas de HE do GM no mês (controle + previstas) num selo colorido: verde, âmbar perto do teto, vermelho acima
 const minHE = (gm, dia) => { const l = horasParaSugestao(data, mesDe(dia)).get(gm); return l ? l.he + l.transporte : 0; };
 function seloHE(min) {
-  const teto = (data.config.tetoHE || 60) * 60, cls = min >= teto ? "acima" : min >= teto * 0.75 ? "perto" : "ok";
-  return `<span class="he-pill ${cls}" title="HE no mês (já no controle + prevista na escala)${min >= teto ? " · passou do teto" : ""}">${fmtHoras(min)} HE</span>`;
+  const teto = (data.config.tetoHE || 60) * 60, cls = min > teto ? "acima" : min >= teto * 0.75 ? "perto" : "ok";
+  return `<span class="he-pill ${cls}" title="HE no mês (já no controle + prevista na escala)${min > teto ? " · passou do teto" : ""}">${fmtHoras(min)} HE</span>`;
 }
 // Motivo da sugestão em poucas palavras
 // etiqueta pequena com as férias do mês; a preferência na ordem é só para férias longas (preferePorFerias)
@@ -5189,8 +5214,8 @@ function emPalavras(n) {
 }
 // Quanto o GM já tem de hora extra no mês, como um medidor até o limite
 function medidorHE(min) {
-  const teto = (data.config.tetoHE || 60) * 60, cls = min >= teto ? "acima" : min >= teto * 0.75 ? "perto" : "ok";
-  return `<span class="med ${cls}" title="Hora extra no mês: ${fmtHoras(min)} de ${data.config.tetoHE}h"><i><u style="width:${Math.min(100, Math.round((min / teto) * 100))}%"></u></i>${fmtHoras(min)} de ${data.config.tetoHE}h extras${min >= teto ? " · passou" : ""}</span>`;
+  const teto = (data.config.tetoHE || 60) * 60, cls = min > teto ? "acima" : min >= teto * 0.75 ? "perto" : "ok";
+  return `<span class="med ${cls}" title="Hora extra no mês: ${fmtHoras(min)} de ${data.config.tetoHE}h"><i><u style="width:${Math.min(100, Math.round((min / teto) * 100))}%"></u></i>${fmtHoras(min)} de ${data.config.tetoHE}h extras${min > teto ? " · passou" : min === teto ? " · no limite" : ""}</span>`;
 }
 // Vagas do dia escolhido: uma sugestão por vaga (sem repetir GM); as outras pessoas ficam em "Ver outras pessoas"
 // Quem já recebeu uma oferta e ainda não respondeu não é sugerido para outra vaga no mesmo horário
@@ -5518,7 +5543,9 @@ function previaComando(txt) {
     return;
   }
   const busca = gmsDaBarra(txt); if (busca) { box.innerHTML = previaBusca(busca); return; }
-  const r = interpretar(txt, data, ui.dia);
+  const r = interpretar(txt, data, ui.dia, hojeBase());
+  if (!r.tipo && !r.gm && r.posto) { // só o nome do posto ou o número da viatura: leva até ele
+    box.innerHTML = `<p class="dica"><b>${esc(postoPorId(r.posto).nome)}</b>: tecle Enter para ver na escala.</p>`; return; }
   const campo = (rot, val, ok = true) => `<span class="cp ${ok ? "" : "falta"}"><small>${rot}</small>${val}</span>`;
   const partes = [campo("Tipo", r.tipo ? esc(TIPOS[r.tipo]) : "?", !!r.tipo)];
   if (r.tipo !== "FA") partes.push(campo("GM", r.gm ? esc(nomeGm(r.gm)) : "?", !!r.gm));
@@ -5533,10 +5560,16 @@ function previaComando(txt) {
 }
 const limparBarra = () => { const c = $("#cmd"); if (!c) return; c.value = ""; c.blur(); $("#cmd-prev").hidden = true; document.body.classList.remove("cmd-aberto"); };
 const previaSeMudou = () => { if (!$("#cmd-prev .sel")) previaComando($("#cmd").value); };
+function verPosto(id) {
+  if (ui.soFuros) { ui.soFuros = false; render(); }
+  const el = document.querySelector(`table.quadro th.posto [data-posto="${id}"], .inteira [data-posto="${id}"]`); if (!el) { toast(`${postoPorId(id).nome} não aparece neste dia.`); return; }
+  el.scrollIntoView({ block: "center", behavior: semAnim() ? "auto" : "smooth" }); piscarCel(el.closest("th") || el);
+}
 function lancarComando() {
   const inp = $("#cmd");
   if (gmsDaBarra(inp.value)) { previaSeMudou(); $("#cmd-prev .sel")?.click(); return; }
-  const r = interpretar(inp.value, data, ui.dia);
+  const r = interpretar(inp.value, data, ui.dia, hojeBase());
+  if (!r.tipo && !r.gm && r.posto) { limparBarra(); verPosto(r.posto); return; }
   if (!r.completo || impedeLancar(r)) { previaComando(inp.value); return; }
   const o = { id: novoId(), tipo: r.tipo, de: r.de };
   for (const k of ["gm", "substituto", "ate", "ini", "fim", "posto", "req"]) if (r[k]) o[k] = r[k];
@@ -5699,7 +5732,7 @@ function drawerPasso(d) {
   const la = [...new Set(calcularDia(data, d.dia).designacoes.filter((y) => y.posto === x.posto.id && y.gm && x.turnos.some((t) => naColuna(y, TURNOS.find((z) => z.id === t)))).map((y) => y.gm))];
   const dd = c ? `data-dia="${d.dia}" data-posto="${x.posto.id}" data-gm="${c.gm}" data-ini="${fmtHm(c.ini)}" data-fim="${fmtHm(c.fim)}"` : "", fn = c?.via === "he" && emVtr(x.posto.id) ? funcaoQueFalta(x.posto.id, d.dia, fmtHm(c.ini), fmtHm(c.fim)) : "";
   if (d.lista && c) return `${cab(`Para ${falta === 1 ? "a vaga" : "as vagas"} em <b>${esc(nomeNoDia(x.posto, calcularDia(data, d.dia)))}</b>, ${x.per === "dia" ? "de dia" : "à noite"}, das ${fmtHm(x.ini)} às ${fmtHm(x.fim)}`)}<div class="dw-body ps lc-corpo">${listaCandidatos(d, x, cs)}</div>`;
-  return `${cab(`${fila.length === 1 ? "Última vaga" : `Faltam ${fila.length} vagas para resolver`}`)}
+  return `${cab((() => { const n = fila.reduce((t, y) => t + Math.max(1, y.faltam - oferecidas(y)), 0); return n === 1 ? "Última vaga" : `Faltam ${n} vagas para resolver`; })())}
   <div class="dw-body ps"><section class="ps-vaga g${x.grav}"><span class="ps-grav">${GRAV_TXT[x.grav]}</span><h3>${falta === 1 ? "Falta 1" : `Faltam ${falta}`} em ${esc(nomeNoDia(x.posto, calcularDia(data, d.dia)))}</h3>
       <p>${x.per === "dia" ? "De dia" : "À noite"}, das ${fmtHm(x.ini)} às ${fmtHm(x.fim)}${x.posto.sub ? ` · ${esc(x.posto.sub)}` : ""}</p>${la.length ? `<p class="ps-la">Já está lá: <b>${la.map((g) => esc(nomeGm(g))).join(", ")}</b></p>` : ""}</section>
     ${c ? `<section class="ps-sug"><p class="ps-rot">${d.alt % cs.length ? "Escolhido por você" : "Sugestão"}</p><p class="ps-nome">${esc(nomeGm(c.gm))}</p><p class="ps-mot">${esc(c.motivo)}</p>${c.via === "he" ? seloFerias(c.gm, d.dia) + medidorHE(minHE(c.gm, d.dia)) + linhaRodizio(c.gm) : ""}
@@ -5865,7 +5898,7 @@ function drawerMini(d) {
     <div class="mi-num"><button class="mi-n ruim ${desc ? "" : "zero"} ${d.furos ? "on" : ""}" data-act="mini-so" aria-pressed="${!!d.furos}" title="Mostrar só os postos descobertos"${desc ? "" : " disabled"}><b>${desc}</b> ${plural(desc, "descoberto", "descobertos")}</button><span class="mi-n bom"><b>${cob}</b> ${plural(cob, "coberto", "cobertos")}</span><span class="mi-n"><b>${pan.fora.length}</b> fora</span></div>
     <button class="ic" data-act="fechar" aria-label="Fechar">×</button></div>
   <div class="dw-body mi" data-rola="mini"><div class="mi-esc">${data.secoes.map((s) => { const ps = vis.filter((p) => p.secao === s.id); if (!ps.length) return "";
-    return `<table class="mini-esc mi-t"><colgroup><col class="c-p"><col><col></colgroup><thead><tr><th>${esc(s.nome)}</th><th class="dia">DIA</th><th class="noite">NOITE</th></tr></thead><tbody>${ps.map((p) => `<tr class="${nf(p) ? "ruim" : ""}"><th scope="row" title="${esc(nomeNoDia(p, cd))}">${esc(nomeNoDia(p, cd))}</th>${PERIODOS.map((per) => celulaMini(p, x, per)).join("")}</tr>`).join("")}</tbody></table>`; }).join("")}</div>
+    return `<table class="mini-esc mi-t"><colgroup><col class="c-p"><col><col></colgroup><thead class="${s.operacao ? "op" : ""}"><tr><th>${esc(s.nome)}${s.operacao ? `<small>${s.operacao.ini} às ${s.operacao.fim}</small>` : ""}</th><th class="dia">DIA</th><th class="noite">NOITE</th></tr></thead><tbody>${ps.map((p) => `<tr class="${nf(p) ? "ruim" : ""}"><th scope="row" title="${esc(nomeNoDia(p, cd))}">${esc(nomeNoDia(p, cd))}</th>${PERIODOS.map((per) => celulaMini(p, x, per)).join("")}</tr>`).join("")}</tbody></table>`; }).join("")}</div>
     <aside class="mi-fora"><h3>Fora da escala</h3>${[...por].sort((a, b) => b[1].length - a[1].length).map(([t, l]) => `<p><b>${esc(TIPOS[t] || t)} (${l.length})</b>${l.sort((a, b) => a.localeCompare(b)).map(esc).join("<br>")}</p>`).join("") || `<p>Ninguém.</p>`}</aside></div>
   <div class="mi-pe">${soVer() || !semOferta(dia).length ? "" : `<button class="btn pri" data-act="ps-abrir" data-dia="${dia}">▶ Montar</button>`}<button class="btn" data-act="ir-dia" data-dia="${dia}">Abrir o quadro</button></div>`;
 }
@@ -5914,7 +5947,7 @@ function desenharDica() {
   let el = $("#dica-tela"); if (!el) { el = document.createElement("div"); el.id = "dica-tela"; el.setAttribute("role", "note"); document.body.append(el); }
   const k = ui.view === "quadro" && modoInteira() ? "inteira" : ui.view;
   if (ui.dicaK !== k) { const v = lerPref("escala-dicas", "").split(",").filter(Boolean); ui.dicaK = k; ui.dicaOn = !!DICAS[k] && !soVer() && !v.includes(k); if (ui.dicaOn) gravarPref("escala-dicas", [...v, k].join(",")); }
-  el.hidden = !ui.dicaOn || !planilha() || !!ui.drawer;
+  el.hidden = !ui.dicaOn || !planilha() || !!ui.drawer || (k === "padroes" && ["inspetores", "habs"].includes(ui.padrao?.aba)); // essas duas não são modelo de dia
   el.innerHTML = el.hidden ? "" : `<span aria-hidden="true">💡</span><p>${esc(typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches ? DICAS[k].replaceAll("Clique", "Toque").replaceAll("clicar", "tocar").replace("o botão direito num dia", "segurar o dedo num dia").replace("O botão direito", "Segure o dedo no nome: aparece") .replace("aparece mostra", "aparece") : DICAS[k])}</p><button data-act="dica-ok">Entendi</button>`;
 }
 
@@ -8465,7 +8498,7 @@ function vPadroes() {
       : pd.aba === "habs" ? "" : `<label class="desde"><span class="so-largo">Vale para todos os dias a partir de</span><span class="so-cel">A partir de</span> <input type="date" id="pad-desde" value="${pd.desde}"></label><button class="btn" aria-haspopup="menu" data-act="pad-mais-novo">+ Adicionar ▾</button>`}</div></div>
   ${["impar", "par"].includes(pd.aba) ? `<button class="pad-cab" data-act="cab-abrir" title="Editar o cabeçalho da folha"><span class="pc-t">${linhasCabecalho().map((l) => `<span>${esc(l)}</span>`).join("")}</span><span class="pc-c">${esc(rotulosCab().chefe)}: <b>${esc(data.config.inspetorChefe || "—")}</b></span><span class="pc-e">✎ Editar cabeçalho</span></button>` : ""}
   ${["impar", "par", "semanal"].includes(pd.aba) && semPadrao(ref).length ? `<p class="aviso-falta">${semPadrao(ref).length} GM${semPadrao(ref).length === 1 ? "" : "s"} sem posto no padrão (fora da escala): ${semPadrao(ref).slice(0, 8).map((g) => `<b>${esc(g.nome)}</b>`).join(", ")}${semPadrao(ref).length > 8 ? "…" : ""} <button class="link" data-act="pad-aba" data-aba="efetivo">ver no Efetivo</button></p>` : ""}
-  <p class="dica pad-dica">${pd.aba === "efetivo" ? "Cadastro de todos os GMs. Mude direto na linha: escala, posto, função, habilitações e CNH." : pd.aba === "habs" ? "O que cada GM pode fazer (arma longa, sala, moto…) e onde isso importa. Muda as sugestões de quem chamar." : pd.aba === "inspetores" ? "Escala mensal dos inspetores de serviço. Clique no nome para trocar (vale só para aquele dia e período). Para férias ou curso, use “Substituir no período”." : pd.aba === "semanal" ? "Quem trabalha de segunda a sexta, com o horário fixo e a HE fixa de cada um. Clique no nome para editar." : ""}</p>
+  <p class="dica pad-dica">${pd.aba === "efetivo" ? "Cadastro de todos os GMs. Mude direto na linha: escala, posto, função, habilitações e CNH." : pd.aba === "habs" ? "O que cada GM pode fazer (arma longa, sala, moto…) e onde isso importa. Muda as sugestões de quem chamar." : pd.aba === "inspetores" ? "Escala mensal dos inspetores de serviço. Clique no nome para trocar (vale só para aquele dia e período). Para férias ou curso, use o quadro “Férias, curso, afastamento” ao lado." : pd.aba === "semanal" ? "Quem trabalha de segunda a sexta, com o horário fixo e a HE fixa de cada um. Clique no nome para editar." : ""}</p>
   ${corpo}
 `;
 }
@@ -9037,10 +9070,10 @@ document.addEventListener("click", (e) => {
       const pend = $("#lg-gm")?.value.trim(); if (pend) { const g = data.gms.find((x) => norm(x.nome) === norm(pend)); if (g && !L.sel.includes(g.id)) L.sel.push(g.id); }
       const de = $("#lg-de").value, ate = tipo === "FOLGA" ? de : $("#lg-ate")?.value || de, req = $("#lg-req")?.value.trim() || "", obs = $("#lg-obs")?.value.trim() || "";
       const curso = $("#lc-nome")?.value.trim().toUpperCase() || "", local = $("#lc-local")?.value.trim() || "";
-      if (!L.sel.length) { toast("Escolha pelo menos um GM."); $("#lg-gm")?.focus(); return; }
+      if (!L.sel.length) { toast(pend ? `Não achei “${pend}” na lista de GMs.` : "Escolha pelo menos um GM."); $("#lg-gm")?.focus(); return; }
       if (!de || ate < de) { toast("Confira o período."); return; }
       if (tipo === "CURSO" && !curso) { toast("Escreva o nome do curso."); $("#lc-nome").focus(); return; }
-      const gms = [...L.sel], nao = gms.map((gm) => impedeLancar({ tipo, gm, de })).filter(Boolean);
+      const gms = [...L.sel], nao = gms.map((gm) => impedeLancar({ tipo, gm, de, ate })).filter(Boolean);
       if (nao.length) { if (pend) redesenharSel(); toast(`${nao.slice(0, 3).join(". ")}${nao.length > 3 ? ` e mais ${nao.length - 3}` : ""}. Nada foi lançado.`); return; }
       mudar(`${TIPOS[tipo]}${curso ? ` ${curso}` : ""}: ${gms.length === 1 ? nomeGm(gms[0]) : `${gms.length} GMs`} · ${ddmm(de)}${ate !== de ? ` a ${ddmm(ate)}` : ""}`, () => {
         for (const g of gms) data.ocorrencias.push({ id: novoId(), tipo, gm: g, de, ...(tipo === "FOLGA" ? {} : { ate }), ...(req ? { req } : {}), ...(obs ? { obs } : {}), ...(curso ? { curso } : {}), ...(local ? { local } : {}) });
@@ -9580,7 +9613,7 @@ document.addEventListener("click", (e) => {
     case "salvar-afast": {
       const tipo = $("#a-tipo").value, de = $("#a-de").value, ate = $("#a-ate").value || de, req = $("#a-req").value.trim();
       if (ate < de) { toast("A data final é anterior à inicial."); break; }
-      const nao = impedeLancar({ tipo, gm: d.gm, de }); if (nao) { toast(`${nao}.`); return; }
+      const nao = impedeLancar({ tipo, gm: d.gm, de, ate }); if (nao) { toast(`${nao}.`); return; }
       mudar(`${TIPOS[tipo]} lançada para ${nomeGm(d.gm)}`, () => { data.ocorrencias.push({ id: novoId(), tipo, gm: d.gm, de, ate, req }); ui.drawer = null; });
       break;
     }

@@ -1199,6 +1199,10 @@ function impedeLancar(o) {
     if (data.ocorrencias.some((x) => x.tipo === o.tipo && x.gm === o.gm && x.de === o.de)) return `${n} já tem ${TIPOS[o.tipo].toLowerCase()} em ${dia}`;
     if (!servicoDe(o.gm, o.de).length) return `${n} não está de serviço em ${dia}`;
   }
+  if (["FERIAS", "ATESTADO", "LICENCA", "CURSO"].includes(o.tipo)) { // o mesmo afastamento duas vezes: melhor mudar o que já existe
+    const x = data.ocorrencias.find((y) => y.id !== o.id && y.tipo === o.tipo && y.gm === o.gm && y.de <= (o.ate || o.de) && ATE(y) >= o.de);
+    if (x) return `${n} já tem ${TIPOS[o.tipo].toLowerCase()} ${ATE(x) !== x.de ? `de ${ddmm(x.de)} a ${ddmm(ATE(x))}` : `em ${ddmm(x.de)}`}: mude as datas em Lançamentos`;
+  }
   if (o.tipo === "TROCA") {
     if (!servicoDe(o.gm, o.de).length) return `${n} não está escalado em ${dia}`;
     if (/já trabalha/.test(checarTroca(o.gm, o.substituto, o.de))) return checarTroca(o.gm, o.substituto, o.de);
@@ -1270,11 +1274,11 @@ function lancFolgas() {
   const disp = data.ocorrencias.filter((o) => o.tipo === "DISP_HE" && o.de.startsWith(m));
   const porGm = new Map();
   for (const o of fs) { if (!porGm.has(o.gm)) porGm.set(o.gm, []); porGm.get(o.gm).push(o); }
-  const alternados = data.gms.filter((g) => g.ativo !== false && equipe(vigente(g, m + "-15").equipe)?.tipo === "alternado");
-  const faltam = alternados.filter((g) => (porGm.get(g.id) || []).length < 2);
   const imp = L.import, doSis = (os) => os.some((o) => o.origem === "folgas-gmnh"), temSis = doSis(fs);
-  return `<div class="cols-lanc largo"><section class="painel form-lanc"><h2>Sistema de Folgas</h2>
-    <p class="dica">No Sistema de Folgas, exporte o CSV da competência e escolha o arquivo aqui. As folgas entram na escala, e quem se ofereceu para HE passa a aparecer primeiro nas sugestões daquele dia.</p>
+  return `<div class="cols-lanc largo"><section class="painel form-lanc"><h2>Lançar folga</h2>${seletorGms("lg-gm", "GM")}<label>Dia <input type="date" id="lg-de" value="${ui.dia.startsWith(m) ? ui.dia : m + "-01"}"></label>
+    <button class="btn pri" data-act="lg-lancar" data-tipo="FOLGA">Lançar folga</button>
+    <h3>Sistema de Folgas</h3>
+    <p class="dica">${SERVIDOR ? "" : "No Sistema de Folgas, exporte o CSV da competência e escolha o arquivo aqui. "}As folgas entram na escala, e quem se ofereceu para HE aparece primeiro nas sugestões daquele dia.</p>
     ${SERVIDOR ? `<button class="btn pri" data-act="fg-buscar">Buscar do Sistema de Folgas (${MESES[Number(m.slice(5)) - 1]})</button><p class="dica">Consulta direto o Sistema de Folgas, só para leitura. Depois de aplicar uma vez, a escala avisa (selo no topo) quando algo mudar lá.</p>
     ${syncFolgas.comp[m]?.situacao === "OPEN" ? `<p class="meta">Escolha de folgas aberta no sistema${syncFolgas.comp[m].fecha ? ` até ${ddmm(syncFolgas.comp[m].fecha.slice(0, 10))}` : ""}: o ideal é trazer depois que fechar.</p>` : ""}
     ${data.folgasSync?.[m] ? `<p class="meta">Sincronizado com o Sistema de Folgas · ${Object.keys(data.folgasSync[m].linhas).length} pedidos. <button class="link" data-act="fm-conferir">Conferir alterações agora</button></p>` : ""}
@@ -1286,9 +1290,7 @@ function lancFolgas() {
         <td><select data-imp="${i}"><option value="">— ignorar —</option>${data.gms.filter((g) => g.ativo !== false).map((g) => `<option value="${g.id}" ${g.id === x.gm ? "selected" : ""}>${esc(g.nome)}</option>`).join("")}</select></td>
         <td class="num">${x.folgas.map(ddmm).join(", ")}${x.ferias ? " · férias" : ""}</td><td class="num">${x.he.length || ""}</td></tr>`).join("")}</tbody></table>
       <button class="btn pri" data-act="fg-aplicar">Aplicar na escala</button> <button class="link" data-act="fg-cancelar">Cancelar</button>
-      <p class="dica">Aplicar de novo substitui o que veio do sistema de folgas nesses dias (folgas lançadas à mão ficam).</p></div>` : ""}
-    <h3>Folga lançada à mão</h3>${seletorGms("lg-gm", "GM")}<label>Dia <input type="date" id="lg-de" value="${ui.dia.startsWith(m) ? ui.dia : m + "-01"}"></label>
-    <button class="btn pri" data-act="lg-lancar" data-tipo="FOLGA">Lançar folga</button></section>
+      <p class="dica">Aplicar de novo substitui o que veio do sistema de folgas nesses dias (folgas lançadas à mão ficam).</p></div>` : ""}</section>
   <section class="painel"><div class="cab-lista"><h2>Folgas em ${nomeMes(m).toLowerCase()} <span class="n">${fs.length}</span></h2>${porGm.size ? `<div class="filtros"><input type="search" id="lf-busca" placeholder="Buscar GM" aria-label="Buscar GM"></div>` : ""}</div>
     ${porGm.size ? `<div class="tabela-wrap"><table class="lanc"><thead><tr><th>GM</th><th>Folgas</th>${disp.length ? "<th>Disponível p/ HE</th>" : ""}</tr></thead><tbody>
       ${[...porGm].sort((a, b) => nomeGm(a[0]).localeCompare(nomeGm(b[0]))).map(([g, os]) => `<tr data-nome="${esc(nomeGm(g).toLowerCase())}"><td><button class="link" data-act="abrir-ficha" data-gm="${g}">${esc(nomeGm(g))}</button></td>
@@ -1984,8 +1986,8 @@ function juntarPlano(plano) {
 // Horas de HE do GM no mês (controle + previstas) num selo colorido: verde, âmbar perto do teto, vermelho acima
 const minHE = (gm, dia) => { const l = horasParaSugestao(data, mesDe(dia)).get(gm); return l ? l.he + l.transporte : 0; };
 function seloHE(min) {
-  const teto = (data.config.tetoHE || 60) * 60, cls = min >= teto ? "acima" : min >= teto * 0.75 ? "perto" : "ok";
-  return `<span class="he-pill ${cls}" title="HE no mês (já no controle + prevista na escala)${min >= teto ? " · passou do teto" : ""}">${fmtHoras(min)} HE</span>`;
+  const teto = (data.config.tetoHE || 60) * 60, cls = min > teto ? "acima" : min >= teto * 0.75 ? "perto" : "ok";
+  return `<span class="he-pill ${cls}" title="HE no mês (já no controle + prevista na escala)${min > teto ? " · passou do teto" : ""}">${fmtHoras(min)} HE</span>`;
 }
 // Motivo da sugestão em poucas palavras
 // etiqueta pequena com as férias do mês; a preferência na ordem é só para férias longas (preferePorFerias)
@@ -2003,8 +2005,8 @@ function emPalavras(n) {
 }
 // Quanto o GM já tem de hora extra no mês, como um medidor até o limite
 function medidorHE(min) {
-  const teto = (data.config.tetoHE || 60) * 60, cls = min >= teto ? "acima" : min >= teto * 0.75 ? "perto" : "ok";
-  return `<span class="med ${cls}" title="Hora extra no mês: ${fmtHoras(min)} de ${data.config.tetoHE}h"><i><u style="width:${Math.min(100, Math.round((min / teto) * 100))}%"></u></i>${fmtHoras(min)} de ${data.config.tetoHE}h extras${min >= teto ? " · passou" : ""}</span>`;
+  const teto = (data.config.tetoHE || 60) * 60, cls = min > teto ? "acima" : min >= teto * 0.75 ? "perto" : "ok";
+  return `<span class="med ${cls}" title="Hora extra no mês: ${fmtHoras(min)} de ${data.config.tetoHE}h"><i><u style="width:${Math.min(100, Math.round((min / teto) * 100))}%"></u></i>${fmtHoras(min)} de ${data.config.tetoHE}h extras${min > teto ? " · passou" : min === teto ? " · no limite" : ""}</span>`;
 }
 // Vagas do dia escolhido: uma sugestão por vaga (sem repetir GM); as outras pessoas ficam em "Ver outras pessoas"
 // Quem já recebeu uma oferta e ainda não respondeu não é sugerido para outra vaga no mesmo horário
@@ -2332,7 +2334,9 @@ function previaComando(txt) {
     return;
   }
   const busca = gmsDaBarra(txt); if (busca) { box.innerHTML = previaBusca(busca); return; }
-  const r = interpretar(txt, data, ui.dia);
+  const r = interpretar(txt, data, ui.dia, hojeBase());
+  if (!r.tipo && !r.gm && r.posto) { // só o nome do posto ou o número da viatura: leva até ele
+    box.innerHTML = `<p class="dica"><b>${esc(postoPorId(r.posto).nome)}</b>: tecle Enter para ver na escala.</p>`; return; }
   const campo = (rot, val, ok = true) => `<span class="cp ${ok ? "" : "falta"}"><small>${rot}</small>${val}</span>`;
   const partes = [campo("Tipo", r.tipo ? esc(TIPOS[r.tipo]) : "?", !!r.tipo)];
   if (r.tipo !== "FA") partes.push(campo("GM", r.gm ? esc(nomeGm(r.gm)) : "?", !!r.gm));
@@ -2347,10 +2351,16 @@ function previaComando(txt) {
 }
 const limparBarra = () => { const c = $("#cmd"); if (!c) return; c.value = ""; c.blur(); $("#cmd-prev").hidden = true; document.body.classList.remove("cmd-aberto"); };
 const previaSeMudou = () => { if (!$("#cmd-prev .sel")) previaComando($("#cmd").value); };
+function verPosto(id) {
+  if (ui.soFuros) { ui.soFuros = false; render(); }
+  const el = document.querySelector(`table.quadro th.posto [data-posto="${id}"], .inteira [data-posto="${id}"]`); if (!el) { toast(`${postoPorId(id).nome} não aparece neste dia.`); return; }
+  el.scrollIntoView({ block: "center", behavior: semAnim() ? "auto" : "smooth" }); piscarCel(el.closest("th") || el);
+}
 function lancarComando() {
   const inp = $("#cmd");
   if (gmsDaBarra(inp.value)) { previaSeMudou(); $("#cmd-prev .sel")?.click(); return; }
-  const r = interpretar(inp.value, data, ui.dia);
+  const r = interpretar(inp.value, data, ui.dia, hojeBase());
+  if (!r.tipo && !r.gm && r.posto) { limparBarra(); verPosto(r.posto); return; }
   if (!r.completo || impedeLancar(r)) { previaComando(inp.value); return; }
   const o = { id: novoId(), tipo: r.tipo, de: r.de };
   for (const k of ["gm", "substituto", "ate", "ini", "fim", "posto", "req"]) if (r[k]) o[k] = r[k];
@@ -2513,7 +2523,7 @@ function drawerPasso(d) {
   const la = [...new Set(calcularDia(data, d.dia).designacoes.filter((y) => y.posto === x.posto.id && y.gm && x.turnos.some((t) => naColuna(y, TURNOS.find((z) => z.id === t)))).map((y) => y.gm))];
   const dd = c ? `data-dia="${d.dia}" data-posto="${x.posto.id}" data-gm="${c.gm}" data-ini="${fmtHm(c.ini)}" data-fim="${fmtHm(c.fim)}"` : "", fn = c?.via === "he" && emVtr(x.posto.id) ? funcaoQueFalta(x.posto.id, d.dia, fmtHm(c.ini), fmtHm(c.fim)) : "";
   if (d.lista && c) return `${cab(`Para ${falta === 1 ? "a vaga" : "as vagas"} em <b>${esc(nomeNoDia(x.posto, calcularDia(data, d.dia)))}</b>, ${x.per === "dia" ? "de dia" : "à noite"}, das ${fmtHm(x.ini)} às ${fmtHm(x.fim)}`)}<div class="dw-body ps lc-corpo">${listaCandidatos(d, x, cs)}</div>`;
-  return `${cab(`${fila.length === 1 ? "Última vaga" : `Faltam ${fila.length} vagas para resolver`}`)}
+  return `${cab((() => { const n = fila.reduce((t, y) => t + Math.max(1, y.faltam - oferecidas(y)), 0); return n === 1 ? "Última vaga" : `Faltam ${n} vagas para resolver`; })())}
   <div class="dw-body ps"><section class="ps-vaga g${x.grav}"><span class="ps-grav">${GRAV_TXT[x.grav]}</span><h3>${falta === 1 ? "Falta 1" : `Faltam ${falta}`} em ${esc(nomeNoDia(x.posto, calcularDia(data, d.dia)))}</h3>
       <p>${x.per === "dia" ? "De dia" : "À noite"}, das ${fmtHm(x.ini)} às ${fmtHm(x.fim)}${x.posto.sub ? ` · ${esc(x.posto.sub)}` : ""}</p>${la.length ? `<p class="ps-la">Já está lá: <b>${la.map((g) => esc(nomeGm(g))).join(", ")}</b></p>` : ""}</section>
     ${c ? `<section class="ps-sug"><p class="ps-rot">${d.alt % cs.length ? "Escolhido por você" : "Sugestão"}</p><p class="ps-nome">${esc(nomeGm(c.gm))}</p><p class="ps-mot">${esc(c.motivo)}</p>${c.via === "he" ? seloFerias(c.gm, d.dia) + medidorHE(minHE(c.gm, d.dia)) + linhaRodizio(c.gm) : ""}
@@ -2679,7 +2689,7 @@ function drawerMini(d) {
     <div class="mi-num"><button class="mi-n ruim ${desc ? "" : "zero"} ${d.furos ? "on" : ""}" data-act="mini-so" aria-pressed="${!!d.furos}" title="Mostrar só os postos descobertos"${desc ? "" : " disabled"}><b>${desc}</b> ${plural(desc, "descoberto", "descobertos")}</button><span class="mi-n bom"><b>${cob}</b> ${plural(cob, "coberto", "cobertos")}</span><span class="mi-n"><b>${pan.fora.length}</b> fora</span></div>
     <button class="ic" data-act="fechar" aria-label="Fechar">×</button></div>
   <div class="dw-body mi" data-rola="mini"><div class="mi-esc">${data.secoes.map((s) => { const ps = vis.filter((p) => p.secao === s.id); if (!ps.length) return "";
-    return `<table class="mini-esc mi-t"><colgroup><col class="c-p"><col><col></colgroup><thead><tr><th>${esc(s.nome)}</th><th class="dia">DIA</th><th class="noite">NOITE</th></tr></thead><tbody>${ps.map((p) => `<tr class="${nf(p) ? "ruim" : ""}"><th scope="row" title="${esc(nomeNoDia(p, cd))}">${esc(nomeNoDia(p, cd))}</th>${PERIODOS.map((per) => celulaMini(p, x, per)).join("")}</tr>`).join("")}</tbody></table>`; }).join("")}</div>
+    return `<table class="mini-esc mi-t"><colgroup><col class="c-p"><col><col></colgroup><thead class="${s.operacao ? "op" : ""}"><tr><th>${esc(s.nome)}${s.operacao ? `<small>${s.operacao.ini} às ${s.operacao.fim}</small>` : ""}</th><th class="dia">DIA</th><th class="noite">NOITE</th></tr></thead><tbody>${ps.map((p) => `<tr class="${nf(p) ? "ruim" : ""}"><th scope="row" title="${esc(nomeNoDia(p, cd))}">${esc(nomeNoDia(p, cd))}</th>${PERIODOS.map((per) => celulaMini(p, x, per)).join("")}</tr>`).join("")}</tbody></table>`; }).join("")}</div>
     <aside class="mi-fora"><h3>Fora da escala</h3>${[...por].sort((a, b) => b[1].length - a[1].length).map(([t, l]) => `<p><b>${esc(TIPOS[t] || t)} (${l.length})</b>${l.sort((a, b) => a.localeCompare(b)).map(esc).join("<br>")}</p>`).join("") || `<p>Ninguém.</p>`}</aside></div>
   <div class="mi-pe">${soVer() || !semOferta(dia).length ? "" : `<button class="btn pri" data-act="ps-abrir" data-dia="${dia}">▶ Montar</button>`}<button class="btn" data-act="ir-dia" data-dia="${dia}">Abrir o quadro</button></div>`;
 }
@@ -2728,7 +2738,7 @@ function desenharDica() {
   let el = $("#dica-tela"); if (!el) { el = document.createElement("div"); el.id = "dica-tela"; el.setAttribute("role", "note"); document.body.append(el); }
   const k = ui.view === "quadro" && modoInteira() ? "inteira" : ui.view;
   if (ui.dicaK !== k) { const v = lerPref("escala-dicas", "").split(",").filter(Boolean); ui.dicaK = k; ui.dicaOn = !!DICAS[k] && !soVer() && !v.includes(k); if (ui.dicaOn) gravarPref("escala-dicas", [...v, k].join(",")); }
-  el.hidden = !ui.dicaOn || !planilha() || !!ui.drawer;
+  el.hidden = !ui.dicaOn || !planilha() || !!ui.drawer || (k === "padroes" && ["inspetores", "habs"].includes(ui.padrao?.aba)); // essas duas não são modelo de dia
   el.innerHTML = el.hidden ? "" : `<span aria-hidden="true">💡</span><p>${esc(typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches ? DICAS[k].replaceAll("Clique", "Toque").replaceAll("clicar", "tocar").replace("o botão direito num dia", "segurar o dedo num dia").replace("O botão direito", "Segure o dedo no nome: aparece") .replace("aparece mostra", "aparece") : DICAS[k])}</p><button data-act="dica-ok">Entendi</button>`;
 }
 
@@ -5279,7 +5289,7 @@ function vPadroes() {
       : pd.aba === "habs" ? "" : `<label class="desde"><span class="so-largo">Vale para todos os dias a partir de</span><span class="so-cel">A partir de</span> <input type="date" id="pad-desde" value="${pd.desde}"></label><button class="btn" aria-haspopup="menu" data-act="pad-mais-novo">+ Adicionar ▾</button>`}</div></div>
   ${["impar", "par"].includes(pd.aba) ? `<button class="pad-cab" data-act="cab-abrir" title="Editar o cabeçalho da folha"><span class="pc-t">${linhasCabecalho().map((l) => `<span>${esc(l)}</span>`).join("")}</span><span class="pc-c">${esc(rotulosCab().chefe)}: <b>${esc(data.config.inspetorChefe || "—")}</b></span><span class="pc-e">✎ Editar cabeçalho</span></button>` : ""}
   ${["impar", "par", "semanal"].includes(pd.aba) && semPadrao(ref).length ? `<p class="aviso-falta">${semPadrao(ref).length} GM${semPadrao(ref).length === 1 ? "" : "s"} sem posto no padrão (fora da escala): ${semPadrao(ref).slice(0, 8).map((g) => `<b>${esc(g.nome)}</b>`).join(", ")}${semPadrao(ref).length > 8 ? "…" : ""} <button class="link" data-act="pad-aba" data-aba="efetivo">ver no Efetivo</button></p>` : ""}
-  <p class="dica pad-dica">${pd.aba === "efetivo" ? "Cadastro de todos os GMs. Mude direto na linha: escala, posto, função, habilitações e CNH." : pd.aba === "habs" ? "O que cada GM pode fazer (arma longa, sala, moto…) e onde isso importa. Muda as sugestões de quem chamar." : pd.aba === "inspetores" ? "Escala mensal dos inspetores de serviço. Clique no nome para trocar (vale só para aquele dia e período). Para férias ou curso, use “Substituir no período”." : pd.aba === "semanal" ? "Quem trabalha de segunda a sexta, com o horário fixo e a HE fixa de cada um. Clique no nome para editar." : ""}</p>
+  <p class="dica pad-dica">${pd.aba === "efetivo" ? "Cadastro de todos os GMs. Mude direto na linha: escala, posto, função, habilitações e CNH." : pd.aba === "habs" ? "O que cada GM pode fazer (arma longa, sala, moto…) e onde isso importa. Muda as sugestões de quem chamar." : pd.aba === "inspetores" ? "Escala mensal dos inspetores de serviço. Clique no nome para trocar (vale só para aquele dia e período). Para férias ou curso, use o quadro “Férias, curso, afastamento” ao lado." : pd.aba === "semanal" ? "Quem trabalha de segunda a sexta, com o horário fixo e a HE fixa de cada um. Clique no nome para editar." : ""}</p>
   ${corpo}
 `;
 }
@@ -5851,10 +5861,10 @@ document.addEventListener("click", (e) => {
       const pend = $("#lg-gm")?.value.trim(); if (pend) { const g = data.gms.find((x) => norm(x.nome) === norm(pend)); if (g && !L.sel.includes(g.id)) L.sel.push(g.id); }
       const de = $("#lg-de").value, ate = tipo === "FOLGA" ? de : $("#lg-ate")?.value || de, req = $("#lg-req")?.value.trim() || "", obs = $("#lg-obs")?.value.trim() || "";
       const curso = $("#lc-nome")?.value.trim().toUpperCase() || "", local = $("#lc-local")?.value.trim() || "";
-      if (!L.sel.length) { toast("Escolha pelo menos um GM."); $("#lg-gm")?.focus(); return; }
+      if (!L.sel.length) { toast(pend ? `Não achei “${pend}” na lista de GMs.` : "Escolha pelo menos um GM."); $("#lg-gm")?.focus(); return; }
       if (!de || ate < de) { toast("Confira o período."); return; }
       if (tipo === "CURSO" && !curso) { toast("Escreva o nome do curso."); $("#lc-nome").focus(); return; }
-      const gms = [...L.sel], nao = gms.map((gm) => impedeLancar({ tipo, gm, de })).filter(Boolean);
+      const gms = [...L.sel], nao = gms.map((gm) => impedeLancar({ tipo, gm, de, ate })).filter(Boolean);
       if (nao.length) { if (pend) redesenharSel(); toast(`${nao.slice(0, 3).join(". ")}${nao.length > 3 ? ` e mais ${nao.length - 3}` : ""}. Nada foi lançado.`); return; }
       mudar(`${TIPOS[tipo]}${curso ? ` ${curso}` : ""}: ${gms.length === 1 ? nomeGm(gms[0]) : `${gms.length} GMs`} · ${ddmm(de)}${ate !== de ? ` a ${ddmm(ate)}` : ""}`, () => {
         for (const g of gms) data.ocorrencias.push({ id: novoId(), tipo, gm: g, de, ...(tipo === "FOLGA" ? {} : { ate }), ...(req ? { req } : {}), ...(obs ? { obs } : {}), ...(curso ? { curso } : {}), ...(local ? { local } : {}) });
@@ -6394,7 +6404,7 @@ document.addEventListener("click", (e) => {
     case "salvar-afast": {
       const tipo = $("#a-tipo").value, de = $("#a-de").value, ate = $("#a-ate").value || de, req = $("#a-req").value.trim();
       if (ate < de) { toast("A data final é anterior à inicial."); break; }
-      const nao = impedeLancar({ tipo, gm: d.gm, de }); if (nao) { toast(`${nao}.`); return; }
+      const nao = impedeLancar({ tipo, gm: d.gm, de, ate }); if (nao) { toast(`${nao}.`); return; }
       mudar(`${TIPOS[tipo]} lançada para ${nomeGm(d.gm)}`, () => { data.ocorrencias.push({ id: novoId(), tipo, gm: d.gm, de, ate, req }); ui.drawer = null; });
       break;
     }

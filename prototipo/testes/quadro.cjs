@@ -1,6 +1,6 @@
 // Quadro do dia: cobrir, trocar, tirar, estender, remanejar, arrastar, desfazer, fechar posto, copiar e colar
 const { teste } = require("./base.cjs");
-teste("quadro", async ({ ok, abre, dados, menu, item, chip, noQuadro, dia, tem, txt, topo, HOJE, mais }) => {
+teste("quadro", async ({ ok, abre, dados, menu, item, chip, noQuadro, dia, tem, txt, topo, cmd, HOJE, mais }) => {
   const FURO = "table.quadro td > .furo:not(.oferecida)", novas = (p, t) => dados(p, `(d, t) => d.ocorrencias.filter((o) => o.tipo === t && !/^x\\d+$/.test(o.id)).map((o) => ({ ...o, nome: d.gms.find((g) => g.id === o.gm)?.nome }))`, t);
   const linha = (p, nome) => p.evaluate((n) => [...document.querySelectorAll("table.quadro button.chip")].filter((c) => c.innerText.includes(n)).map((c) => c.innerText.replace(/\s+/g, " ")).join(" "), nome);
   const linhaPosto = (p, nome) => p.evaluate((n) => [...document.querySelectorAll("table.quadro tbody tr")].find((t) => t.querySelector(".posto-btn")?.innerText.includes(n)).innerText, nome);
@@ -40,6 +40,9 @@ teste("quadro", async ({ ok, abre, dados, menu, item, chip, noQuadro, dia, tem, 
   await p.click("[data-act=pop-insp]"); await p.fill("#in-nome", "BUENO"); await p.click("[data-act=insp-salvar]"); await p.waitForTimeout(150); ok(/BUENO/.test(await txt(p, "[data-act=pop-insp]")), "trocar o inspetor do dia");
   // só os furos e página inteira
   const linhas = await p.locator("table.quadro tbody tr:visible").count(); await topo(p, "Exibir", "Só os furos"); ok(await p.locator("table.quadro tbody tr:visible").count() < linhas, "mostrar só os furos"); await topo(p, "Exibir", /Só os furos/); await topo(p, "Exibir", "Página inteira"); await p.waitForTimeout(200); ok(await p.locator(".inteira").count() > 0, "página inteira abre");
+  // barra: nome do posto leva até ele; Montar conta pessoas, igual ao Resumo
+  p = await abre(); await cmd(p, "rodoviaria"); ok(await p.locator("th.pisca-cel", { hasText: "RODOVIÁRIA" }).count() === 1, "digitar o posto leva até ele");
+  await dia(p, mais(HOJE, 1)); const fm = Number((await txt(p, "[data-act=ps-abrir]")).match(/\d+/)[0]); await p.click("[data-act=ps-abrir]"); ok(new RegExp(`Faltam ${fm} vagas`).test(await txt(p, "#drawer")), "Montar mostra o mesmo número do botão", [fm, (await txt(p, ".ps-cont"))]);
   // operação
   p = await abre(); await topo(p, "Inserir", "Operação"); await p.fill("#op-nome", "OPERACAO TESTE"); await p.fill("#op-local", "PRACA"); await p.fill("#op-ini", "18:00"); await p.fill("#op-fim", "23:00"); await p.fill("#op-outra", "9999"); await p.click("[data-act=op-add-outra]"); await p.click("[data-act=op-salvar]"); await p.waitForTimeout(200); ok(/OPERACAO TESTE/.test(await txt(p, "table.quadro >> xpath=..")) || /OPERACAO TESTE/.test(await txt(p, "main")), "operação nova aparece no quadro"); await dia(p, mais(HOJE, 1)); ok(!/OPERACAO TESTE/.test(await txt(p, "main")), "e só no dia dela");
 });

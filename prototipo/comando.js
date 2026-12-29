@@ -23,7 +23,12 @@ const PRECISA_POSTO = ["HE", "BH_MAIS", "REMANEJ", "FA"];
 const PERIODO = ["FERIAS", "LICENCA", "ATESTADO", "CURSO", "REMANEJ", "FA"];
 const VAZIAS = new Set(["de", "da", "do", "das", "dos", "no", "na", "em", "para", "pra", "por", "com", "o", "a", "e", "vtr", "posto", "ate", "as", "hoje", "amanha", "ontem", "noite", "dia", "turno"]);
 
-export function interpretar(texto, data, hoje) {
+const DIAS = ["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"];
+const SEM_POSTO = ["FOLGA", "FALTA", "FERIAS", "LICENCA", "ATESTADO", "CURSO", "TROCA"];
+const existe = (d) => { const x = new Date(`${d}T12:00:00Z`); return !Number.isNaN(+x) && x.toISOString().slice(0, 10) === d; };
+
+// aberto = dia que está na tela (vale quando não se escreve data); hoje = o dia de verdade, para "hoje", "amanhã", "sexta"
+export function interpretar(texto, data, aberto, hoje = aberto) {
   let t = " " + norm(texto).replace(/\s+/g, " ") + " ";
   const r = { faltando: [] };
 
@@ -34,8 +39,13 @@ export function interpretar(texto, data, hoje) {
   // tipo
   for (const [re, tipo] of PALAVRAS) { const m = t.match(re); if (m) { r.tipo = tipo; t = t.replace(m[0], " "); break; } }
 
+  // "15 dias", "por 3 dias"
+  let quantos = 0;
+  t = t.replace(/\b(?:por )?(\d{1,3}) dias?\b/, (_, n) => { quantos = Number(n); return " "; });
+
   // datas
   const datas = [];
+  t = t.replace(/(?<![\d/])(\d{1,2}) (a|ate) (\d{1,2})\/(\d{1,2})\b/, (m, a, l, b, mes) => (Number(a) <= Number(b) ? `${a}/${mes} ${l} ${b}/${mes}` : m)); // "1 a 10/12"
   const ano = Number(hoje.slice(0, 4)), mesHoje = Number(hoje.slice(5, 7));
   t = t.replace(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/g, (_, d, m, a) => {
     let y = a ? Number(a.length === 2 ? "20" + a : a) : ano;
@@ -45,6 +55,10 @@ export function interpretar(texto, data, hoje) {
     return " ";
   });
   t = t.replace(/\b(hoje|amanha|ontem)\b/g, (w) => { datas.push(somaDias(hoje, { hoje: 0, amanha: 1, ontem: -1 }[w])); return " "; });
+  t = t.replace(/\b(?:proxim[ao] )?(domingo|segunda|terca|quarta|quinta|sexta|sabado)(?:[ -]feira)?( que vem)?\b/g, (_, d, vem) => { const n = (DIAS.indexOf(d) - new Date(`${hoje}T12:00:00Z`).getUTCDay() + 7) % 7; datas.push(somaDias(hoje, n || !vem ? n : 7)); return " "; });
+  const noMes = (n) => { for (let i = 0, d = hoje; i < 62; i++, d = somaDias(d, 1)) if (Number(d.slice(8)) === n) return d; return ""; }; // "dia 30": o próximo dia 30
+  t = t.replace(/\bdia (\d{1,2})\b(?!\s*(?:h|:))/g, (m, n) => { const d = noMes(Number(n)); if (!d) return m; datas.push(d); return " "; });
+  if (!datas.length && SEM_POSTO.includes(r.tipo)) t = t.replace(/ (\d{1,2}) (?!(?:-|–|as|ate|a) ?\d)/, (m, n) => { const d = noMes(Number(n)); if (!d) return m; datas.push(d); return " "; });
 
   // horário
   const mH = t.match(/\b(\d{1,2})(?:[:h](\d{2}))?h?\s*(?:-|–|as|ate|a)\s*(\d{1,2})(?:[:h](\d{2}))?h?\b/);
@@ -93,16 +107,22 @@ export function interpretar(texto, data, hoje) {
   // datas e padrões
   if (datas[0]) r.de = datas[0];
   if (datas[1]) r.ate = datas[1];
-  if (!r.de) { r.de = hoje; r.dataPresumida = true; }
+  if (!r.de) { r.de = aberto; r.dataPresumida = true; }
+  const invalida = datas.find((d) => !existe(d));
+  if (quantos && !r.ate && !invalida && PERIODO.includes(r.tipo)) r.ate = somaDias(r.de, quantos - 1);
+  const semFim = r.tipo === "FERIAS" && !r.ate;
   if (PERIODO.includes(r.tipo) && !r.ate) r.ate = r.de;
 
   if (r.tipo === "BH_COMP" && r.posto && r.ini && !/\bcompensa|\bbh\s*-/.test(norm(texto))) r.tipo = "BH_MAIS"; // "bh fulano upa 19-01": com posto e horário, é serviço em banco de horas
   if (!r.tipo) r.faltando.push("tipo");
   if (r.tipo !== "FA" && !r.gm) r.faltando.push("GM");
   if (r.tipo === "TROCA" && !r.substituto) r.faltando.push("substituto");
+  if (r.tipo && r.tipo !== "TROCA" && achados.length > 1) r.faltando.push(`lançar um GM por vez (${achados.map((a) => a.g.nome).join(", ")})`);
+  if (invalida) r.faltando.push(`uma data que exista (${invalida.slice(8)}/${invalida.slice(5, 7)} não existe)`);
+  if (semFim) r.faltando.push("até quando (ex.: 01/12 a 15/12, ou 15 dias)");
   if (PRECISA_POSTO.includes(r.tipo) && !r.posto) r.faltando.push(r.tipo === "FA" ? "viatura" : "posto");
   if ((r.tipo === "HE" || r.tipo === "BH_MAIS") && !r.ini) r.faltando.push("horário");
-  if (r.ate && r.ate < r.de) r.faltando.push("data final depois da inicial");
+  if (!invalida && r.ate && r.ate < r.de) r.faltando.push("data final depois da inicial");
   r.completo = !r.faltando.length;
   return r;
 }

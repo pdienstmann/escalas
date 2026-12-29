@@ -527,7 +527,7 @@ export function sugerir(data, dia, postoId, ini, fim) {
     if (doGrupo) notas.unshift(`do ${grupoVaga}`);
     if (base.semExigida) notas.unshift(`sem a habilitação ${base.semExigida.join(", ")}`);
     else if (base.habilitado) notas.unshift(`habilitado: ${base.habs.join(", ")}`);
-    if (total >= teto) notas.push("já passou do teto de HE");
+    if (total >= teto) notas.push("já chegou ao teto de HE");
     else if (total + (fim - ini) > teto) notas.push("vai passar do teto de HE");
     if (folgaLancada.has(gm.id)) notas.unshift(folgaLancada.get(gm.id) === "FOLGA" ? "está de folga lançada neste dia" : "está compensando banco de horas neste dia");
     if (gm.naoFazHE) notas.push("não realiza HE");

@@ -39,3 +39,18 @@ test("nome digitado pela metade", () => {
   const r = interpretar(`folga ${A.slice(0, 5).toLowerCase()} 28/11`, data, hoje);
   if (data.gms.filter((g) => g.nome.toLowerCase().startsWith(A.slice(0, 5).toLowerCase())).length === 1) assert.equal(r.gm, id(A));
 });
+test("dia da semana, dia solto, quantidade de dias e hoje de verdade", () => {
+  const i = (t, aberto = hoje) => interpretar(t, data, aberto, hoje), a = A.toLowerCase(); // hoje = quinta, 26/11/2026
+  assert.equal(i(`folga ${a} sexta`).de, "2026-11-27"); assert.equal(i(`folga ${a} quinta que vem`).de, "2026-12-03"); assert.equal(i(`folga ${a} sábado`).de, "2026-11-28"); assert.equal(i(`folga ${a} terça-feira`).de, "2026-12-01");
+  assert.equal(i(`folga ${a} 30`).de, "2026-11-30"); assert.equal(i(`folga ${a} dia 5`).de, "2026-12-05");
+  assert.deepEqual([i(`atestado ${a} 3 dias`).de, i(`atestado ${a} 3 dias`).ate], ["2026-11-26", "2026-11-28"]);
+  assert.deepEqual([i(`ferias ${a} 15 dias a partir de 01/12`).de, i(`ferias ${a} 15 dias a partir de 01/12`).ate], ["2026-12-01", "2026-12-15"]);
+  assert.deepEqual([i(`ferias ${a} 1 a 10/12`).de, i(`ferias ${a} 1 a 10/12`).ate], ["2026-12-01", "2026-12-10"]);
+  assert.equal(i(`folga ${a} hoje`, "2026-12-20").de, hoje); assert.equal(i(`folga ${a}`, "2026-12-20").de, "2026-12-20");
+  const h = i(`he ${a} sexta 19-07 parcao`); assert.deepEqual([h.de, h.ini, h.fim, h.posto], ["2026-11-27", "19:00", "07:00", "parcao"]);
+});
+test("o que não dá para entender não é lançado", () => {
+  const a = A.toLowerCase();
+  assert.ok(!interpretar(`folga ${a} 31/11`, data, hoje).completo); assert.ok(!interpretar(`ferias ${a} 01/12`, data, hoje).completo); assert.ok(!interpretar(`folga ${a} e ${B.toLowerCase()} 30/11`, data, hoje).completo);
+  assert.ok(interpretar(`ferias ${a} 01/12 a 01/12`, data, hoje).completo);
+});

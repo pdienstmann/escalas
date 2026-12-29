@@ -21,6 +21,9 @@ teste("lancamentos", async ({ ok, abre, dados, ir, dia, noQuadro, cmd, txt, tem,
   ok(await p.inputValue("#lf-busca") === "porto", "busca continua depois de mudar"); await p.locator(`[data-act=pre-apagar][data-id="${f.id}"]`).click(); ok(await p.inputValue("#lf-busca") === "porto" && await p.locator(`[data-act=apagar][data-id="${f.id}"]`).isVisible(), "busca continua e o Confirmar aparece ao excluir");
   ok(await naEscala(p, HOJE, "PORTO") && !(await naEscala(p, D2, "PORTO")), "CRÍTICO: volta para a escala no dia antigo e sai no novo");
   await aba(p, "Folgas"); await p.fill("#lf-busca", "porto"); if (!(await p.locator(`[data-act=apagar][data-id="${f.id}"]`).count())) await p.locator(`[data-act=pre-apagar][data-id="${f.id}"]`).click(); await p.locator(`[data-act=apagar][data-id="${f.id}"]`).click(); await p.waitForTimeout(150); ok((await novas(p, "FOLGA")).length === 0, "excluir a folga"); ok(await p.inputValue("#lf-busca") === "porto", "busca continua depois de excluir"); ok(await naEscala(p, D2, "PORTO"), "CRÍTICO: folga excluída devolve à escala");
+  // férias por cima de férias não entra; a barra não lança o que não entendeu
+  p = await abre(); await cmd(p, "ferias porto 15 dias a partir de 01/12"); await cmd(p, "ferias porto 10/12 a 20/12"); const fr = await novas(p, "FERIAS"); ok(fr.length === 1 && fr[0].ate === "2026-12-15", "férias repetidas no mesmo período não entram", fr);
+  await p.evaluate(() => { document.querySelector("#cmd").value = ""; }); await cmd(p, "folga porto e xavier 30/11"); await cmd(p, "folga porto 31/11"); ok((await novas(p, "FOLGA")).length === 0, "texto que não dá para entender não lança nada"); await p.close();
   // folga repetida não duplica
   p = await abre(); await cmd(p, "folga porto hoje"); await cmd(p, "folga porto hoje"); ok((await novas(p, "FOLGA")).length === 1, "folga repetida não duplica");
   // troca: quem assume entra no lugar; excluir devolve
