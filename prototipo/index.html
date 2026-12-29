@@ -1714,6 +1714,9 @@ table.g2p { width: 100%; border-collapse: collapse; table-layout: fixed; backgro
   .g2p .c-v, .g2p .c-o { grid-column: 1 / 11; border-top: 1px solid #c3dcb8 !important; } .g2p .c-v select, .g2p .c-o input, .g2-novo input { min-height: 46px; font-size: 16px; } .g2p .c-e { grid-column: 1 / 9; text-align: left; border-top: 1px solid #c3dcb8 !important; align-content: center; padding: .4rem .45rem; } .g2p .c-e::before { content: "Viatura avisada: "; } .g2p .c-x { grid-column: 9 / 11; border-top: 1px solid #c3dcb8 !important; } .g2p .c-x button { min-height: 44px; }
   .g2-novo tr > * { grid-column: 1 / 11 !important; grid-row: auto !important; } .g2-novo td:last-child { display: flex; justify-content: space-between; padding: .4rem .5rem; } .g2p .solta td, .g2p .nada td { grid-column: 1 / 11; }
   .g2p.vt { border-top: 1px solid #9aa4b0; } .g2p.vt tr > * { grid-column: 1 / 11 !important; grid-row: auto !important; padding: .35rem .6rem !important; } .g2p.vt .g2-bt .btn { min-height: 46px; } .g2p.vt .c-vg .g2-bt { flex-wrap: wrap; } }
+.fr-aviso { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; margin: 0; background: #fff3c9; color: #4b3800; border: 1px solid #e5c65a; border-radius: 8px; padding: .5rem .9rem; } .in-gm.ausente { background: #fff3c9; border-color: #d0a72c; color: #4b3800; }
+@media (min-width: 761px) and (max-width: 1100px) { .papel-ed { min-width: 0; padding: 10px; } body.modo-folha .folha-zoom { width: auto; } }
+@media (max-width: 1100px) { #rodape .sf-num { display: none; } }
 </style>
 
 <header class="app">
