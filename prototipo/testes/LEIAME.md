@@ -25,6 +25,7 @@ Precisa do Playwright com o Chromium. O teste do servidor também precisa de `np
 | `finalizar` | escala finalizada pede confirmação para editar; o que cada setor vê |
 | `padroes` | GM, posto, seção e lotação, sem mexer nos dias que já passaram |
 | `habilitacoes` | criar, renomear e excluir habilitação; preferência ou exigência nas sugestões; pergunta antes de pôr quem não tem; operação que pede habilitados |
+| `operacao` | Operações: criar, editar, mover (menu e arrastar), repetir, excluir, e o que a folha e os outros setores mostram |
 | `viaturas` | QAP/FA, reserva, cadastro e exclusão |
 | `g2` | escolher postos, dispensar e avisar viaturas |
 | `servidor` | login, permissão de cada setor, gravação, duas pessoas ao mesmo tempo, histórico |
