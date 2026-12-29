@@ -6,7 +6,7 @@ import {
 import { INSC_REGRAS, inscAplicar, inscDia, inscEntrar, inscInicio, inscInscritos, inscLivres, inscMotivo, inscTemLocal, inscRegras, inscSair, inscSituacao, inscTextoRegras, inscVisao } from "./inscricao.js";
 import { criarExemplo } from "./seed.js";
 import { interpretar, norm } from "./comando.js";
-import { G2_MATERIAIS, G2_AREAS, G2_PODE, g2Postos, g2PedidoDoGm, g2Aplicar, g2AreasPosto, g2Nunca, g2Turno, g2DoTurno, g2PostoAvulso, g2SemResposta, g2Normal, g2Diferencas, g2EmServico, g2Gente, g2Itens, g2Lembretes, g2Mensagem, g2Retrato, g2Saidas, g2Sugerir, g2Viaturas } from "./g2.js";
+import { G2_MATERIAIS, G2_AREAS, G2_PODE, G2_PRAZOS, g2Prazo, g2Ate, g2ModoLink, g2Postos, g2PedidoDoGm, g2Aplicar, g2AreasPosto, g2Nunca, g2Turno, g2DoTurno, g2PostoAvulso, g2SemResposta, g2Normal, g2Diferencas, g2EmServico, g2Gente, g2Itens, g2Lembretes, g2Mensagem, g2Retrato, g2Saidas, g2Sugerir, g2Viaturas } from "./g2.js";
 
 const CHAVE = "escala-gm-prototipo-v2";
 const SEMANA = ["DOMINGO", "SEGUNDA", "TERÇA", "QUARTA", "QUINTA", "SEXTA", "SÁBADO"];
@@ -1677,11 +1677,21 @@ function vG2() {
   return `<div class="g2-tela">${topo}${g2.erro ? `<p class="g2-erro" role="alert">${esc(g2.erro)}</p>` : ""}${passo === "areas" ? `${volta}${g2Areas()}` : `
     <div class="g2-turno" role="group" aria-label="Turno">${[["dia", "☀️ Dia"], ["noite", "🌙 Noite"]].map(([k, t]) => `<button data-act="g2-turno" data-v="${k}" class="${turno === k ? "on" : ""}" aria-pressed="${turno === k}"><b>${t}</b>${turno !== k && pend(k) ? `<small>${dist ? `${pend(k)} em aberto` : g2N(pend(k), "posto", "postos")}</small>` : ""}</button>`).join("")}</div>
     ${dist ? `<div class="g2-passos dois">${passos.map(([k, t, x, ok], n) => `<button data-act="g2-passo" data-v="${k}" class="${passo === k ? "on" : ""} ${ok ? "ok" : ""}" ${passo === k ? `aria-current="step"` : ""}><i aria-hidden="true">${ok ? "✓" : n + 1}</i><span><b>${t}</b><small>${x}</small></span></button>`).join("")}</div>` : passo === "1" ? volta : ""}
-    ${dist && prox != null && agora != null && passo === "2" && prox - agora <= 180 ? `<p class="g2-prox ${prox - agora <= 60 ? "urg" : ""}">${prox >= agora ? `<span>Próximo posto encerra às <b>${fmtHm(prox)}</b>, ${g2Falta(prox - agora)}</span>` : `<span>Posto das <b>${fmtHm(prox)}</b> já encerrou e nenhuma viatura foi avisada</span>`}</p>` : ""}
+    ${dist && prox != null && agora != null && passo === "2" && prox - agora <= 180 ? `<p class="g2-prox ${prox - agora <= 60 ? "urg" : ""}">${prox >= agora ? `<span>Próximo posto encerra às <b>${fmtHm(prox)}</b>, ${g2Falta(prox - agora)}</span>` : `<span>Posto das <b>${fmtHm(prox)}</b> já encerrou e ainda falta avisar viatura</span>`}</p>` : ""}
     ${dist && semResp.length && passo !== "1" ? `<p class="g2-prox"><span>${semResp.length === 1 ? "Falta 1 posto" : `Faltam ${semResp.length} postos`} sem resposta</span><button class="btn" data-act="g2-passo" data-v="1">Responder</button></p>` : ""}
+    ${passo === "1" ? g2Pedidos(dia, turno, saidas) : ""}
     ${passo === "1" ? g2Passo1(dia, turno, saidas) : passo === "v" ? g2Designadas(g2Avisadas(dia, turno, vtrs), dia, turno, saidas) : g2Passo2(dia, ab, cart, vtrs, saidas)}
     ${!dist && passo !== "1" && g2Pode("marcar") ? `<button class="link g2-mais" data-act="g2-passo" data-v="1">+ Pedir para buscar em um posto</button>` : ""}`}
     ${ui.g2.link ? g2Link() : ""}</div>`;
+}
+// uma faixa só: diz se os GMs podem pedir pelo link, abre e fecha, e até quando dá para pedir
+function g2Pedidos(dia, turno, saidas) {
+  const agora = g2Agora(dia), fins = [...new Set(saidas.filter((s) => g2Turno(s.fim) === turno && !s.rende.length && !g2Nunca(g2.linhas, s.posto)).map((s) => s.fim))].sort((a, b) => a - b);
+  if (!g2Pode("pedidos") || !g2.chave || !fins.length || (agora == null ? dia < hojeBase() : agora > fins[fins.length - 1])) return "";
+  const modo = g2ModoLink(g2.linhas, dia, turno), passou = (h) => agora != null && agora > g2Ate(g2.linhas, dia, h), fechado = modo === "fechado", acabou = fechado || fins.every(passou), prazo = g2Prazo(g2.linhas), nome = turno === "dia" ? "do dia" : "da noite";
+  return `<section class="g2-pl ${acabou ? "fe" : ""}" aria-label="Pedidos dos GMs pelo link"><div><b>${acabou ? "🔒 Pedidos dos GMs fechados" : "🟢 Pedidos dos GMs abertos"}</b><small>${fechado ? `Ninguém consegue pedir pelo link no turno ${nome}. O próximo turno abre sozinho.` : acabou ? "Já passou do horário de pedir pelo link." : fins.map((h) => (passou(h) ? `Sai às ${fmtHm(h)}: já fechou` : `Sai às ${fmtHm(h)}: pede até ${fmtHm(g2Ate(g2.linhas, dia, h))}`)).join(" · ")}</small></div>
+    <button class="btn ${acabou ? "pri" : ""}" data-act="g2-pedidos" data-m="${acabou ? (fins.some((h) => agora != null && agora > h - prazo) ? "aberto" : "") : "fechado"}" data-v="${turno}">${acabou ? "Abrir pedidos" : "Fechar pedidos"}</button>
+    ${fechado ? "" : `<label>Os GMs podem pedir até <select id="g2-prazo" data-v="${turno}">${G2_PRAZOS.map(([m, t]) => `<option value="${m}" ${m === (modo === "aberto" ? 0 : prazo) ? "selected" : ""}>${t}</option>`).join("")}</select></label>`}</section>`;
 }
 function g2Link() {
   const u = g2.chave && SERVIDOR ? `${location.origin}/g2?k=${g2.chave}` : "";
@@ -1722,7 +1732,13 @@ function g2Escolhas(dia, i, vtrs) {
   const areas = g2AreasPosto(g2.linhas, postoPorId(i.posto) || g2PostoAvulso(i.posto) || { id: i.posto, nome: "" }), daArea = (x) => areas.find((a) => x.areas.includes(a)), sug = g2Sugerir(data, dia, g2.linhas, i.posto, i.fim, vtrs), op = vtrs.filter((x) => !x.fa && g2EmServico(x, i.fim)).sort((x, y) => (y === sug) - (x === sug) || !!daArea(y) - !!daArea(x) || (y.tipo === "vtr") - (x.tipo === "vtr")), corte = ui.g2.outras === i.id ? op.length : 3;
   return op.length ? `<div class="g2-op">${op.slice(0, corte).map((x) => `<button data-act="g2-sug1" data-id="${esc(i.id)}" data-v="${x.id}" class="${x.id === i.vtr ? "on" : ""}" aria-pressed="${x.id === i.vtr}"><b>${esc(x.nome)}</b><small>${esc(x.sub || "sem área definida")}</small>${x === sug ? `<em>Sugerida${daArea(x) ? `: cuida de ${esc(g2NomeArea(daArea(x)))}` : ""}</em>` : ""}</button>`).join("")}${op.length > corte ? `<button class="mais" data-act="g2-outras" data-id="${esc(i.id)}">Outras viaturas (${op.length - corte})…</button>` : ""}</div>` : `<p class="g2-al">Nenhuma viatura do turno ${g2Turno(i.fim) === "dia" ? "do dia" : "da noite"} está em serviço até as ${fmtHm(i.fim)}.</p>`;
 }
-const g2Mudar = (dia, i, vtrs) => `<div class="g2-mud">${g2Pode("vtr") ? `<b>Qual viatura busca?</b>${g2Escolhas(dia, i, vtrs)}` : ""}${g2Pode("mat") ? `<b>O que precisa buscar?</b>${g2Mats(i)}` : ""}<div class="g2-bt"><button class="btn pri" data-act="g2-mudar" data-id="">Pronto</button>${g2Pode("tirar") ? `<button class="btn" data-act="g2-tirar" data-id="${esc(i.id)}">Tirar este posto da lista</button>` : ""}</div></div>`;
+// uma pergunta por vez: primeiro o que mudar; depois só aquilo
+function g2Mudar(dia, i, vtrs) {
+  const m = ui.g2.oque, op = (k, ic, t, x) => `<button data-act="g2-mudar" data-id="${esc(i.id)}" data-m="${k}"><i aria-hidden="true">${ic}</i><span><b>${t}</b><small>${esc(x)}</small></span><u aria-hidden="true">›</u></button>`, volta = `<button class="link" data-act="g2-mudar" data-id="${esc(i.id)}" data-m="">‹ Voltar</button>`;
+  if (m === "vtr") return `<div class="g2-mud"><b>Qual viatura vai buscar?</b>${g2Escolhas(dia, i, vtrs)}${volta}</div>`;
+  if (m === "mat") return `<div class="g2-mud"><b>O que precisa buscar?</b>${g2Mats(i)}<button class="btn pri grande" data-act="g2-mudar" data-id="">Pronto</button></div>`;
+  return `<div class="g2-mud"><b>O que você quer mudar?</b><div class="g2-oq">${g2Pode("vtr") ? op("vtr", "🚓", "Trocar a viatura", `agora é a ${vtrs.find((v) => v.id === i.vtr)?.nome || "nenhuma"}`) : ""}${g2Pode("mat") ? op("mat", "🎒", "Mudar os materiais", i.mat.join(", ") || "nenhum marcado") : ""}${g2Pode("tirar") ? `<button data-act="g2-tirar" data-id="${esc(i.id)}"><i aria-hidden="true">✕</i><span><b>Não precisa buscar</b><small>tira este posto da lista</small></span></button>` : ""}</div><button class="link" data-act="g2-mudar" data-id="">Deixar como está</button></div>`;
+}
 // por viatura: o que mandar e o que mudou depois de enviado
 function g2Cartoes(dia, turno, vtrs, saidas) {
   return vtrs.map((v) => ({ v, r: g2Retrato(data, dia, g2.linhas, v.id, saidas, vtrs), e: g2.linhas[`v|${dia}|${v.id}`] })).map((x) => ({ ...x, dif: g2Diferencas(x.e?.envio, x.r) })).filter((x) => x.r.itens.some((i) => g2Turno(i.fim) === turno) || (x.e?.envio?.itens.some((i) => g2Turno(i.fim) === turno) && x.dif.some((d) => /^Saiu/.test(d))));
@@ -1734,14 +1750,14 @@ function g2Passo2(dia, ab, cart, vtrs, saidas) {
   const prob = (v, i) => v.fa || !v.ds.length ? `${v.nome} ${v.fa || "está sem guarnição"}` : g2EmServico(v, i.fim) ? "" : !g2DoTurno(v, i.fim) ? `${v.nome} não é do turno ${g2Turno(i.fim) === "dia" ? "do dia" : "da noite"}` : v.fim < i.fim ? `${v.nome} encerra às ${fmtHm(v.fim)}, antes do posto` : `${v.nome} não está em serviço às ${fmtHm(i.fim)}`;
   const linha = (i, v) => { const x = g2.linhas[i.id], pb = prob(v, x), s = x.avulso || saidas.some((y) => y.id === x.id) || x.por.some((y) => y.gm); return `<li><div class="g2-li"><span><b>${esc(i.posto)}</b><small>${gente(x)} · sai ${fmtHm(i.fim)}</small>${x.mat.length || x.obs ? `<small>${esc([x.mat.join(", "), x.obs].filter(Boolean).join(" · "))}</small>` : ""}${pb ? `<small class="g2-al">${esc(pb)}. Escolha outra.</small>` : ""}${s ? "" : `<small class="g2-al">A escala mudou: ninguém mais sai daqui às ${fmtHm(i.fim)}</small>`}</span>${ui.g2.mudar === i.id ? "" : `<button class="btn ${pb ? "pri" : ""}" data-act="g2-mudar" data-id="${esc(i.id)}" aria-label="Mudar ${esc(i.posto)}">Mudar</button>`}</div>${ui.g2.mudar === i.id ? g2Mudar(dia, x, vtrs) : ""}</li>`; };
   const tudo = !sem.length && cart.every((x) => x.e?.envio && !x.dif.length);
-  return `<section class="g2-p2"><h3 class="g2-tt">${tudo ? "Todas as viaturas foram avisadas" : "Mande a mensagem para cada viatura"}</h3>${tudo ? "" : `<p class="g2-dica">A viatura já vem escolhida pela área. Para trocar, toque em Mudar.</p>`}
+  return `<section class="g2-p2"><h3 class="g2-tt">${tudo ? "Todas as viaturas foram avisadas" : cart.length ? "Mande a mensagem para cada viatura" : "Escolha a viatura de cada posto"}</h3>${tudo || !cart.length ? "" : `<p class="g2-dica">A viatura já vem escolhida pela área. Se algo estiver errado, toque em Mudar.</p>`}
     ${tudo && cart.length ? `${g2Quadro(g2Avisadas(dia, g2TurnoTela(dia), vtrs), dia, g2TurnoTela(dia), saidas, g2Pode("enviar") ? `<div class="g2-bt g2-qb"><button class="btn" data-act="g2-lista" data-v="zap">Mandar a lista no grupo</button><button class="btn" data-act="g2-lista" data-v="copia">Copiar a lista</button></div>` : "")}<button class="link g2-mais" data-act="g2-cont" data-v="cartas" aria-expanded="${!!ui.g2.cartas}">Trocar viatura ou mandar de novo ${ui.g2.cartas ? "▴" : "▾"}</button>` : ""}
     ${sem.length ? `<section class="g2-sem"><h4>Falta escolher a viatura</h4>${sem.map((i) => `<div><b>${esc(g2Posto(i.posto, cd))}</b><small>${gente(i)} · sai ${fmtHm(i.fim)}</small>${g2Escolhas(dia, i, vtrs)}</div>`).join("")}</section>` : ""}
     ${tudo && !ui.g2.cartas ? "" : `<div class="g2-vs">${cart.map(({ v, r, e, dif }) => { const foi = e?.envio && !dif.length; return `<section class="g2-v ${dif.length ? "mudou" : foi ? "foi" : ""}"><header><b>🚓 ${esc(v.nome)}</b><small>${esc(v.sub)}</small>${foi ? `<span class="g2-s ok">✓ Avisada ${g2Hora(e.envio.q)}</span>` : dif.length ? `<span class="g2-s falta">Mudou depois de avisar</span>` : ""}</header>
-      <p>${r.gente ? esc(r.gente) : `<b class="g2-f">Sem guarnição na escala</b>`}${e?.usando ? ` <small>(informado pela sala)</small>` : ""} ${ui.g2.usando === v.id ? "" : `<button class="link" data-act="g2-usando" data-v="${v.id}">Trocou a guarnição?</button>`}</p>
+      <p>${r.gente ? esc(r.gente) : `<b class="g2-f">Sem guarnição na escala</b>`}${e?.usando ? ` <small>(informado pela sala)</small>` : ""}</p>
       ${ui.g2.usando === v.id ? `<div class="g2-us"><label>Viatura que está na rua<select id="g2-u-nome"><option value="">A da escala (${esc(v.escala)})</option>${(data.frota || []).filter((x) => x.situacao === "QAP" && !ehMoto(x.modelo)).map((x) => `<option ${e?.usando?.nome === `VTR ${x.prefixo}` ? "selected" : ""} value="VTR ${esc(x.prefixo)}">VTR ${esc(x.prefixo)} ${esc(x.modelo || "")}</option>`).join("")}</select></label><label>Quem está nela<input id="g2-u-gente" maxlength="120" value="${esc(e?.usando?.gente || "")}" placeholder="A guarnição da escala"></label><p>Vale só para a G2 de hoje. A escala não muda.</p><div class="g2-bt"><button class="btn pri" data-act="g2-usando-ok" data-v="${v.id}">Salvar</button><button class="btn" data-act="g2-usando" data-v="">Cancelar</button></div></div>` : ""}
       ${dif.length ? `<ul class="g2-dif">${dif.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}<ol>${r.itens.map((i) => linha(i, v)).join("")}</ol>
-      ${g2Pode("enviar") ? `<div class="g2-bt g2-manda"><button class="btn ${foi ? "" : "zap"}" data-act="g2-zap" data-v="${v.id}">${dif.length ? "Mandar a correção no WhatsApp" : foi ? "Mandar de novo" : "Mandar no WhatsApp"}</button><button class="btn ${foi ? "" : "copia"}" data-act="g2-msg" data-v="${v.id}" title="Copia a mensagem pronta para colar onde quiser">Copiar mensagem</button></div>` : ""}</section>`; }).join("")}</div>`}
+      ${g2Pode("enviar") && ui.g2.usando !== v.id && !r.itens.some((i) => i.id === ui.g2.mudar) ? `<div class="g2-bt g2-manda ${foi ? "ja" : ""}"><button class="btn ${foi ? "" : "zap"}" data-act="g2-zap" data-v="${v.id}">${dif.length ? "Mandar a correção no WhatsApp" : foi ? "Mandar de novo" : "Mandar no WhatsApp"}</button><button class="btn ${foi ? "" : "copia"}" data-act="g2-msg" data-v="${v.id}" title="Copia a mensagem pronta para colar onde quiser">Copiar mensagem</button></div><button class="link g2-corr" data-act="g2-usando" data-v="${v.id}">A viatura ou a guarnição na rua é outra? Corrigir</button>` : ""}</section>`; }).join("")}</div>`}
     </section>`;
 }
 // B3 e logística: que viaturas estão na retirada, depois de avisadas pela sala
@@ -1801,7 +1817,7 @@ function g2Clique(el) {
     case "g2-ir": case "g2-passo": { const v = d.m || d.v; Object.assign(ui.g2, { passo: v, mudar: "", usando: "", outras: "" }, d.h ? { turno: g2Turno(Number(d.h)) } : {}); if (ui.view !== "g2") { ui.view = "g2"; location.hash = "g2"; } render(); scrollTo(0, 0); if (v === "2") g2Distribuir(dia); return; }
     case "g2-cont": { const k = d.v === "nunca" ? "verNunca" : d.v === "mais" ? "mais" : d.v === "cartas" ? "cartas" : "cont"; ui.g2[k] = !ui.g2[k]; render(); return; }
     case "g2-lista": { const t = g2TextoLista(dia, g2TurnoTela(dia)); if (d.v === "zap") window.open(`https://wa.me/?text=${encodeURIComponent(t)}`, "_blank", "noopener"); else { copiarQuieto(t); toast("Lista copiada. É só colar no WhatsApp."); } return; }
-    case "g2-mudar": ui.g2.mudar = d.id; ui.g2.outras = ""; render(); return;
+    case "g2-mudar": ui.g2.mudar = d.id; ui.g2.oque = d.m || ""; ui.g2.outras = ""; render(); return;
     case "g2-outras": ui.g2.outras = d.id; render(); return;
     case "g2-abrir": ui.g2.aberto = true; render(); return;
     case "g2-hora": ui.g2.hora = d.h ? Number(d.h) : ""; render(); return;
@@ -1817,7 +1833,7 @@ function g2Clique(el) {
       let fim = Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3)); if (fim <= 420) fim += 1440; const p = g2Postos(data, dia).find((x) => norm(x.nome) === norm(nome)); ui.g2.avulso = null; ui.g2.turno = g2Turno(fim); ui.g2.hora = fim; g2Fazer([{ a: "marcar", dia, posto: p ? p.id : `x:${nome}`, fim, avulso: true, ...(quem ? { quem } : {}) }], `${p?.nome || nome} entrou na lista.`); return; }
     case "g2-tirar": g2Confirmar(i, () => { ui.g2.mudar = ""; g2Fazer([{ a: "tirar", id: d.id }, { a: "nao", dia, ids: [d.id], sim: true }], `${g2Posto(i.posto)} saiu da lista.`); }); return;
     case "g2-mat": g2Fazer([{ a: "mat", id: d.id, mat: i.mat.includes(d.m) ? i.mat.filter((x) => x !== d.m) : [...i.mat, d.m] }]); return;
-    case "g2-sug1": g2Fazer([{ a: "vtr", id: d.id, slot: d.v }]); return;
+    case "g2-sug1": ui.g2.mudar = ""; g2Fazer([{ a: "vtr", id: d.id, slot: d.v }], `${g2Posto(i.posto, calcularDia(data, dia))}: ${g2Viaturas(data, dia, g2.linhas).find((v) => v.id === d.v)?.nome || "a viatura"} vai buscar.`); return;
     case "g2-msg": g2Enviar(d.v, false); return;
     case "g2-zap": g2Enviar(d.v, true); return;
     case "g2-usando": ui.g2.usando = d.v; render(); return;
@@ -1828,6 +1844,7 @@ function g2Clique(el) {
     case "g2-nunca": { const n = !g2Nunca(g2.linhas, d.posto); g2Fazer([{ a: "nunca", posto: d.posto, sim: n }], `${g2Posto(d.posto, calcularDia(data, dia))} ${n ? "saiu da lista de todos os dias." : "voltou para a lista."}`); return; }
     case "g2-sempre": g2Fazer([{ a: "sempre", posto: d.posto, sim: !(g2.linhas.cfg?.sempre || []).includes(d.posto) }]); return;
     case "g2-sempre-todos": { const s = new Set(g2.linhas.cfg?.sempre || []), tem = new Set(g2Itens(g2.linhas, dia).map((x) => x.id)), ops = g2Saidas(data, dia).filter((x) => s.has(x.posto) && !x.rende.length && !tem.has(x.id) && g2Turno(x.fim) === g2TurnoTela(dia)).map((x) => ({ a: "marcar", dia, posto: x.posto, fim: x.fim })); g2Fazer(ops, `${g2N(ops.length, "posto marcado", "postos marcados")}.`); return; }
+    case "g2-pedidos": g2Fazer([{ a: "pedidos", dia, turno: d.v, modo: d.m }], d.m === "fechado" ? "Fechado. Os GMs não conseguem mais pedir neste turno." : "Aberto. Os GMs já podem pedir pelo link."); return;
     case "g2-link": ui.g2.link = !ui.g2.link; render(); return;
     case "g2-copiar-link": copiarQuieto(`${location.origin}/g2?k=${g2.chave}`); toast("Link copiado."); return;
     case "g2-link-novo": if (g2.chave && !confirm("O link e os QR codes atuais param de funcionar. Trocar?")) return; api("/api/g2", { method: "POST", body: JSON.stringify({ chave: true }) }).then(({ status, corpo }) => { if (status !== 200) { toast(corpo.erro || "Não deu certo."); return; } g2.chave = corpo.chave; render(); toast("Link pronto para copiar."); }).catch(() => toast("Sem conexão.")); return;
@@ -1935,7 +1952,7 @@ function vFolha() {
   const insp = (per) => eqs.filter((e) => e.periodo === per).map((e) => (cd.inspetores.has(e.id) ? cd.inspetores.get(e.id) : e.inspetor)).filter(Boolean).join(", ");
   const faPostos = new Map(cd.fa.map((o) => [o.posto, o]));
   // o que mudou depois de finalizar ganha uma marca azul (só na tela, não sai na impressão)
-  const cel = (p, t) => { const h = cel0(p, t); return celulaAlterada(cd, p.id, t) ? h.replace(/^<td(?: class="([^"]*)")?/, (m, c) => `<td class="${c || ""} alt-fin" title="Mudou depois que a escala foi finalizada"`) : h; };
+  const cel = (p, t) => { const h = cel0(p, t); return celulaAlterada(cd, p.id, t) ? h.replace(/^<td([^>]*)>/, (m, at) => `<td${at.includes('class="') ? at.replace('class="', 'class="alt-fin ') : `${at} class="alt-fin"`} title="Mudou depois que a escala foi finalizada">`) : h; };
   const cel0 = (p, t) => {
     if (faPostos.has(p.id) && !cd.designacoes.some((d) => d.posto === p.id && naColuna(d, t))) return `<td colspan="2" class="c">${faPostos.get(p.id).tipo === "FA" ? "FA" : "FECHADO"}</td>`;
     const todos = cd.designacoes.filter((d) => d.posto === p.id && naColuna(d, t)).sort((a, b) => a.ini - b.ini);
@@ -3381,7 +3398,7 @@ function diaVizinho(n) { // as setas pulam os dias que ainda não foram finaliza
   const ds = diasVisiveis(); return (n < 0 ? ds.filter((x) => x < ui.dia).pop() : ds.find((x) => x > ui.dia)) || ui.dia;
 }
 // ações que quem só visualiza pode usar (navegar, buscar, imprimir)
-const LIVRES = new Set(["mais-telas", "op-ver", "qd-pend", "qd-mais", "qd-busca", "vg-mais", "pn-antes", "g2-dia", "g2-passo", "g2-turno", "g2-cont", "g2-mudar", "g2-outras", "g2-lista", "g2-abrir", "g2-hora", "g2-resp", "g2-resto", "g2-avulso", "g2-avulso-ok", "g2-tirar", "g2-mat", "g2-sug1", "g2-msg", "g2-zap", "g2-usando", "g2-usando-ok", "g2-dispensar", "g2-link", "g2-link-novo", "g2-copiar-link", "g2-sempre", "g2-sempre-todos", "g2-area", "g2-varea", "g2-nunca", "g2-ir", "inteira", "ver-modo", "ver-per", "cel-per", "imprimir-folha", "mb-abrir", "perfil-menu", "mb", "letra-nomes", "zoom", "folha-dia", "dica-ok", "dia", "ir-hoje", "imprimir", "letra", "busca-gm", "cmd-gm", "bg-escolher", "bg-limpar", "bg-mostrar", "pop-fechar", "so-furos", "mn-proxy", "mn-nova-aba", "mn-busca-gm", "ed-nada", "ver-todos", "lemb-todos", "perfil-sair", "fechar"]);
+const LIVRES = new Set(["mais-telas", "op-ver", "qd-pend", "qd-mais", "qd-busca", "vg-mais", "pn-antes", "g2-dia", "g2-passo", "g2-turno", "g2-cont", "g2-mudar", "g2-outras", "g2-lista", "g2-abrir", "g2-hora", "g2-resp", "g2-resto", "g2-avulso", "g2-avulso-ok", "g2-tirar", "g2-mat", "g2-sug1", "g2-msg", "g2-zap", "g2-usando", "g2-usando-ok", "g2-dispensar", "g2-link", "g2-link-novo", "g2-copiar-link", "g2-sempre", "g2-sempre-todos", "g2-area", "g2-varea", "g2-nunca", "g2-pedidos", "g2-ir", "inteira", "ver-modo", "ver-per", "cel-per", "imprimir-folha", "mb-abrir", "perfil-menu", "mb", "letra-nomes", "zoom", "folha-dia", "dica-ok", "dia", "ir-hoje", "imprimir", "letra", "busca-gm", "cmd-gm", "bg-escolher", "bg-limpar", "bg-mostrar", "pop-fechar", "so-furos", "mn-proxy", "mn-nova-aba", "mn-busca-gm", "ed-nada", "ver-todos", "lemb-todos", "perfil-sair", "fechar"]);
 const LIVRES_TRANCADA = /^(op-ver$|op-ir$|mu-|msg-|msgs-|fin-|tr-|ms-|desfazer$|abrir-ficha$|at-ir$|ir-dia$|ver-aviso|perfil-ver$|dica-todas$)/; // o que não muda a escala
 function bloqueadoParaPerfil(a) { return soVer() && !LIVRES.has(a) && !(editaFrota() && (a.startsWith("fr-") || a.startsWith("rv-") || a === "desfazer" || a === "refazer")); }
 const DOCS_SYNC = ["postos", "secoes", "equipes", "config", "requerimentos", "inspetores", "frota", "folgasSync", "inscricoes"];
@@ -6342,7 +6359,7 @@ document.addEventListener("click", (e) => {
     case "turno-furo": { const tu = el.dataset.turno; fecharMenu(); const f = [...document.querySelectorAll("table.quadro td[data-turno]")].find((x) => x.dataset.turno === tu && x.querySelector(".furo")); if (f) abrirFuro(f.dataset.posto, tu); return; }
     case "turno-copiar": copiarTexto(textoTurno(TURNOS.find((x) => x.id === el.dataset.turno))); return;
     case "gm-semhe": { const g = gmPorId(el.dataset.gm), n = !g.naoFazHE; mudar(n ? `${g.nome} não aparece mais nas sugestões de hora extra` : `${g.nome} volta a aparecer nas sugestões de hora extra`, () => { g.naoFazHE = n; }); return; }
-    case "g2-dia": case "g2-passo": case "g2-turno": case "g2-cont": case "g2-mudar": case "g2-outras": case "g2-lista": case "g2-abrir": case "g2-hora": case "g2-resp": case "g2-resto": case "g2-avulso": case "g2-avulso-ok": case "g2-tirar": case "g2-mat": case "g2-sug1": case "g2-msg": case "g2-zap": case "g2-usando": case "g2-usando-ok": case "g2-dispensar": case "g2-link": case "g2-link-novo": case "g2-copiar-link": case "g2-sempre": case "g2-sempre-todos": case "g2-area": case "g2-varea": case "g2-nunca": case "g2-ir": g2Clique(el); return;
+    case "g2-dia": case "g2-passo": case "g2-turno": case "g2-cont": case "g2-mudar": case "g2-outras": case "g2-lista": case "g2-abrir": case "g2-hora": case "g2-resp": case "g2-resto": case "g2-avulso": case "g2-avulso-ok": case "g2-tirar": case "g2-mat": case "g2-sug1": case "g2-msg": case "g2-zap": case "g2-usando": case "g2-usando-ok": case "g2-dispensar": case "g2-link": case "g2-link-novo": case "g2-copiar-link": case "g2-sempre": case "g2-sempre-todos": case "g2-area": case "g2-varea": case "g2-nunca": case "g2-pedidos": case "g2-ir": g2Clique(el); return;
     case "ver-modo": ui.verModo = el.dataset.v; render(); return;
     case "ver-per": ui.verPer = el.dataset.v; render(); return;
     case "cel-per": ui.celPer = el.dataset.p; render(); return;
@@ -6491,6 +6508,7 @@ document.addEventListener("input", (e) => { const qid = e.target.id; if (!["tq-q
 document.addEventListener("change", (e) => {
   const id = e.target.id, v = e.target.value;
   if (e.target.dataset.g2ch) { g2Mudou(e.target); return; }
+  if (id === "g2-prazo") { const dia = g2Dia(), t = e.target.dataset.v; g2Fazer([{ a: "prazo", min: Number(v) }, ...(g2ModoLink(g2.linhas, dia, t) ? [{ a: "pedidos", dia, turno: t, modo: "" }] : [])], `Pronto. Os GMs podem pedir até ${G2_PRAZOS.find(([m]) => m === Number(v))[1]}. Vale todos os dias.`); return; }
   if (somenteLeitura() && !["q-dia", "aj-perfil"].includes(id) && !(editaFrota() && e.target.matches(".fr-in, #fr-busca"))) return;
   if (id === "np-modelo" && ui.pop) { const nome = $("#np-nome")?.value || "", sec = $("#np-secao")?.value; ui.pop.modeloPosto = v; if (sec && ui.pop.modo === "novo") ui.pop.secao = sec; desenharPop(); const n = $("#np-nome"); if (n) { n.value = nome; n.focus(); } return; }
   if (id === "pad-desde" && v) { ui.padrao.desde = v; ui.padrao.mes = mesDe(v); render(); return; }

@@ -38,12 +38,14 @@ function telaPedido() {
   if (s.pedido && !f?.refazer) { const p = s.pedido, e = p.etapa;
     $("#m").innerHTML = `<section><h1>G2 pedida</h1>${aviso()}<div class="dado"><span>GM</span><b>${esc(s.gm.nome)}</b><span>Posto</span><b>${esc(p.nome)}</b><span>Saída</span><b>${hm(p.fim)}</b><span>Materiais</span><b>${esc(p.mat.join(", "))}</b></div>
       <ol><li class="ok">A sala de operações recebeu</li><li class="${e >= 2 ? "ok" : ""}">${e >= 2 ? `${esc(p.viatura)} vai buscar` : "Aguardando a viatura"}</li></ol>
-      <div class="duo"><button data-a="mudar">Mudar o pedido</button><button data-a="cancelar">Cancelar</button></div><button class="link" data-a="trocar">Não sou ${esc(s.gm.nome)}</button></section>`; return; }
+      ${s.fechado ? `<p class="m">Para mudar alguma coisa, fala com a sala de operações.</p><button data-a="cancelar">Não preciso mais</button>` : `<div class="duo"><button data-a="mudar">Mudar o pedido</button><button data-a="cancelar">Cancelar</button></div>`}<button class="link" data-a="trocar">Não sou ${esc(s.gm.nome)}</button></section>`; return; }
   const l = s.lugar;
+  if (s.fechado && !f.editar) { // passou do horário ou a sala fechou
+    $("#m").innerHTML = `<section><h1>Pedidos de G2 fechados</h1>${aviso()}<div class="dado"><span>GM</span><b>${esc(s.gm.nome)}</b><span>Posto</span><b>${esc(nomePosto(f.posto))}</b><span>Saída</span><b>${hm(f.fim)}</b></div><p class="aviso">${esc(s.fechado)}</p><button data-a="editar">Estou em outro posto ou saio em outra hora</button><button class="link" data-a="trocar">Não sou ${esc(s.gm.nome)}</button></section>`; return; }
   $("#m").innerHTML = `<section><h1>${esc(s.gm.nome)}, confira e peça</h1>${aviso()}${s.negado ? `<p class="aviso" role="status"><b>A sala de operações respondeu que não precisa buscar material em ${esc(s.negado.posto)}</b> (saída às ${hm(s.negado.fim)}). Se ainda precisar, fala com a sala ou pede de novo.</p>` : ""}
     ${!l ? `<p class="aviso">Teu nome não está na escala de hoje. Escolhe o posto onde estás e a hora em que sais.</p>` : l.vtr ? `<p class="aviso">Na escala tu estás em ${esc(l.nome)}. Se estás num posto agora, escolhe abaixo.</p>` : ""}
     ${f.editar ? `<label>Posto<select id="posto"><option value="">Escolher…</option>${opcoes()}</select></label><label>Hora em que sais<input type="time" id="fim" value="${f.fim != null ? hm(f.fim) : ""}"></label>`
-      : `<div class="dado"><span>Posto</span><b>${esc(nomePosto(f.posto))}</b><span>Saída</span><b>${hm(f.fim)}</b></div><button data-a="editar">Estou em outro posto ou saio em outra hora</button>`}
+      : `<div class="dado"><span>Posto</span><b>${esc(nomePosto(f.posto))}</b><span>Saída</span><b>${hm(f.fim)}</b>${s.ate != null ? `<span>Pedir até</span><b>${hm(s.ate)}</b>` : ""}</div><button data-a="editar">Estou em outro posto ou saio em outra hora</button>`}
     <p><b>O que precisa ser recolhido?</b></p><div class="mats">${materiais.map((m) => `<button data-mat="${esc(m)}" aria-pressed="${f.mat.includes(m)}">${esc(m)}</button>`).join("")}</div>
     <label>Observação (opcional)<input id="obs" maxlength="160" value="${esc(f.obs)}" placeholder="Ex.: chave com o porteiro"></label>
     <button class="pri" data-a="pedir" ${indo ? "disabled" : ""}>${indo ? "Enviando…" : "Pedir G2"}</button><button class="link" data-a="trocar">Não sou ${esc(s.gm.nome)}</button></section>`;
@@ -61,7 +63,7 @@ document.addEventListener("click", async (e) => {
   else if (a === "pedir") { guardar(); if (!f.posto) erro = "Escolhe o posto."; else if (f.fim == null) erro = "Diz a hora em que sais."; else if (!f.mat.length) erro = "Marca pelo menos um material.";
     if (erro) { telaPedido(); $(".erro").scrollIntoView({ block: "center" }); return; } indo = true; telaPedido(); try { s = await api("/g2/gm", { gm: s.gm.id, posto: f.posto, fim: f.fim, mat: f.mat, obs: f.obs }); f = null; } catch (x) { erro = x.message; } indo = false; if (!f) preparar(); telaPedido(); scrollTo(0, 0); }
 });
-document.addEventListener("visibilitychange", async () => { if (!document.hidden && s?.pedido && !f?.refazer && !indo) { try { s = await api(`/g2/gm?gm=${encodeURIComponent(s.gm.id)}`); if (!s.pedido) preparar(); telaPedido(); } catch {} } });
+document.addEventListener("visibilitychange", async () => { if (!document.hidden && s && !indo && (s.pedido ? !f?.refazer : f && !f.editar && !f.mat.length || s.fechado && !f?.editar)) { try { s = await api(`/g2/gm?gm=${encodeURIComponent(s.gm.id)}`); if (!s.pedido) preparar(); telaPedido(); } catch {} } });
 (async () => { try { const r = await api("/g2/nomes"); gms = r.gms; materiais = r.materiais; const id = mem.ler(); if (id && gms.some((g) => g.id === id)) await escolher(id); else telaNome(); } catch (e) { $("#m").innerHTML = `<section><p class="erro">${esc(e.message)}</p></section>`; } })();
 })();
 </script></body></html>

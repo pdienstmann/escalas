@@ -5,8 +5,8 @@ import { calcularDia, fmtHm, postoAtivoEm } from "./engine.js";
 export const G2_MATERIAIS = ["Câmera", "HT", "Spark", "Chaves", "Talonário"];
 export const G2_AREAS = ["CENTRO", "CANUDOS", "SANTO AFONSO", "BOA SAÚDE", "LOMBA GRANDE", "SÃO JORGE", "KEPHAS"];
 export const G2_PODE = { // o que cada setor faz na lista
-  escalante: ["marcar", "nao", "tirar", "mat", "vtr", "usando", "enviar", "dispensar", "area", "varea", "nunca", "sempre"],
-  sala: ["marcar", "nao", "tirar", "mat", "vtr", "usando", "enviar", "dispensar", "area", "varea", "nunca", "sempre"],
+  escalante: ["marcar", "nao", "tirar", "mat", "vtr", "usando", "enviar", "dispensar", "area", "varea", "nunca", "sempre", "pedidos", "prazo"],
+  sala: ["marcar", "nao", "tirar", "mat", "vtr", "usando", "enviar", "dispensar", "area", "varea", "nunca", "sempre", "pedidos", "prazo"],
   reserva: [], // só vê as viaturas e os postos da G2
   inspetor: ["marcar", "nao", "tirar", "mat"],
   gm: ["marcar", "tirar"],
@@ -15,6 +15,15 @@ export const G2_PODE = { // o que cada setor faz na lista
 const g2Norm = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
 const G2_TOKENS = { CENTRO: /\bCENTRO\b/, CANUDOS: /CANUDOS/, "SANTO AFONSO": /S(AN)?TO\.? ?AFON|S\. ?AFONSO/, "BOA SAÚDE": /BOA SAUDE|B\. ?SAUDE/, "LOMBA GRANDE": /LOMBA/, "SÃO JORGE": /S(AO|\.)? ?JORGE/, KEPHAS: /KEPHAS/ };
 export const g2AreasDoTexto = (t) => { const x = g2Norm(t); return G2_AREAS.filter((a) => G2_TOKENS[a].test(x)); };
+// pedidos pelo link: até quanto tempo antes de sair o GM pode pedir, e a sala pode abrir ou fechar um turno na mão
+export const G2_PRAZOS = [[0, "a hora de sair"], [30, "30 minutos antes de sair"], [60, "1 hora antes de sair"], [90, "1 hora e meia antes de sair"], [120, "2 horas antes de sair"], [180, "3 horas antes de sair"]];
+export const g2Prazo = (linhas) => (Number.isInteger(linhas.cfg?.prazo) ? linhas.cfg.prazo : 60);
+export const g2ModoLink = (linhas, dia, turno) => linhas[`d|${dia}`]?.link?.[turno] || ""; // "fechado", "aberto" (vale até a hora de sair) ou "" (segue o prazo)
+export const g2Ate = (linhas, dia, fim) => fim - (g2ModoLink(linhas, dia, g2Turno(fim)) === "aberto" ? 0 : g2Prazo(linhas));
+export function g2Fechado(linhas, dia, fim, agora) { // por que o GM não pode mais pedir ("" = pode)
+  if (g2ModoLink(linhas, dia, g2Turno(fim)) === "fechado") return "A sala de operações fechou os pedidos de G2 deste turno. Se precisar, fala com a sala.";
+  const ate = g2Ate(linhas, dia, fim); return agora != null && agora > ate ? `Quem sai às ${fmtHm(fim)} podia pedir até as ${fmtHm(ate)}. Se ainda precisar, fala com a sala de operações.` : "";
+}
 // posto aberto na hora, que não está na escala: o nome vai no próprio código ("x:NOME")
 export const g2PostoAvulso = (id) => (/^x:/.test(id || "") ? { id, nome: id.slice(2), tipo: "posto" } : null);
 export const g2Id = (dia, posto, fim) => `${dia}|${posto}|${fim}`;
@@ -136,6 +145,7 @@ export function g2Aplicar(linhas, op, { quem, setor, quando }) {
   const anota = (i, t) => { i.log = [...(i.log || []), { q: quando, quem, setor, t }].slice(-30); };
   if (op.a === "marcar") {
     const fim = Number(op.fim), posto = txt(op.posto, 64); if (!diaOk(op.dia) || !posto || !Number.isInteger(fim) || fim < 0 || fim > 2880) throw new Error("Pedido inválido.");
+    const nao = setor === "gm" && op.agora != null && g2Fechado(linhas, op.dia, fim, op.agora); if (nao) throw new Error(nao);
     const id = g2Id(op.dia, posto, fim), volta = setor !== "gm" && linhas[id]?.estado === "cancelado" && linhas[id].por?.some((x) => x.gm); if (volta) Object.assign(linhas[id], { estado: "pedido", vtr: "" }); // a sala voltou atrás: o pedido do GM volta inteiro
     const novo = !linhas[id] || linhas[id].estado === "cancelado", i = novo ? { id, dia: op.dia, posto, fim, gms: [], mat: cfg().mat?.[posto] || [], obs: "", vtr: "", estado: "pedido", por: [], criado: quando, log: linhas[id]?.log } : linhas[id], ch = [id];
     if (op.gm) { // cada GM tem um pedido por dia: o novo toma o lugar do anterior
@@ -161,6 +171,8 @@ export function g2Aplicar(linhas, op, { quem, setor, quando }) {
   if (op.a === "dispensar") { if (!diaOk(op.dia)) throw new Error("Dia inválido."); const k = `d|${op.dia}`, h = Number(op.fim), l = new Set(linhas[k]?.horas || []); op.sim === false ? l.delete(h) : l.add(h); linhas[k] = { ...linhas[k], dia: op.dia, horas: [...l] }; return [k]; }
   if (op.a === "nao") { if (!diaOk(op.dia)) throw new Error("Dia inválido."); const k = `d|${op.dia}`, s = new Set(linhas[k]?.nao || []), por = { ...linhas[k]?.naoPor }; for (const y of (Array.isArray(op.ids) ? op.ids : []).slice(0, 200)) { const x = txt(y, 120); if (op.sim === false) { s.delete(x); delete por[x]; } else { s.add(x); por[x] = { quem, q: quando }; } } linhas[k] = { ...linhas[k], dia: op.dia, nao: [...s], naoPor: por }; return [k]; }
   if (op.a === "area" || op.a === "varea") { (cfg()[op.a] ||= {})[txt(op.posto, 64)] = (Array.isArray(op.areas) ? op.areas : []).filter((x, n, l) => G2_AREAS.includes(x) && l.indexOf(x) === n); return ["cfg"]; }
+  if (op.a === "pedidos") { if (!diaOk(op.dia) || !["dia", "noite"].includes(op.turno)) throw new Error("Dia inválido."); const k = `d|${op.dia}`, link = { ...linhas[k]?.link }; if (["fechado", "aberto"].includes(op.modo)) link[op.turno] = op.modo; else delete link[op.turno]; linhas[k] = { ...linhas[k], dia: op.dia, link }; return [k]; }
+  if (op.a === "prazo") { if (!G2_PRAZOS.some(([m]) => m === op.min)) throw new Error("Prazo inválido."); cfg().prazo = op.min; return ["cfg"]; }
   if (op.a === "nunca") { const s = new Set(cfg().nunca || []), p = txt(op.posto, 64); if (op.sim) { s.add(p); cfg().sempre = (cfg().sempre || []).filter((x) => x !== p); } else s.delete(p); cfg().nunca = [...s]; return ["cfg"]; }
   if (op.a === "sempre") { const s = new Set(cfg().sempre || []); op.sim ? s.add(txt(op.posto, 64)) : s.delete(op.posto); cfg().sempre = [...s]; return ["cfg"]; }
   const i = linhas[op.id]; if (!i?.posto || i.estado === "cancelado") throw new Error("Este pedido não existe mais. A lista foi atualizada.");
