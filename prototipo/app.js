@@ -55,7 +55,7 @@ function mudar(msg, fn) {
   if (typeof somenteLeitura === "function" && somenteLeitura() && !editaFrota()) { toast("Seu acesso é só para visualizar a escala."); return false; }
   const antes = guardarEstado(), hist = fotoHistorico(), fech = diasTrancados(), ass = new Map(fech.map((d) => [d, JSON.stringify(assinaturaDia(calcularDia(data, d)))]));
   fn();
-  const rep = arrumarSobras(antes);
+  const rep = arrumarSobras(antes); arrumarPapeis(JSON.parse(antes).o);
   data._versao = (data._versao || 0) + 1;
   if (rep && guardarEstado() === antes) { render(); toast(`${nomeGm(rep.gm)} já tinha ${TIPOS[rep.tipo].toLowerCase()} em ${ddmm(rep.de)}. Nada mudou.`); return false; }
   const presos = fech.length ? trancadosAtingidos(JSON.parse(antes), ass) : [];
@@ -549,7 +549,7 @@ function chip(d, t, junto, u) {
   const reserva = postoPorId(d.posto)?.tipo === "reserva" ? "reserva" : "";
   const remj = d.remanejado || data.secoes.find((x) => x.id === postoPorId(d.posto)?.secao)?.operacao ? "remj" : "";
   return `<button class="chip ${cls || ""} ${reserva} ${remj} ${d.conflito ? "conflito" : ""} ${d.alterado && ultimo ? "alterado" : ""}" data-act="card" data-des="${d.id}"${u ? ` data-trechos="${u.resto.map((x) => x.id).join(",")}"${u.direto ? ` data-direto="1"` : ""}` : ""} title="Clique para mudar horário, REQ, observação ou trocar o GM">
-    <span class="nm">${esc(g?.nome)}</span>${d.funcao && (emVtr(d.posto) || !ICO_FUNCAO[d.funcao]) ? `<span class="fn${ICO_FUNCAO[d.funcao] ? " fn-ico" : ""}" title="${esc(d.funcao)} · botão direito › Função para mudar">${ICO_FUNCAO[d.funcao] || esc(d.funcao.slice(0, 3).toUpperCase())}</span>${ICO_FUNCAO[d.funcao] && emVtr(d.posto) ? `<span class="fn-letra ${d.funcao === "Motorista" ? "mot" : ""}" aria-hidden="true">${d.funcao[0]}</span>` : ""}` : ""}
+    <span class="nm">${esc(g?.nome)}${tagPapel(d.gm, d.posto)}</span>${d.funcao && (emVtr(d.posto) || !ICO_FUNCAO[d.funcao]) ? `<span class="fn${ICO_FUNCAO[d.funcao] ? " fn-ico" : ""}" title="${esc(d.funcao)} · botão direito › Função para mudar">${ICO_FUNCAO[d.funcao] || esc(d.funcao.slice(0, 3).toUpperCase())}</span>${ICO_FUNCAO[d.funcao] && emVtr(d.posto) ? `<span class="fn-letra ${d.funcao === "Motorista" ? "mot" : ""}" aria-hidden="true">${d.funcao[0]}</span>` : ""}` : ""}
     <span class="hr" ${junto ? `data-junto="${junto.he.id}"` : ""}>${u ? u.hr : junto ? `${textoCelula(d, t).split("/")[0]}/${fmtHm(junto.he.fim)}` : textoCelula(d, t)}</span>${(() => { const n = d.nat === "he" || u ? 0 : numeroHeNaColuna(d, t, junto, [...(ui.desMap?.values() || [])]); return n ? `<span class="he-num" title="${fmtHoras(n)} de hora extra fixa">${fmtHE(n)}</span>` : ""; })()}${extras.join("")}${d.obs && ultimo ? `<span class="obs" title="${esc(d.obs)}">${esc(d.obs.length > 34 ? d.obs.slice(0, 33) + "…" : d.obs)}</span>` : ""}</button>`;
 }
 function painelAvisos() {
@@ -752,6 +752,26 @@ function faixaOps(cd) { // aviso no topo do dia: a operação costuma ficar lá 
   const l = opsDoDia(cd.dia); if (!l.length) return "";
   return `<div class="ops-dia">${l.map((s) => { const c = contaOp(s, cd); return `<button data-act="op-ver" data-secao="${s.id}" title="Mostrar a operação na escala"><span class="op-selo">OPERAÇÃO</span><b>${esc(s.nome)}</b><span>${esc(infoOp({ ...s.operacao, obs: "" }))}</span>${c.falta ? `<span class="op-tem falta">${c.falta === 1 ? "falta 1 GM" : `faltam ${c.falta} GMs`}</span>` : c.n ? `<span class="op-tem">✓ equipe completa</span>` : ""}</button>`; }).join("")}</div>`;
 }
+// PAPEL NA OPERAÇÃO: etiqueta livre ao lado do nome (comandante, segurança…). Fica na operação: operacao.papeis = { gm: "COMANDANTE" }
+const PAPEIS_OP = ["COMANDANTE", "SEGURANÇA", "PATRULHA", "ABORDAGEM", "TRÂNSITO", "RÁDIO", "APOIO"];
+const papeisDe = (posto) => secaoOperacao(data, posto)?.operacao.papeis || {};
+const papelOp = (gm, posto) => (posto && papeisDe(posto)[gm]) || "";
+const tagPapel = (gm, posto) => { const t = papelOp(gm, posto); return t ? ` <i class="papel-op" title="Papel na operação">${esc(t)}</i>` : ""; };
+const listaPapeis = () => [...new Set([...PAPEIS_OP, ...data.secoes.flatMap((s) => Object.values(s.operacao?.papeis || {}))])];
+const limpaPapel = (t) => String(t || "").trim().replace(/\s+/g, " ").toUpperCase().slice(0, 20);
+function gmsDaOperacao(s, ocs) { const ps = new Set(data.postos.filter((p) => p.secao === s.id).map((p) => p.id)); return new Set(ocs.filter((o) => o.gm && ps.has(o.posto) && ["HE", "BH_MAIS", "REMANEJ"].includes(o.tipo)).map((o) => o.gm)); }
+// quem sai da operação deixa o papel; se foi só trocado por outro GM, o papel passa para quem entrou
+function arrumarPapeis(ocsAntes) {
+  for (const s of data.secoes) { const pp = s.operacao?.papeis; if (!pp) continue;
+    const era = gmsDaOperacao(s, ocsAntes), e = gmsDaOperacao(s, data.ocorrencias), sai = [...era].filter((g) => !e.has(g)), vem = [...e].filter((g) => !era.has(g));
+    if (sai.length === 1 && vem.length === 1 && pp[sai[0]] && !pp[vem[0]]) pp[vem[0]] = pp[sai[0]];
+    for (const g of sai) delete pp[g]; if (!Object.keys(pp).length) delete s.operacao.papeis; }
+}
+function porPapel(s, gm, papel) { const o = s.operacao, pp = { ...(o.papeis || {}) }; if (papel) pp[gm] = papel; else delete pp[gm]; if (Object.keys(pp).length) o.papeis = pp; else delete o.papeis; }
+function itensPapel(d) {
+  const s = secaoOperacao(data, d.posto); if (!s) return []; const at = papelOp(d.gm, d.posto), i = (t, p) => ({ t: `${at === p ? "✓ " : ""}${t}`, act: "op-papel", d: { secao: s.id, gm: d.gm, papel: p } });
+  return [{ t: `Papel na operação${at ? ` (${at.toLowerCase()})` : ""}`, sub: [...listaPapeis().map((x) => i(x[0] + x.slice(1).toLowerCase(), x)), { sep: true }, { t: "Escrever outro…", act: "op-papel-outro", d: { secao: s.id, gm: d.gm } }, i("Sem papel", "")] }];
+}
 const nVagas = (p) => Math.max(0, ...Object.values(p.vagas || {}));
 // Onde a viatura já está nesse dia: outra operação ou a escala normal
 function usoDaViatura(pref, f, secao) {
@@ -762,15 +782,15 @@ function usoDaViatura(pref, f, secao) {
 function abrirOperacao(secao, copia) {
   const s = data.secoes.find((x) => x.id === secao), o = s?.operacao || {}, ps = s ? data.postos.filter((p) => p.secao === s.id && p.ativo !== false) : [];
   const eq = ps.map((p) => ({ id: copia ? "" : p.id, nome: p.nome, tipo: p.tipo || "posto", n: nVagas(p), insc: !copia && !nVagas(p) })), dia = copia ? somaDias(o.ate, 1) : o.de || ui.dia;
-  ui.drawer = { tipo: "operacao", secao: copia ? "" : secao || "", eq, fora: [], precisa: (o.precisa || []).map((x) => ({ ...x })),
+  ui.drawer = { tipo: "operacao", secao: copia ? "" : secao || "", eq, fora: [], papeis: copia ? {} : { ...(o.papeis || {}) }, precisa: (o.precisa || []).map((x) => ({ ...x })),
     f: { nome: s?.nome || "", local: o.local || "", de: dia, ate: copia ? dia : o.ate || dia, ini: o.ini || "19:00", fim: o.fim || "03:00", obs: o.obs || "" } };
   render(); if (!s) $("#op-nome")?.focus();
 }
 function equipesOp(d) {
   const f = d.f, ocs = data.ocorrencias;
-  return d.eq.map((n, i) => { const g = n.usoPosto ? guarnicaoNaOperacao(n.usoPosto, f.de || ui.dia, f.ini, f.fim) : [], tem = n.id ? [...new Set(ocs.filter((o) => o.posto === n.id && o.gm && ["HE", "BH_MAIS", "REMANEJ"].includes(o.tipo)).map((o) => nomeGm(o.gm)))] : [];
+  return d.eq.map((n, i) => { const g = n.usoPosto ? guarnicaoNaOperacao(n.usoPosto, f.de || ui.dia, f.ini, f.fim) : [], tem = n.id ? [...new Set(ocs.filter((o) => o.posto === n.id && o.gm && ["HE", "BH_MAIS", "REMANEJ"].includes(o.tipo)).map((o) => o.gm))].sort((a, b) => nomeGm(a).localeCompare(nomeGm(b))) : [];
     return `<div class="op-nova"><b>${esc(n.nome)}</b>${n.uso ? ` <span class="aviso-mini">está na escala em ${esc(n.uso)}</span>` : ""}${n.op ? ` <span class="aviso-mini">também está na operação ${esc(n.op)}</span>` : ""}${n.insc ? `<span class="meta op-n">vagas pelas inscrições</span>` : `<label class="op-n">GMs <input type="number" min="1" max="30" value="${n.n || 1}" data-opn="${i}"></label>`}<button class="link" data-act="op-tirar" data-i="${i}" aria-label="Tirar ${esc(n.nome)}">tirar</button>
-      ${tem.length ? `<small class="op-quem">${esc(tem.slice(0, 8).join(", "))}${tem.length > 8 ? ` e mais ${tem.length - 8}` : ""}</small>` : ""}
+      ${tem.length ? `<div class="op-quem">${tem.map((g) => `<label><span>${esc(nomeGm(g))}</span><input data-oppapel="${g}" list="op-papeis" maxlength="20" value="${esc(d.papeis[g] || "")}" placeholder="papel (opcional)" aria-label="Papel de ${esc(nomeGm(g))}"></label>`).join("")}</div>` : ""}
       ${n.usoPosto ? `<label class="toggle op-levar"><input type="checkbox" data-oplevar="${i}" ${n.levar !== false ? "checked" : ""}> <span>Levar a guarnição junto: ${g.length ? `<b>${g.map((x) => esc(nomeGm(x.gm))).join(", ")}</b> ${g.length === 1 ? "vai" : "vão"}` : "quem estiver nela vai"} no horário da operação e depois volta para ${esc(n.uso)}, sem abrir falta lá</span></label>` : ""}</div>`; }).join("") || `<p class="dica">Nenhuma ainda. Adicione a primeira aqui embaixo.</p>`;
 }
 function frotaOp(d) {
@@ -788,14 +808,14 @@ function drawerOperacao(d) {
     <label>Local <input id="op-local" value="${esc(f.local)}" placeholder="opcional"></label>
     <label>Observação <input id="op-obs" value="${esc(f.obs)}" placeholder="ex.: briefing às 18h na sede"></label>
     <h3>Equipes e viaturas</h3>
-    <div id="op-eqs">${equipesOp(d)}</div>
+    <div id="op-eqs">${equipesOp(d)}</div><datalist id="op-papeis">${listaPapeis().map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
     <div class="linha op-add"><label class="cresce">Viatura da frota <select id="op-frota">${frotaOp(d)}</select></label></div>
     <div class="linha op-add"><label class="cresce">Outra viatura ou equipe <input id="op-outra" placeholder="ex.: VTR 1399, EQUIPE A PÉ 1"></label><button class="btn" data-act="op-add-outra">Adicionar</button></div>
     <h3>Precisa de gente habilitada?</h3>
     ${d.precisa.map((x, i) => `<div class="linha op-hab"><input type="number" min="1" max="30" value="${x.n}" data-opp="${i}" data-c="n" aria-label="Quantos"><span>com</span><select data-opp="${i}" data-c="hab" aria-label="Habilitação">${[...new Set([x.hab, ...habs])].map((n) => `<option ${n === x.hab ? "selected" : ""}>${esc(n)}</option>`).join("")}</select><button class="link" data-act="op-hab-tirar" data-i="${i}">tirar</button></div>`).join("")}
     ${habs.length ? `<button class="link" data-act="op-hab-por">+ ${d.precisa.length ? "outra habilitação" : "pedir uma habilitação (ex.: arma longa)"}</button>` : `<p class="dica">Primeiro crie a habilitação em Padrões › Mais › Habilitações.</p>`}
     <button class="btn pri largo" data-act="op-salvar">${s ? "Salvar" : "Criar operação"}</button>
-    ${s ? "" : `<p class="dica">Depois de criar, clique em <b>Cobrir</b> em cada equipe para escolher os GMs.</p>`}
+    ${s ? "" : `<p class="dica">Depois de criar, clique em <b>Cobrir</b> em cada equipe para escolher os GMs. O papel de cada um (comandante, segurança…) se marca com o botão direito no nome.</p>`}
   </div></div>`;
 }
 function salvarOperacao(d) {
@@ -804,6 +824,7 @@ function salvarOperacao(d) {
   if (!ini || !fim || ini === fim) return falha("Confira o horário de início e fim.", "#op-ini"); if (!d.eq.length) return falha("Adicione pelo menos uma viatura ou equipe.", "#op-frota");
   const s0 = d.secao ? data.secoes.find((x) => x.id === d.secao) : null, o0 = s0?.operacao || {}, precisa = d.precisa.filter((x) => x.hab && x.n > 0);
   const meta = { de, ate, ini, fim, local: d.f.local.trim(), obs: d.f.obs.trim(), ...(precisa.length ? { precisa } : {}) };
+  const pp = Object.fromEntries(Object.entries(d.papeis).map(([g, t]) => [g, limpaPapel(t)]).filter(([, t]) => t)); if (Object.keys(pp).length) meta.papeis = pp;
   const saiu = new Set(d.fora), da = new Set(s0 ? data.postos.filter((p) => p.secao === s0.id).map((p) => p.id) : []);
   const perde = (o) => saiu.has(o.posto) || (da.has(o.posto) && (o.de < de || o.de > ate)), gms = [...new Set(data.ocorrencias.filter((o) => o.gm && perde(o)).map((o) => nomeGm(o.gm)))].sort();
   // guarnições da escala que vão junto com a viatura (remanejamento só no horário da operação; depois voltam)
@@ -875,12 +896,12 @@ function servicosMsg(dia, gm) {
 }
 const resumoServico = ({ d, nome, sub }) => { // uma linha, para as listas da tela
   const nat = d.nat === "he" && !d.fixa ? `hora extra${d.req ? ` (REQ ${d.req})` : ""}` : d.nat === "bh" ? `banco de horas BH+${d.req ? ` (REQ ${d.req})` : ""}` : d.nat === "troca" ? `troca no lugar de ${nomeGm(d.titular)}` : d.remanejado ? "remanejado" : "";
-  return `${nome}${sub ? ` (${sub})` : ""} · ${fmtHm(d.ini)}–${fmtHm(d.fim)}${d.funcao ? ` · ${d.funcao.toLowerCase()}` : ""}${nat ? ` · ${nat}` : ""}`;
+  return `${nome}${sub ? ` (${sub})` : ""} · ${fmtHm(d.ini)}–${fmtHm(d.fim)}${d.funcao ? ` · ${d.funcao.toLowerCase()}` : ""}${papelOp(d.gm, d.posto) ? ` · ${papelOp(d.gm, d.posto).toLowerCase()}` : ""}${nat ? ` · ${nat}` : ""}`;
 };
 function mensagemGm(dia, gm) {
   const quando = (d) => { const x = somaDias(dia, 1), dd = `${SEMANA[diaSemana(x)].toLowerCase()}, ${ddmm(x)}`; return d.ini >= 1440 ? `das ${fmtHm(d.ini)} às ${fmtHm(d.fim)} (madrugada de ${dd})` : `das ${fmtHm(d.ini)} às ${fmtHm(d.fim)}${d.fim > 1440 ? ` (${dd})` : ""}`; };
   const blocos = servicosMsg(dia, gm).map(({ d, nome, sub }) => { const de = d.remanejado && d.remanejDe && d.remanejDe !== d.posto ? postoPorId(d.remanejDe) : null;
-    return [`*${nome}*${sub ? ` (${sub})` : ""}`, `• Horário: ${quando(d)}`, d.funcao ? `• Função: ${d.funcao.toLowerCase()}` : "",
+    return [`*${nome}*${sub ? ` (${sub})` : ""}`, `• Horário: ${quando(d)}`, d.funcao ? `• Função: ${d.funcao.toLowerCase()}` : "", papelOp(d.gm, d.posto) ? `• Papel na operação: ${papelOp(d.gm, d.posto).toLowerCase()}` : "",
       d.nat === "he" && !d.fixa ? `• Hora extra: ${fmtHoras(d.fim - d.ini)}${d.req ? ` (REQ ${d.req})` : ""}` : d.nat === "bh" ? `• Banco de horas (BH+): ${fmtHoras(d.fim - d.ini)}${d.req ? ` (REQ ${d.req})` : ""}` : d.nat === "troca" ? `• Troca de serviço: no lugar de ${nomeGm(d.titular)}` : "",
       d.remanejado ? `• Remanejamento: ${de ? `neste dia o serviço é aqui, e não em ${de.nome}` : "só neste dia"}` : "", d.alterado ? "• Atenção: horário diferente do normal" : ""].filter(Boolean).join("\n"); });
   return `Olá, ${nomeGm(gm)}! Sua escala de ${SEMANA[diaSemana(dia)].toLowerCase()} ${ddmm(dia)} ficou assim:\n\n${blocos.join("\n\n") || "Sem serviço neste dia."}\n\nPor favor, confirme que recebeu.`;
@@ -1523,7 +1544,7 @@ const mesTxt = MESES[Number(m.slice(5)) - 1], li0 = (t, v) => `<div><dt>${t}</dt
     const longo = !af && data.ocorrencias.find((o) => o.gm === g.id && ["FERIAS", "LICENCA", "ATESTADO", "CURSO"].includes(o.tipo) && o.de <= d && d <= (o.ate || o.de));
     if (!des.length && !af && !longo) return "";
     return `<li class="${d === ui.dia ? "hoje" : ""}" data-dia="${d}"><button class="link data" data-act="ir-dia" data-dia="${d}">${SEMANA[diaSemana(d)].slice(0, 3)} ${ddmm(d)}</button><div>
-      ${des.map((x) => `<p><span class="hr">${fmtHm(x.ini)}–${fmtHm(x.fim)}</span> ${esc(postoPorId(x.posto)?.nome || "À disposição")}${x.funcao ? ` · ${esc(x.funcao)}` : ""} ${BADGE[x.nat] ? `<span class="tag ${BADGE[x.nat][1]}">${x.fixa ? "HE fixa" : BADGE[x.nat][0]}</span>` : ""}${x.titular ? ` <span class="meta">por ${esc(nomeGm(x.titular))}</span>` : ""}${x.req && !x.fixa ? ` <span class="req">REQ ${esc(x.req)}</span>` : ""}</p>`).join("")}
+      ${des.map((x) => `<p><span class="hr">${fmtHm(x.ini)}–${fmtHm(x.fim)}</span> ${esc(postoPorId(x.posto)?.nome || "À disposição")}${x.funcao ? ` · ${esc(x.funcao)}` : ""}${tagPapel(x.gm, x.posto)} ${BADGE[x.nat] ? `<span class="tag ${BADGE[x.nat][1]}">${x.fixa ? "HE fixa" : BADGE[x.nat][0]}</span>` : ""}${x.titular ? ` <span class="meta">por ${esc(nomeGm(x.titular))}</span>` : ""}${x.req && !x.fixa ? ` <span class="req">REQ ${esc(x.req)}</span>` : ""}</p>`).join("")}
       ${af ? `<p class="estado">${esc(TIPOS[af.tipo])}${af.tipo === "TROCA" ? ` · coberto por ${esc(nomeGm(af.oc.substituto))}` : ""}</p>` : ""}${longo ? `<p class="estado">${esc(TIPOS[longo.tipo])}</p>` : ""}</div></li>`;
   }).join("");
   return `<div class="barra"><div class="datas">${ui.deOnde ? `<button class="btn" data-act="ficha-volta">‹ Voltar</button>` : ""}<label class="sel-gm">GM <input id="fi-gm" type="search" list="fi-nomes" value="${esc(g.nome)}" data-nome="${esc(g.nome)}" autocomplete="off" title="Digite o nome para abrir a ficha de outro GM"></label><datalist id="fi-nomes">${[...data.gms].sort((a, b) => a.nome.localeCompare(b.nome)).map((x) => `<option value="${esc(x.nome)}">`).join("")}</datalist>
@@ -1913,7 +1934,7 @@ function vFolha() {
       return `<td></td><td></td>`;
     }
     const fixaSo = (d) => d.fixa && !d.recorrente ? "" : d.nat;
-    return `<td class="gn">${aqui.map((d) => `<div class="${fixaSo(d)} ${p.tipo === "reserva" ? "reserva" : ""}">${funcaoFolha(d)}<span class="nmf">${esc(nomeGm(d.gm))}</span>${d.req && !d.fixa ? `<span class="r req-l">REQ ${esc(d.req)}</span>` : ""}${(uniao.get(d)?.resto || []).filter((x) => x.req && !x.fixa && x.req !== d.req).map((x) => `<span class="r req-l">REQ ${esc(x.req)}</span>`).join("")}</div>`).join("")}</td>
+    return `<td class="gn">${aqui.map((d) => `<div class="${fixaSo(d)} ${p.tipo === "reserva" ? "reserva" : ""}">${funcaoFolha(d)}<span class="nmf">${esc(nomeGm(d.gm))}</span>${papelOp(d.gm, d.posto) ? `<span class="r req-l">${tagPapel(d.gm, d.posto)}</span>` : ""}${d.req && !d.fixa ? `<span class="r req-l">REQ ${esc(d.req)}</span>` : ""}${(uniao.get(d)?.resto || []).filter((x) => x.req && !x.fixa && x.req !== d.req).map((x) => `<span class="r req-l">REQ ${esc(x.req)}</span>`).join("")}</div>`).join("")}</td>
       <td class="gh">${aqui.map((d) => { const u = uniao.get(d); if (u) return `<div class="${fixaSo(d)} ${p.tipo === "reserva" ? "reserva" : ""}">(${u.hr}) <span class="r he-n">${fmtHE(u.he)}</span></div>`; const j = junto.get(d); const hr = j ? `${textoCelula(d, t).split("/")[0]}/${fmtHm(j.he.fim)}` : textoCelula(d, t);
         const nHe = d.nat === "he" ? 0 : numeroHeNaColuna(d, t, j, cd.designacoes);
         return `<div class="${fixaSo(d)} ${p.tipo === "reserva" ? "reserva" : ""}">(${hr})${nHe ? ` <span class="r he-n">${fmtHE(nHe)}</span>` : j ? "" : d.recorrente ? ` <span class="r he-n">HE+</span>` : d.fixa ? ` <span class="r he-n">${fmtHE(d.fim - d.ini)}</span>` : d.nat === "he" ? ` <span class="r he-n">HE+</span>` : d.nat === "bh" ? ` <span class="r he-n">BH+</span>` : ""}</div>`; }).join("")}</td>`;
@@ -2721,7 +2742,7 @@ function vInteira(cd) {
     const lim = ts.map((t) => TURNOS.find((x) => x.id === t)), fs = cd.furos.filter((f) => f.posto === p.id && ts.includes(f.turno)), por = new Map();
     for (const d of cd.designacoes) if (d.posto === p.id && d.gm && lim.some((t) => naColuna(d, t))) { if (!por.has(d.gm)) por.set(d.gm, []); por.get(d.gm).push(d); }
     const nomes = [...por.values()].map((l) => { l.sort((a, b) => a.ini - b.ini); const d = l.find((x) => x.nat !== "he") || l[0], a = l[0].ini, b = Math.max(...l.map((x) => x.fim)), he = l.some((x) => (x.nat === "he" || x.nat === "bh") && !x.fixa), so = l.every((x) => x.nat === "he" && !x.fixa), curto = sobrepoe(a, b, lim[0].ini, lim[1].fim) < 600;
-      return `<button class="chip int-gm ${so ? "he" : d.nat === "bh" ? "bh" : ""} ${d.remanejado ? "remj" : ""} ${postoPorId(d.posto)?.tipo === "reserva" ? "reserva" : ""} ${d.conflito ? "conflito" : ""}" data-act="card" data-des="${d.id}" title="${esc(nomeGm(d.gm))} · ${l.map((x) => `${fmtHm(x.ini)} às ${fmtHm(x.fim)}${x.nat === "he" ? " (hora extra)" : ""}`).join(" + ")}${d.funcao ? ` · ${esc(d.funcao)}` : ""}"><span class="nm">${esc(nomeGm(d.gm))}</span>${curto || (he && !so) ? `<small>${hc(a)}–${hc(b)}</small>` : ""}</button>`; }).join("");
+      return `<button class="chip int-gm ${so ? "he" : d.nat === "bh" ? "bh" : ""} ${d.remanejado ? "remj" : ""} ${postoPorId(d.posto)?.tipo === "reserva" ? "reserva" : ""} ${d.conflito ? "conflito" : ""}" data-act="card" data-des="${d.id}" title="${esc(nomeGm(d.gm))} · ${l.map((x) => `${fmtHm(x.ini)} às ${fmtHm(x.fim)}${x.nat === "he" ? " (hora extra)" : ""}`).join(" + ")}${d.funcao ? ` · ${esc(d.funcao)}` : ""}"><span class="nm">${esc(nomeGm(d.gm))}${tagPapel(d.gm, d.posto)}</span>${curto || (he && !so) ? `<small>${hc(a)}–${hc(b)}</small>` : ""}</button>`; }).join("");
     const n = Math.max(0, ...fs.map((f) => f.faltam)), g = n ? gravidade(p, Math.min(...fs.map((f) => f.tem))) : 0, of = n && fs.map((f) => ofertaDaVaga(p.id, f.turno, ui.dia)).find(Boolean), t = fs[0]?.turno || ts[0];
     const furo = of && aguardando(of).length ? `<button class="int-f of" data-act="oferta-abrir" data-id="${of.id}">⏳ ${esc(aguardando(of).map((x) => nomeGm(x.gm)).join(", "))}</button>` : n ? `<button class="int-f g${g}" data-act="pop-add" data-posto="${p.id}" data-turno="${t}" title="${GRAV_TXT[g]}: clique para escolher quem cobre">falta ${n}</button>` : "";
     return `<div class="int-cel ${per}" data-posto="${p.id}" data-turno="${t}" data-turnos="${ts.join(",")}">${nomes}${furo}${!nomes && !furo && p.rondas ? `<span class="int-ro">RONDAS</span>` : ""}${n ? "" : `<button class="int-mais" data-act="pop-add" data-posto="${p.id}" data-turno="${t}" aria-label="Pôr GM em ${esc(p.nome)}" title="Pôr GM">+</button>`}</div>`;
@@ -3146,7 +3167,7 @@ function popCard(s) {
       <input id="c-obs" value="${esc(v.obs)}" placeholder="ex.: saiu às 17h para consulta"></div>
     <p id="p-prev" class="previa"></p>
     <div class="pop-acoes"><button class="btn pri grande" data-act="card-salvar">Salvar</button><button class="btn" data-act="pop-fechar">Cancelar</button></div>
-    <p class="links-pop"><button class="link" data-act="card-trocar">Trocar o GM</button> · <button class="link" data-act="card-tirar">${ehHeLancada(d) ? "Remover esta hora extra" : "Tirar do dia"}</button> · <button class="link" data-act="card-mais">Mais…</button>${v.req && usosReq(v.req) ? ` · <button class="link" data-act="ver-req" data-req="${esc(v.req)}">Ver tudo do REQ ${esc(v.req)}</button>` : ""}</p>
+    <p class="links-pop">${secaoOperacao(data, d.posto) ? `<button class="link" data-act="op-papel-outro" data-secao="${postoPorId(d.posto).secao}" data-gm="${d.gm}">Papel na operação${papelOp(d.gm, d.posto) ? `: ${esc(papelOp(d.gm, d.posto).toLowerCase())}` : ""}</button> · ` : ""}<button class="link" data-act="card-trocar">Trocar o GM</button> · <button class="link" data-act="card-tirar">${ehHeLancada(d) ? "Remover esta hora extra" : "Tirar do dia"}</button> · <button class="link" data-act="card-mais">Mais…</button>${v.req && usosReq(v.req) ? ` · <button class="link" data-act="ver-req" data-req="${esc(v.req)}">Ver tudo do REQ ${esc(v.req)}</button>` : ""}</p>
   </div>`;
 }
 // Explica, antes de salvar, o que a mudança vai gerar
@@ -3755,6 +3776,7 @@ function itensGm(d, turnoId) {
   return [
     { t: "Editar horário, REQ e observação…", act: "mn-card", padrao: true },
     { t: "Trocar o GM…", act: "mn-trocar" },
+    ...itensPapel(d),
     ...itensConta(d),
     ...(ehHeLancada(d) && emVtr(d.posto) ? [{ t: `Função na HE${d.funcao ? ` (${d.funcao.toLowerCase()})` : ""}`, sub: [["Motorista", "Motorista"], ["Patrulheiro", "Patrulheiro"], ["", "Sem função"]].map(([f, t]) => ({ t: `${d.funcao === f ? "✓ " : ""}${t}`, act: "mn-funcao-he", d: { f } })) }] : []),
     ...(ehHeLancada(d) || d.fixa || !emVtr(d.posto) ? [] : [{ t: `Função${d.funcao ? ` (${d.funcao.toLowerCase()})` : ""}`, sub: [
@@ -4014,7 +4036,7 @@ function itensSecao(id) {
 const itensGerais = () => desfazer.length || refazer.length ? [{ sep: true }, ...(desfazer.length ? [{ t: "Desfazer", act: "desfazer", atalho: "Ctrl+Z" }] : []), ...(refazer.length ? [{ t: "Refazer", act: "refazer", atalho: "Ctrl+Y" }] : [])] : [];
 
 const TRACO_MN = { grade: "M4 5h16v14H4zM4 10h16M4 14.5h16M10 5v14", editar: "M4 20l1-4L16 5l3 3L8 19zM14 7l3 3", trocar: "M4 8h14l-4-4M20 16H6l4 4", hora: "M12 7v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z", mais: "M12 5v14M5 12h14", tirar: "M6 6l12 12M18 6L6 18", ir: "M4 12h15M13 6l6 6-6 6", ficha: "M12 11a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3-7 8-7s8 3 8 7", pontos: "M5 12h.01M12 12h.01M19 12h.01", lixo: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13", mover: "M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4", copiar: "M9 9h11v11H9zM5 15H4V4h11v1", relogio: "M4 12a8 8 0 108-8 8 8 0 00-7 4M4 4v4h4M12 8v4l3 2", desfazer: "M9 7L4 12l5 5M4 12h10a6 6 0 010 12", fone: "M8 3H5a2 2 0 00-2 2c0 9 7 16 16 16a2 2 0 002-2v-3l-5-2-2 2a12 12 0 01-6-6l2-2z", ok: "M5 13l4 4L19 7", imprimir: "M7 9V3h10v6M7 17H4v-8h16v8h-3M7 14h10v7H7z", agenda: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", busca: "M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5", olho: "M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7zM12 9a3 3 0 100 6 3 3 0 000-6z", fechar: "M6 11V8a6 6 0 0112 0v3M5 11h14v10H5z", carro: "M4 16v-4l2-6h12l2 6v4zM4 12h16M7 19v-3M17 19v-3", trocarHe: "M4 7h16M4 12h10M4 17h16", engre: "M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3", aviso: "M12 3l10 18H2zM12 10v5M12 18h.01" };
-const ICONE_ACT = { "mn-card": "editar", "mn-posto": "editar", "op-editar": "editar", "mn-secao-nome": "editar", "pad-editar": "editar", "cab-abrir": "editar", "mn-trocar": "trocar", "pad-trocar": "trocar", "disp-voltar": "desfazer", "conta-como": "trocarHe", "mn-remover-he": "tirar", "mn-remover-turno": "tirar", "mn-sem-rec": "tirar", "mn-drawer": "ir", "disp-ir": "ir", "mn-ficha": "ficha", "abrir-ficha": "ficha", "mini-abrir": "olho", "ir-dia": "agenda", "ps-abrir": "ok", "dia-fin": "ok", "dia-imprimir": "imprimir", "pn-varios": "agenda", "turno-furo": "mais", "turno-copiar": "copiar", "hr-gm": "hora", "mn-busca-gm": "busca", "fr-reservar": "agenda", "fr-ver": "olho", "fr-del": "lixo", "pad-ficha": "ficha", "mn-req": "busca", "mn-add": "mais", "mn-secao": "mais", "op-nova": "mais", "pad-novo": "mais", "pad-novo-gm": "ficha", "mn-colar": "copiar", "mn-copiar": "copiar", "copiar-modelo": "copiar", "colar-modelo": "copiar", "pend-copiar": "copiar", "mn-hist": "relogio", desfazer: "desfazer", refazer: "ir", "mes-tirar": "tirar", "mes-folga": "agenda", "mes-troca": "trocar", "mes-outro": "editar", "vaga-quadro": "olho", imprimir: "imprimir", "rst-abrir": "desfazer", "pend-copiar-of": "fone", "pend-lancar": "ok", "pend-he": "ok", "pend-rem": "ok", "pend-aceitar-dia": "ok", "pend-oferecer": "ok", "mn-estender": "hora", "mn-outro-horario": "hora", "msgs-abrir": "fone", "mn-msg-escala": "fone", "pend-semgm": "tirar", "pend-mais": "ficha", "mn-fechar": "olho", "mn-ocultar": "olho", "mn-reabrir": "ok", "fin-abrir": "ok", "fin-reabrir": "fechar", "mu-abrir": "relogio", "ps-abrir": "ir", "lt-abrir": "agenda", auto: "trocarHe", "ir-hoje": "agenda", "imprimir-folha": "imprimir", "busca-gm": "busca", "mn-busca-gm": "busca", "rv-abrir": "carro", "fr-reservar": "agenda", "mn-est-cel": "hora", "mn-cedo-cel": "hora", "secao-grupo": "carro", "pad-umgm": "ficha", "pad-so": "agenda", "pad-vagas": "hora", "mn-excluir-posto": "lixo", "op-excluir": "lixo", "pad-apagar": "lixo", "fr-del": "lixo", "pad-saiu": "tirar", inteira: "olho", "so-furos-t": "aviso", "mb-nav": "ir", letra: "engre", "letra-nomes": "engre", "mb-sair": "ir" };
+const ICONE_ACT = { "mn-card": "editar", "mn-posto": "editar", "op-editar": "editar", "mn-secao-nome": "editar", "pad-editar": "editar", "cab-abrir": "editar", "mn-trocar": "trocar", "pad-trocar": "trocar", "disp-voltar": "desfazer", "conta-como": "trocarHe", "mn-remover-he": "tirar", "mn-remover-turno": "tirar", "mn-sem-rec": "tirar", "mn-drawer": "ir", "disp-ir": "ir", "mn-ficha": "ficha", "abrir-ficha": "ficha", "mini-abrir": "olho", "ir-dia": "agenda", "ps-abrir": "ok", "dia-fin": "ok", "dia-imprimir": "imprimir", "pn-varios": "agenda", "turno-furo": "mais", "turno-copiar": "copiar", "hr-gm": "hora", "mn-busca-gm": "busca", "fr-reservar": "agenda", "fr-ver": "olho", "fr-del": "lixo", "pad-ficha": "ficha", "mn-req": "busca", "mn-add": "mais", "mn-secao": "mais", "op-nova": "mais", "op-papel-outro": "editar", "pad-novo": "mais", "pad-novo-gm": "ficha", "mn-colar": "copiar", "mn-copiar": "copiar", "copiar-modelo": "copiar", "colar-modelo": "copiar", "pend-copiar": "copiar", "mn-hist": "relogio", desfazer: "desfazer", refazer: "ir", "mes-tirar": "tirar", "mes-folga": "agenda", "mes-troca": "trocar", "mes-outro": "editar", "vaga-quadro": "olho", imprimir: "imprimir", "rst-abrir": "desfazer", "pend-copiar-of": "fone", "pend-lancar": "ok", "pend-he": "ok", "pend-rem": "ok", "pend-aceitar-dia": "ok", "pend-oferecer": "ok", "mn-estender": "hora", "mn-outro-horario": "hora", "msgs-abrir": "fone", "mn-msg-escala": "fone", "pend-semgm": "tirar", "pend-mais": "ficha", "mn-fechar": "olho", "mn-ocultar": "olho", "mn-reabrir": "ok", "fin-abrir": "ok", "fin-reabrir": "fechar", "mu-abrir": "relogio", "ps-abrir": "ir", "lt-abrir": "agenda", auto: "trocarHe", "ir-hoje": "agenda", "imprimir-folha": "imprimir", "busca-gm": "busca", "mn-busca-gm": "busca", "rv-abrir": "carro", "fr-reservar": "agenda", "mn-est-cel": "hora", "mn-cedo-cel": "hora", "secao-grupo": "carro", "pad-umgm": "ficha", "pad-so": "agenda", "pad-vagas": "hora", "mn-excluir-posto": "lixo", "op-excluir": "lixo", "pad-apagar": "lixo", "fr-del": "lixo", "pad-saiu": "tirar", inteira: "olho", "so-furos-t": "aviso", "mb-nav": "ir", letra: "engre", "letra-nomes": "engre", "mb-sair": "ir" };
 const ICONE_SUB = [[/^Conta como/, "trocarHe"], [/^Função/, "engre"], [/^Estender/, "hora"], [/^Tirar/, "tirar"], [/^Mais opções/, "pontos"], [/^Mover/, "mover"], [/^Passar para outra/, "ir"], [/^Imprimir/, "imprimir"], [/^Copiar/, "copiar"], [/^Férias/, "agenda"], [/^Fechar/, "fechar"], [/^Usar outra/, "carro"], [/lançar|^Lançar/i, "ok"], [/^Legenda/, "olho"]];
 const PERIGO_ACT = /^(mn-remover-he|mn-remover-turno|mn-sem-rec|mn-excluir-posto|op-excluir|pad-apagar|pad-saiu|fr-del)$/;
 function rotuloItem(i, comIcone) {
@@ -4794,6 +4816,7 @@ document.addEventListener("input", (e) => {
   if (e.target.id === "bg-in") { ui.pop.q = e.target.value; ui.pop.gm = null; $("#bg-res").innerHTML = resultadosBuscaGm(e.target.value); return; }
   if (e.target.id === "ver-q") { ui.verQ = e.target.value; $("#ver-corpo").innerHTML = corpoVer(); preencherCelulas(); return; }
   if (ui.drawer?.tipo === "operacao" && /^op-(nome|local|de|ate|ini|fim|obs)$/.test(e.target.id)) { ui.drawer.f[e.target.id.slice(3)] = e.target.value; return; }
+  if (e.target.dataset?.oppapel) { ui.drawer.papeis[e.target.dataset.oppapel] = e.target.value; return; }
   if (e.target.id === "hb-q") { const q = norm(e.target.value.trim()); document.querySelectorAll(".hb-l li").forEach((li) => { li.hidden = !!q && !li.dataset.nome.includes(q); }); return; }
   if (e.target.id === "ef-busca") { ui.efetivo.busca = e.target.value; render(); const i = $("#ef-busca"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); return; }
   if (e.target.id === "fr-busca") { ui.frota.busca = e.target.value; render(); const i = $("#fr-busca"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); return; }
@@ -5942,6 +5965,8 @@ document.addEventListener("click", (e) => {
     case "op-hab-por": case "op-hab-tirar": { const l = ui.drawer.precisa;
       if (el.dataset.act === "op-hab-tirar") l.splice(Number(el.dataset.i), 1); else { const ns = listaHabs(data).map((h) => h.nome); l.push({ n: 1, hab: ns.find((n) => !l.some((x) => mesmaHab(x.hab, n))) || ns[0] }); }
       render(); return; }
+    case "op-papel": { const { secao, gm, papel } = el.dataset; fecharMenu(); mudar(`${nomeGm(gm)}: ${papel ? papel.toLowerCase() : "sem papel"} na operação`, () => porPapel(data.secoes.find((x) => x.id === secao), gm, papel)); return; }
+    case "op-papel-outro": { const { secao, gm } = el.dataset; fecharMenu(); fecharPop(); abrirOperacao(secao); const c = document.querySelector(`[data-oppapel="${gm}"]`); c?.scrollIntoView({ block: "center" }); c?.focus(); c?.select(); return; }
     case "op-tirar": { const [x] = ui.drawer.eq.splice(Number(el.dataset.i), 1); if (x.id) ui.drawer.fora.push(x.id); render(); return; }
     case "op-salvar": salvarOperacao(ui.drawer); return;
     case "disp-mandar": {

@@ -1678,6 +1678,9 @@ body table.quadro tr.em-op th.posto { box-shadow: inset 5px 0 0 var(--op); backg
 @media print { body table.quadro tr.secao.operacao th { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 @media (max-width: 760px) { body.modo-folha .papel-ed .pt-fora { table-layout: fixed; width: 100%; } .papel-ed .pt-fora col:first-child { width: 30% !important; } .papel-ed .pt-fora th { overflow-wrap: anywhere; } body.modo-folha .papel-ed .pt-fora th { font-size: 10.5px; padding-left: 7px; } .papel-ed .pt-fora .fl-gente.c2, .papel-ed .pt-fora .fl-gente.c3 { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: minmax(0, 1fr); } .papel-ed .pt-fora .fg { flex-direction: column; align-items: flex-start; gap: 0; } .papel-ed .pt-fora .fg small { text-align: left; } .papel-ed .pt-fora .qt { float: none; }
   body.modo-folha table.quadro tr.secao th.sec-nome .secao-btn { overflow-wrap: anywhere; font-size: 10px; letter-spacing: 0; padding-inline: 0; } }
+.papel-op { display: inline-block; font: 700 9px/13px Arial, sans-serif; letter-spacing: .02em; white-space: nowrap; padding: 0 4px; border-radius: 3px; vertical-align: 1px; background: var(--op); color: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body table.quadro .chip .nm:has(.papel-op), .int-gm .nm:has(.papel-op) { white-space: normal; } .papel.fl .pt .papel-op { font-size: .85em; line-height: 1.4; }
+.op-quem { display: grid; gap: .25rem; } .op-quem label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: .5rem; margin: 0; } .op-quem span { color: var(--ink, #1a2433); font-weight: 600; font-size: .85rem; } .op-quem input { min-height: 34px; padding: .2rem .5rem; font-size: .85rem; text-transform: uppercase; } .op-quem input::placeholder { text-transform: none; }
 </style>
 
 <header class="app">
