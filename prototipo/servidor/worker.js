@@ -7,7 +7,7 @@ import pagina from "./pagina.html";
 import paginaGm from "./g2-gm.html";
 import paginaInsc from "./inscricao-gm.html";
 import { inscAplicar, inscEntrar, inscSair, inscVisao } from "../inscricao.js";
-import { g2Aplicar, g2DoGm, g2Itens, g2Normal, g2NomePosto, g2EhVtr, G2_MATERIAIS } from "../g2.js";
+import { g2Aplicar, g2DoGm, g2Itens, g2Normal, g2NomePosto, g2EhVtr, g2Postos, g2Negado, G2_MATERIAIS } from "../g2.js";
 import { calcularDia, foraDoQuadro } from "../engine.js";
 
 const COLECOES = ["gms", "ocorrencias", "controle"];
@@ -269,14 +269,15 @@ async function rotaGm(req, env, url) {
   if (url.pathname === "/g2/nomes") return json({ gms: data.gms.map((g) => ({ id: g.id, nome: g.nome })).sort((a, b) => a.nome.localeCompare(b.nome)), materiais: G2_MATERIAIS });
   const corpo = req.method === "POST" ? await req.json() : null, gm = String((corpo ? corpo.gm : url.searchParams.get("gm")) || ""), g = data.gms.find((x) => x.id === gm);
   if (!g) return json({ erro: "GM não encontrado." }, 400);
-  const lugar = g2DoGm(data, gm, hoje, ontem, minuto), dia = lugar?.dia || (minuto < 480 ? ontem : hoje), cd = calcularDia(data, dia), nomeP = (id) => g2NomePosto(data.postos.find((p) => p.id === id), cd);
+  const lugar = g2DoGm(data, gm, hoje, ontem, minuto), dia = lugar?.dia || (minuto < 420 ? ontem : hoje), cd = calcularDia(data, dia), nomeP = (id) => g2NomePosto(data.postos.find((p) => p.id === id), cd);
   const situacao = (linhas) => { const i = g2Itens(linhas, dia).find((x) => x.por.some((y) => y.gm === gm)), env0 = i && linhas[`v|${dia}|${i.vtr}`]?.envio;
     return { gm: { id: g.id, nome: g.nome }, dia, lugar: lugar && { posto: lugar.posto, nome: nomeP(lugar.posto), ini: lugar.ini, fim: lugar.fim, vtr: g2EhVtr(data.postos.find((p) => p.id === lugar.posto)) }, mat: linhas.cfg?.mat || {},
-      postos: data.postos.filter((p) => !g2EhVtr(p) && p.tipo !== "reserva" && (!p.so || p.so === dia)).map((p) => ({ id: p.id, nome: nomeP(p.id) })),
+      postos: g2Postos(data, dia).map((p) => ({ id: p.id, nome: nomeP(p.id), hoje: cd.designacoes.some((d) => d.posto === p.id) })), // primeiro onde tem gente hoje
+      negado: i ? null : ((n) => n && { posto: nomeP(n.posto), fim: n.fim })(g2Negado(linhas, dia, gm)),
       pedido: i ? { id: i.id, posto: i.posto, nome: nomeP(i.posto), fim: i.fim, mat: i.mat, obs: i.obs, etapa: env0?.itens.some((x) => x.id === i.id) ? 2 : 1, viatura: env0?.itens.some((x) => x.id === i.id) ? env0.nome : "" } : null }; };
   if (!corpo) return json(situacao(await g2Ler(env, dia)));
   if (corpo.a === "tirar") return json(situacao((await g2Gravar(env, dia, [{ a: "tirar", id: String(corpo.id || ""), gm }], g.nome, "gm")).linhas));
-  const p = data.postos.find((x) => x.id === corpo.posto); if (!p || g2EhVtr(p)) return json({ erro: "Escolha o posto." }, 400);
+  const p = data.postos.find((x) => x.id === corpo.posto); if (!p || (p.id !== lugar?.posto && !g2Postos(data, dia).includes(p)) || g2EhVtr(p)) return json({ erro: "Escolha o posto." }, 400);
   if (!Array.isArray(corpo.mat) || !corpo.mat.some((m) => G2_MATERIAIS.includes(m))) return json({ erro: "Marque pelo menos um material." }, 400);
   return json(situacao((await g2Gravar(env, dia, [{ a: "marcar", dia, posto: p.id, fim: corpo.fim, gm, mat: corpo.mat, obs: corpo.obs }], g.nome, "gm")).linhas));
 }

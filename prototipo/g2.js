@@ -1,6 +1,6 @@
 // G2: retirada dos materiais dos postos no fim do serviço. Regras puras, usadas pela tela e pelo servidor.
 // Fica à parte da escala: nada aqui muda a escala, e a lista é sempre montada em cima da escala do momento.
-import { calcularDia, fmtHm } from "./engine.js";
+import { calcularDia, fmtHm, postoAtivoEm } from "./engine.js";
 
 export const G2_MATERIAIS = ["Câmera", "HT", "Spark", "Chaves", "Talonário"];
 export const G2_AREAS = ["CENTRO", "CANUDOS", "SANTO AFONSO", "BOA SAÚDE", "LOMBA GRANDE", "SÃO JORGE", "KEPHAS"];
@@ -18,6 +18,14 @@ export const g2AreasDoTexto = (t) => { const x = g2Norm(t); return G2_AREAS.filt
 // posto aberto na hora, que não está na escala: o nome vai no próprio código ("x:NOME")
 export const g2PostoAvulso = (id) => (/^x:/.test(id || "") ? { id, nome: id.slice(2), tipo: "posto" } : null);
 export const g2Id = (dia, posto, fim) => `${dia}|${posto}|${fim}`;
+// postos em que se pode pedir G2 neste dia: os excluídos e os que só valem em outra data (evento, inscrição) ficam de fora
+export function g2Postos(data, dia) {
+  const insc = data.inscricoes || [], usado = (p) => !insc.some((x) => x.secao && x.secao === p.secao) || Object.values(p.vagas || {}).some(Boolean) || insc.some((x) => (x.vagas || []).some((v) => v.posto === p.id && v.dia === dia)) || data.ocorrencias.some((o) => o.posto === p.id && o.de <= dia && (o.ate || o.de) >= dia);
+  return data.postos.filter((p) => !g2EhVtr(p) && p.tipo !== "reserva" && !p.apagado && postoAtivoEm(p, dia) && usado(p));
+}
+export const g2PedidoDoGm = (i) => (i && i.estado !== "cancelado" ? i.por?.find((x) => x.gm) || null : null); // foi o GM do posto que pediu?
+// o GM pediu e a sala respondeu "não precisa": ele tem que ficar sabendo
+export const g2Negado = (linhas, dia, gm) => { const nao = linhas[`d|${dia}`]?.nao || []; return Object.values(linhas).filter((i) => i?.posto && i.dia === dia && i.estado === "cancelado" && nao.includes(i.id) && i.por?.some((x) => x.gm === gm)).sort((a, b) => b.fim - a.fim)[0] || null; };
 export const g2EhVtr = (p) => p?.tipo === "vtr" || p?.tipo === "moto";
 export const g2NomePosto = (p, cd) => (p ? cd?.ajustesPosto?.get(p.id)?.prefixo?.nome || p.nome : "—");
 const g2Sub = (p, cd) => cd?.ajustesPosto?.get(p.id)?.area?.sub ?? p.sub ?? "";
@@ -128,7 +136,8 @@ export function g2Aplicar(linhas, op, { quem, setor, quando }) {
   const anota = (i, t) => { i.log = [...(i.log || []), { q: quando, quem, setor, t }].slice(-30); };
   if (op.a === "marcar") {
     const fim = Number(op.fim), posto = txt(op.posto, 64); if (!diaOk(op.dia) || !posto || !Number.isInteger(fim) || fim < 0 || fim > 2880) throw new Error("Pedido inválido.");
-    const id = g2Id(op.dia, posto, fim), novo = !linhas[id] || linhas[id].estado === "cancelado", i = novo ? { id, dia: op.dia, posto, fim, gms: [], mat: cfg().mat?.[posto] || [], obs: "", vtr: "", estado: "pedido", por: [], criado: quando, log: linhas[id]?.log } : linhas[id], ch = [id];
+    const id = g2Id(op.dia, posto, fim), volta = setor !== "gm" && linhas[id]?.estado === "cancelado" && linhas[id].por?.some((x) => x.gm); if (volta) Object.assign(linhas[id], { estado: "pedido", vtr: "" }); // a sala voltou atrás: o pedido do GM volta inteiro
+    const novo = !linhas[id] || linhas[id].estado === "cancelado", i = novo ? { id, dia: op.dia, posto, fim, gms: [], mat: cfg().mat?.[posto] || [], obs: "", vtr: "", estado: "pedido", por: [], criado: quando, log: linhas[id]?.log } : linhas[id], ch = [id];
     if (op.gm) { // cada GM tem um pedido por dia: o novo toma o lugar do anterior
       for (const o of Object.values(linhas)) if (o?.posto && o.id !== id && o.dia === op.dia && o.estado === "pedido" && o.por?.some((x) => x.gm === op.gm)) { o.por = o.por.filter((x) => x.gm !== op.gm); o.gms = (o.gms || []).filter((g) => g !== op.gm); if (!o.por.length) o.estado = "cancelado"; anota(o, "Mudou de posto ou horário"); ch.push(o.id); }
       if (!i.gms.includes(op.gm)) i.gms.push(op.gm);
