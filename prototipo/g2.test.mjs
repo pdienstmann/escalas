@@ -40,3 +40,9 @@ test("pedidos pelo link: prazo antes da saída, e a sala abre e fecha", () => { 
   assert.throws(() => pede(1081), /até as 18:00/); pede(1080); sala({ a: "prazo", min: 120 }); assert.throws(() => pede(1021), /17:00/); assert.throws(() => sala({ a: "prazo", min: 7 }));
   sala({ a: "pedidos", turno: "dia", modo: "aberto" }); pede(1139); assert.throws(() => pede(1141)); sala({ a: "pedidos", turno: "dia", modo: "fechado" }); assert.throws(() => pede(600), /fechou/); assert.equal(G.g2Fechado(L, D, 1860, 600), "", "só o turno fechado"); assert.equal(G.g2Fechado(L, "2026-11-27", 1140, 600), "", "amanhã abre sozinho");
   sala({ a: "pedidos", turno: "dia", modo: "" }); pede(600); G.g2Aplicar(L, { a: "marcar", dia: D, posto: s.posto, fim: 1140 }, ctx("sala")); assert.throws(() => G.g2Aplicar(L, { a: "prazo", min: 60 }, ctx("inspetor"))); });
+
+test("viatura incluída pela sala: serve em qualquer hora do turno, não é sugerida sozinha e, ao sair, solta os postos", () => {
+  const { data, S, L } = base(), s = livre(S)[0], x = "x:VTR 1888:dia"; G.g2Aplicar(L, { a: "usando", dia: D, slot: x, nome: "VTR 1888", gente: "SICRANO" }, ctx("sala")); const v = G.g2Viaturas(data, D, L).find((y) => y.id === x);
+  assert.ok(G.g2EmServico(v, 500) && G.g2EmServico(v, 1140) && !G.g2EmServico(v, 1860)); assert.equal(v.gente(null), "SICRANO"); assert.notEqual(G.g2Sugerir(data, D, L, s.posto, s.fim)?.id, x); assert.equal(G.g2Sugerir(data, D, L, s.posto, s.fim, [v]), G.g2Sugerir(data, D, L, s.posto, s.fim, []));
+  G.g2Aplicar(L, { a: "marcar", dia: D, posto: s.posto, fim: s.fim, mat: ["HT"] }, ctx("sala")); G.g2Aplicar(L, { a: "vtr", id: s.id, slot: x }, ctx("sala")); assert.equal(L[s.id].vtr, x); G.g2Aplicar(L, { a: "usando", dia: D, slot: x, nome: "", gente: "" }, ctx("sala")); assert.equal(L[s.id].vtr, ""); assert.ok(!G.g2Viaturas(data, D, L).some((y) => y.id === x));
+});

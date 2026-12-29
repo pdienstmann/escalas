@@ -57,28 +57,31 @@ export function g2Saidas(data, dia) {
 // viaturas em serviço perto de um horário, já com a troca de prefixo e a guarnição do momento
 export function g2Viaturas(data, dia, linhas = {}) {
   const cd = calcularDia(data, dia), nome = new Map(data.gms.map((g) => [g.id, g.nome]));
+  // viatura que não está na escala, incluída pela sala: vale o turno inteiro
+  const extras = Object.values(linhas).filter((x) => x?.dia === dia && /^x:/.test(x.slot || "") && x.usando?.nome).map((x) => { const [ini, fim] = /:noite$/.test(x.slot) ? [1080, 1920] : [360, 1200]; return { id: x.slot, tipo: "vtr", avulsa: true, escala: "", nome: x.usando.nome, sub: "", areas: [], fa: "", ini, fim, ds: [{ gm: "", ini, fim }], gente: () => x.usando.gente || "", daEscala: () => "" }; });
   return data.postos.filter(g2EhVtr).map((p) => {
     const ds = cd.designacoes.filter((d) => d.posto === p.id), u = linhas[`v|${dia}|${p.id}`]?.usando || {}, fa = cd.fa.find((o) => o.posto === p.id), sub = g2Sub(p, cd);
     return { id: p.id, tipo: p.tipo, escala: g2NomePosto(p, cd), nome: u.nome || g2NomePosto(p, cd).replace(/^(NOITE|DIA) /, ""), sub, areas: sub === (p.sub ?? "") && linhas.cfg?.varea?.[p.id] ? linhas.cfg.varea[p.id] : g2AreasDoTexto(sub), // área trocada no dia vale pelo texto do dia
-      fa: fa ? (fa.tipo === "FA" ? "em FA" : "fora do serviço") : "",
+      fa: fa && !u.nome ? (fa.tipo === "FA" ? "em FA" : "fora do serviço") : "",
       ini: ds.length ? Math.min(...ds.map((d) => d.ini)) : null, fim: ds.length ? Math.max(...ds.map((d) => d.fim)) : null, ds,
-      gente: (h) => u.gente || [...new Map(ds.filter((d) => h == null || (d.ini < h && d.fim >= h)) // na rendição, vale quem está encerrando o turno
+      gente(h) { return u.gente || this.daEscala(h); }, daEscala: (h) => [...new Map(ds.filter((d) => h == null || (d.ini < h && d.fim >= h)) // na rendição, vale quem está encerrando o turno
        .map((d) => [d.gm, d.funcao])).entries()].map(([g, f]) => `${nome.get(g) || "?"}${f === "Motorista" ? " (motorista)" : ""}`).join(" e ") };
-  });
+  }).concat(extras);
 }
 // o material do dia é da viatura do dia e o da noite é da viatura da noite, buscado antes de o posto encerrar
 export const g2Turno = (h) => (h > 420 && h <= 1140 ? "dia" : "noite");
 export const g2DoTurno = (v, h) => { // trabalha pelo menos 3 h dentro do turno do posto (a da noite que entra às 18h não é do dia)
+  if (v.avulsa) return v.id.endsWith(`:${g2Turno(h)}`); // incluída à mão: quem sabe até que horas ela vai é a sala
   const [a, b] = g2Turno(h) === "dia" ? [420, 1140] : h <= 420 ? [-300, 420] : [1140, 1860], n = new Map(); for (const d of v.ds) n.set(d.gm, (n.get(d.gm) || 0) + Math.max(0, Math.min(d.fim, b) - Math.max(d.ini, a))); return Math.max(0, ...n.values()) >= 180; };
 // tem que ser do mesmo turno e estar em serviço até o posto encerrar: nem saiu antes, nem é a que está entrando
-export const g2EmServico = (v, h) => g2DoTurno(v, h) && v.ds.some((d) => d.ini < h && d.fim >= h);
+export const g2EmServico = (v, h) => g2DoTurno(v, h) && (v.avulsa || v.ds.some((d) => d.ini < h && d.fim >= h));
 export const g2AreasPosto = (linhas, p) => { const a = linhas.cfg?.area?.[p.id]; return Array.isArray(a) ? a : a != null ? [a].filter(Boolean) : g2AreasDoTexto(p.nome); };
 export const g2Nunca = (linhas, posto) => !!linhas.cfg?.nunca?.includes(posto);
 // sugestão de viatura: a área do posto pesa mais; depois quem costuma buscar ali; depois quem tem menos paradas
 export function g2Sugerir(data, dia, linhas, posto, fim, vtrs = g2Viaturas(data, dia, linhas)) {
   const p = data.postos.find((x) => x.id === posto) || g2PostoAvulso(posto); if (!p) return null;
   const areas = g2AreasPosto(linhas, p), hab = linhas.cfg?.hab?.[posto] || {}, carga = (id) => Object.values(linhas).filter((i) => i?.posto && i.dia === dia && i.vtr === id && i.fim === fim && i.estado === "pedido").length;
-  const l = vtrs.filter((v) => v.tipo === "vtr" && !v.fa && g2EmServico(v, fim)).map((v) => { const a = areas.findIndex((x) => v.areas.includes(x)), h = Math.min(6, hab[v.id] || 0); return { v, a, n: a < 0 && !h ? 0 : (a >= 0 ? 10 : 0) + h + (/ESCOLA/.test(g2Norm(v.sub)) ? 0 : 2) }; })
+  const l = vtrs.filter((v) => v.tipo === "vtr" && !v.avulsa && !v.fa && g2EmServico(v, fim)).map((v) => { const a = areas.findIndex((x) => v.areas.includes(x)), h = Math.min(6, hab[v.id] || 0); return { v, a, n: a < 0 && !h ? 0 : (a >= 0 ? 10 : 0) + h + (/ESCOLA/.test(g2Norm(v.sub)) ? 0 : 2) }; })
     .filter((x) => x.n > 0).sort((a, b) => b.n - a.n || carga(a.v.id) - carga(b.v.id) || a.a - b.a);
   return l[0]?.v || null;
 }
@@ -124,8 +127,8 @@ export function g2SemResposta(linhas, dia, saidas) {
 export function g2Lembretes(data, dia, linhas, agora, saidas = g2Saidas(data, dia)) {
   if (agora == null) return [];
   const its = g2Itens(linhas, dia), semResp = g2SemResposta(linhas, dia, saidas);
-  return [...new Set([...saidas.map((s) => s.fim), ...its.map((i) => i.fim)])].sort((a, b) => a - b).filter((h) => h - agora <= 180 && h - agora >= -90).map((h) => {
-    const g = its.filter((i) => i.fim === h), ab = g.filter((i) => i.estado === "pedido"), sair = semResp.filter((s) => s.fim === h);
+  return [...new Set([...saidas.map((s) => s.fim), ...its.map((i) => i.fim)])].sort((a, b) => a - b).filter((h) => h - agora <= 180 && h - agora >= -60).map((h) => {
+    const g = its.filter((i) => i.fim === h), ab = g.filter((i) => i.estado === "pedido"), sair = h < agora ? [] : semResp.filter((s) => s.fim === h); // encerrou sem resposta: não se cobra mais
     const semVtr = ab.filter((i) => !i.vtr).length, semMsg = ab.filter((i) => i.vtr && !linhas[`v|${dia}|${i.vtr}`]?.envio?.itens.some((x) => x.id === i.id)).length;
     return { h, falta: h - agora, pedidos: g.length, semVtr, semMsg, sair: sair.length, marcar: sair.length > 0 };
   }).filter((x) => x.semVtr || x.semMsg || x.marcar);
@@ -163,9 +166,10 @@ export function g2Aplicar(linhas, op, { quem, setor, quando }) {
   if (op.a === "usando" || op.a === "enviar") {
     const k = `v|${op.dia}|${txt(op.slot, 64)}`; if (!diaOk(op.dia) || !op.slot) throw new Error("Viatura inválida.");
     const v = (linhas[k] ||= { dia: op.dia, slot: op.slot });
-    if (op.a === "usando") { v.usando = { nome: txt(op.nome, 40), gente: txt(op.gente, 120), quem, q: quando }; if (!v.usando.nome && !v.usando.gente) delete v.usando; return [k]; }
+    if (op.a === "usando") { v.usando = { nome: txt(op.nome, 40), gente: txt(op.gente, 120), quem, q: quando }; if (!v.usando.nome && !v.usando.gente) delete v.usando;
+      const ch = [k]; if (/^x:/.test(op.slot) && !v.usando?.nome) { delete v.usando; for (const x of Object.values(linhas)) if (x?.posto && x.dia === op.dia && x.vtr === op.slot) { x.vtr = ""; ch.push(x.id); } } return ch; }
     const r = op.retrato || {}; v.envio = { q: quando, quem, nome: txt(r.nome, 60), sub: txt(r.sub, 120), gente: txt(r.gente, 160), itens: (Array.isArray(r.itens) ? r.itens : []).slice(0, 80).map((i) => ({ id: txt(i.id, 120), posto: txt(i.posto, 80), fim: Number(i.fim) || 0, gente: txt(i.gente, 160), mat: mats(i.mat), obs: txt(i.obs, 160) })) };
-    for (const x of v.envio.itens) { const p = linhas[x.id]?.posto; if (p && !linhas[x.id].contou) { const h = ((cfg().hab ||= {})[p] ||= {}); h[op.slot] = (h[op.slot] || 0) + 1; linhas[x.id].contou = 1; } } // aprende quem costuma buscar onde
+    for (const x of v.envio.itens) { const p = linhas[x.id]?.posto; if (p && !/^x:/.test(op.slot) && !linhas[x.id].contou) { const h = ((cfg().hab ||= {})[p] ||= {}); h[op.slot] = (h[op.slot] || 0) + 1; linhas[x.id].contou = 1; } } // aprende quem costuma buscar onde
     return [k, "cfg", ...v.envio.itens.map((x) => x.id).filter((id) => linhas[id])];
   }
   if (op.a === "dispensar") { if (!diaOk(op.dia)) throw new Error("Dia inválido."); const k = `d|${op.dia}`, h = Number(op.fim), l = new Set(linhas[k]?.horas || []); op.sim === false ? l.delete(h) : l.add(h); linhas[k] = { ...linhas[k], dia: op.dia, horas: [...l] }; return [k]; }
